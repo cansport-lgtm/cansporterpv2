@@ -52,6 +52,8 @@ export function PersonGatePassFormPage({ variant }: { variant: PersonPassVariant
   const [destination, setDestination] = useState("");
   const [minutes, setMinutes] = useState("");
   const [leaveTime, setLeaveTime] = useState("");
+  const [fromTime, setFromTime] = useState("");
+  const [toTime, setToTime] = useState("");
 
   // Self-service: the person is always the logged-in staff member.
   useEffect(() => { if (self && me) setEmployeeId(me.id); }, [self, me]);
@@ -104,6 +106,9 @@ export function PersonGatePassFormPage({ variant }: { variant: PersonPassVariant
     ? settings?.official_default_expected_minutes ?? 180
     : settings?.default_expected_minutes ?? 30;
   const autoApproved = official && Boolean(person?.field_duty_allowed);
+  // From / To window: a half day taken in the first half (staff), no gate scan.
+  const windowOn = Boolean(variant.fromTo) && kind === "half_day" && (fromTime !== "" || toTime !== "");
+  const windowValid = !windowOn || (fromTime !== "" && toTime !== "" && fromTime < toTime);
 
   const submit = useMutation({
     mutationFn: async () => {
@@ -115,6 +120,8 @@ export function PersonGatePassFormPage({ variant }: { variant: PersonPassVariant
         p_leave_time: leaveTime || null,
         p_pass_date: passDate,
         p_destination: official ? destination : null,
+        // Only the staff function takes a window; the worker one would reject unknown arguments.
+        ...(variant.fromTo ? { p_from_time: windowOn ? fromTime : null, p_to_time: windowOn ? toTime : null } : {}),
       });
       if (error) throw error;
       return data as string;
@@ -144,7 +151,7 @@ export function PersonGatePassFormPage({ variant }: { variant: PersonPassVariant
     );
   }
 
-  const ready = Boolean(employeeId) && reason.trim().length > 0 && !existing &&
+  const ready = Boolean(employeeId) && reason.trim().length > 0 && !existing && windowValid &&
     (kind === "half_day" || Number(minutes || defaultMinutes) >= 5) &&
     (!official || destination.trim().length > 0);
 
@@ -246,6 +253,28 @@ export function PersonGatePassFormPage({ variant }: { variant: PersonPassVariant
               )}
             </div>
 
+            {variant.fromTo && kind === "half_day" && (
+              <div className="rounded-lg border border-dashed p-3 space-y-2">
+                <div className="text-sm font-medium">Half day already taken in the first half? (optional)</div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label htmlFor={`${idp}from`}>From</Label>
+                    <Input id={`${idp}from`} type="time" value={fromTime} onChange={(e) => setFromTime(e.target.value)} />
+                  </div>
+                  <div>
+                    <Label htmlFor={`${idp}to`}>To</Label>
+                    <Input id={`${idp}to`} type="time" value={toTime} onChange={(e) => setToTime(e.target.value)} />
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Set the time the {variant.noun} is away, e.g. 09:00 to 13:00 for someone who comes in for the second half. No gate scan is needed:
+                  once the approver approves, the day is marked Half day and the late arrival is not counted as late. Leave both blank for the usual
+                  half day where the {variant.noun} leaves through the gate.
+                </p>
+                {windowOn && !windowValid && <p className="text-xs text-red-600">Give both times, with From earlier than To.</p>}
+              </div>
+            )}
+
             {official && (
               <div>
                 <Label htmlFor={`${idp}destination`}>Destination</Label>
@@ -260,7 +289,9 @@ export function PersonGatePassFormPage({ variant }: { variant: PersonPassVariant
             </div>
 
             <div className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
-              {kind === "half_day"
+              {kind === "half_day" && windowOn
+                ? `From ${fromTime || "…"} to ${toTime || "…"}: the ${variant.noun} is not expected at the gate. When the approver approves, ${format(new Date(passDate), "dd MMM")} is marked Half day in HR attendance straight away, and the pass closes.`
+                : kind === "half_day"
                 ? variant.halfDayEffect
                 : official
                   ? `The guard scans ${self ? "you" : `the ${variant.noun}`} Out and later In. Attendance is never touched by an official duty pass. If ${self ? "you are" : "the person is"} not back within the expected minutes plus the grace period, HR is informed. Still out at day end → the pass closes as "not scanned in", with no half day.${autoApproved ? " Field duty is allowed, so the pass is approved as soon as it is raised." : ` ${variant.approverText.charAt(0).toUpperCase()}${variant.approverText.slice(1)} approves it first.`}`
