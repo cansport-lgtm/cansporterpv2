@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DeviceStatusBadge } from "@/components/hr/DeviceStatusBadge";
 import { EmployeePicker, type PickerEmployee } from "@/components/hr/EmployeePicker";
 import {
@@ -47,36 +48,112 @@ function useDeviceUsers() {
 
 const who = (name: string | null | undefined, userId: string) => name || `Device user ${userId}`;
 
+// Who a device user id belongs to: a staff employee, a labour employee, or nobody
+// registered ("Others", e.g. outsiders). Resolved by the v_device_identities view.
+type Kind = "employee" | "labour" | "other";
+type KindFilter = "all" | Kind;
+type Identity = { kind: Kind; name: string; code: string | null };
+
+const KIND_LABEL: Record<Kind, string> = { employee: "Employee", labour: "Labour", other: "Other" };
+const KIND_CLASS: Record<Kind, string> = {
+  employee: "bg-purple-500/10 text-purple-700 border-purple-500/30",
+  labour: "bg-emerald-500/10 text-emerald-700 border-emerald-500/30",
+  other: "bg-muted text-muted-foreground",
+};
+
+function useIdentities() {
+  return useQuery({
+    queryKey: ["device-identities"],
+    queryFn: async () => {
+      const [ids, emps, labs] = await Promise.all([
+        bioDb.from("v_device_identities").select("user_id, name, kind, employee_id, labour_id"),
+        bioDb.from("employees").select("id, employee_code, full_name"),
+        bioDb.from("labour_employees").select("id, employee_code, full_name"),
+      ]);
+      for (const r of [ids, emps, labs]) if (r.error) throw r.error;
+      const empById = new Map<string, { employee_code: string; full_name: string }>(
+        (emps.data ?? []).map((e: any) => [e.id, e]));
+      const labById = new Map<string, { employee_code: string; full_name: string }>(
+        (labs.data ?? []).map((l: any) => [l.id, l]));
+      const byUser = new Map<string, Identity>();
+      const lists: Record<Kind, string[]> = { employee: [], labour: [], other: [] };
+      for (const r of ids.data ?? []) {
+        let kind: Kind = r.kind === "employee" ? "employee" : r.kind === "labour" ? "labour" : "other";
+        const rec = kind === "employee" ? empById.get(r.employee_id) : kind === "labour" ? labById.get(r.labour_id) : undefined;
+        if (kind !== "other" && !rec) kind = "other";
+        byUser.set(r.user_id, { kind, name: rec?.full_name ?? r.name ?? "", code: rec?.employee_code ?? null });
+        lists[kind].push(r.user_id);
+      }
+      return { byUser, lists };
+    },
+  });
+}
+
+const identityOf = (m: Map<string, Identity> | undefined, userId: string): Identity =>
+  m?.get(userId) ?? { kind: "other", name: "", code: null };
+
+function KindBadge({ kind }: { kind: Kind }) {
+  return <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${KIND_CLASS[kind]}`}>{KIND_LABEL[kind]}</Badge>;
+}
+
+/** Employees / Labours / Others dropdown with the number of device users in each. */
+function TypeSelect({ value, onChange }: { value: KindFilter; onChange: (v: KindFilter) => void }) {
+  const { data } = useIdentities();
+  const n = (k: Kind) => (data ? ` (${data.lists[k].length})` : "");
+  return (
+    <div>
+      <Label className="text-xs">Type</Label>
+      <Select value={value} onValueChange={(v) => onChange(v as KindFilter)}>
+        <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">All</SelectItem>
+          <SelectItem value="employee">Employees{n("employee")}</SelectItem>
+          <SelectItem value="labour">Labours{n("labour")}</SelectItem>
+          <SelectItem value="other">Others (not registered){n("other")}</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
 function Filters({
-  from, to, employeeId, setFrom, setTo, setEmployeeId, employees,
+  from, to, employeeId, kind, setFrom, setTo, setEmployeeId, setKind, employees,
 }: {
-  from: string; to: string; employeeId: string | null; employees: PickerEmployee[];
+  from: string; to: string; employeeId: string | null; kind: KindFilter; employees: PickerEmployee[];
   setFrom: (v: string) => void; setTo: (v: string) => void; setEmployeeId: (v: string | null) => void;
+  setKind: (v: KindFilter) => void;
 }) {
   return (
     <div className="flex flex-wrap items-end gap-3">
       <div><Label className="text-xs">From</Label><Input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} className="w-40" /></div>
       <div><Label className="text-xs">To</Label><Input type="date" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} className="w-40" /></div>
+      <TypeSelect value={kind} onChange={(k) => { setKind(k); if (k !== "all" && k !== "employee") setEmployeeId(null); }} />
+      {(kind === "all" || kind === "employee") && (
       <div className="min-w-[240px]">
         <Label className="text-xs">Employee</Label>
         <EmployeePicker employees={employees} value={employeeId} onChange={setEmployeeId} placeholder="All employees" className="w-full" />
       </div>
+      )}
     </div>
   );
 }
 
-function PunchLogsTab({ from, to, employeeId }: { from: string; to: string; employeeId: string | null }) {
+function PunchLogsTab({ from, to, employeeId, kind }: { from: string; to: string; employeeId: string | null; kind: KindFilter }) {
   const [page, setPage] = useState(0);
   const { data: users = [] } = useDeviceUsers();
-  const byUser = useMemo(() => new Map(users.map((u) => [u.user_id, u])), [users]);
+  const { data: idn } = useIdentities();
   const userIds = useMemo(
     () => (employeeId ? users.filter((u) => u.employee_id === employeeId).map((u) => u.user_id) : null),
     [employeeId, users],
   );
+  // Type filter: employees / labours are listed; "others" is everyone who is neither.
+  const kindIds = idn && kind === "employee" ? idn.lists.employee : idn && kind === "labour" ? idn.lists.labour : null;
+  const registeredIds = idn ? [...idn.lists.employee, ...idn.lists.labour] : [];
+  const noIds = (userIds !== null && userIds.length === 0) || (kindIds !== null && kindIds.length === 0);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["punch-logs", from, to, userIds, page],
-    enabled: userIds === null || userIds.length > 0,
+    queryKey: ["punch-logs", from, to, userIds, kind, kindIds, registeredIds.length, page],
+    enabled: !noIds && (kind === "all" || Boolean(idn)),
     queryFn: async () => {
       let q = bioDb
         .from("attendance_logs")
@@ -86,13 +163,17 @@ function PunchLogsTab({ from, to, employeeId }: { from: string; to: string; empl
         .order("punched_at", { ascending: false })
         .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (userIds) q = q.in("user_id", userIds);
+      if (kindIds) q = q.in("user_id", kindIds);
+      if (kind === "other" && registeredIds.length > 0) {
+        q = q.not("user_id", "in", `(${registeredIds.map((id) => `"${id.replace(/"/g, "")}"`).join(",")})`);
+      }
       const { data, count, error } = await q;
       if (error) throw error;
       return { rows: (data ?? []) as PunchLog[], count: count ?? 0 };
     },
   });
-  const rows = userIds && userIds.length === 0 ? [] : data?.rows ?? [];
-  const total = userIds && userIds.length === 0 ? 0 : data?.count ?? 0;
+  const rows = noIds ? [] : data?.rows ?? [];
+  const total = noIds ? 0 : data?.count ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
@@ -106,14 +187,14 @@ function PunchLogsTab({ from, to, employeeId }: { from: string; to: string; empl
         columns={[
           { key: "punched_at", header: "Time (PKT)", render: (r) => fmtDateTime(r.punched_at) },
           {
-            key: "user_id", header: "Employee",
+            key: "user_id", header: "Person",
             render: (r) => {
-              const u = byUser.get(r.user_id);
+              const i = identityOf(idn?.byUser, r.user_id);
               return (
                 <div>
-                  <div>{u?.employee?.full_name ?? who(u?.name, r.user_id)}</div>
+                  <div className="flex items-center gap-2">{who(i.name, r.user_id)} <KindBadge kind={i.kind} /></div>
                   <div className="text-xs text-muted-foreground">
-                    Device ID {r.user_id}{u?.employee ? ` · ${u.employee.employee_code}` : " · not linked"}
+                    Device ID {r.user_id}{i.code ? ` · ${i.code}` : i.kind === "other" ? " · not registered" : ""}
                   </div>
                 </div>
               );
@@ -134,8 +215,9 @@ function PunchLogsTab({ from, to, employeeId }: { from: string; to: string; empl
   );
 }
 
-function DailyTab({ from, to, employeeId }: { from: string; to: string; employeeId: string | null }) {
-  const { data = [], isLoading } = useQuery({
+function DailyTab({ from, to, employeeId, kind }: { from: string; to: string; employeeId: string | null; kind: KindFilter }) {
+  const { data: idn } = useIdentities();
+  const { data: all = [], isLoading } = useQuery({
     queryKey: ["device-daily", from, to, employeeId],
     queryFn: async (): Promise<(DailyRow & { id: string })[]> => {
       const { data, error } = await bioDb.rpc("device_attendance_daily", {
@@ -145,6 +227,10 @@ function DailyTab({ from, to, employeeId }: { from: string; to: string; employee
       return ((data ?? []) as DailyRow[]).map((r) => ({ ...r, id: `${r.day}_${r.user_id}` }));
     },
   });
+  const data = useMemo(
+    () => (kind === "all" ? all : all.filter((r) => identityOf(idn?.byUser, r.user_id).kind === kind)),
+    [all, kind, idn],
+  );
   return (
     <DataTable
       data={data}
@@ -152,15 +238,18 @@ function DailyTab({ from, to, employeeId }: { from: string; to: string; employee
       columns={[
         { key: "day", header: "Date" },
         {
-          key: "employee_name", header: "Employee",
-          render: (r) => (
-            <div>
-              <div>{r.employee_name ?? who(r.device_name, r.user_id)}</div>
-              <div className="text-xs text-muted-foreground">
-                Device ID {r.user_id}{r.employee_code ? ` · ${r.employee_code}` : " · not linked"}
+          key: "employee_name", header: "Person",
+          render: (r) => {
+            const i = identityOf(idn?.byUser, r.user_id);
+            return (
+              <div>
+                <div className="flex items-center gap-2">{who(i.name || r.employee_name || r.device_name, r.user_id)} <KindBadge kind={i.kind} /></div>
+                <div className="text-xs text-muted-foreground">
+                  Device ID {r.user_id}{i.code ? ` · ${i.code}` : i.kind === "other" ? " · not registered" : ""}
+                </div>
               </div>
-            </div>
-          ),
+            );
+          },
         },
         { key: "first_in", header: "First in", render: (r) => fmtTime(r.first_in) },
         { key: "last_out", header: "Last out", render: (r) => (r.punches > 1 ? fmtTime(r.last_out) : "—") },
@@ -174,8 +263,10 @@ function DailyTab({ from, to, employeeId }: { from: string; to: string; employee
 function DeviceUsersTab({ employees }: { employees: PickerEmployee[] }) {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
-  const [onlyUnmatched, setOnlyUnmatched] = useState(true);
+  const [onlyUnmatched, setOnlyUnmatched] = useState(false);
+  const [kind, setKind] = useState<KindFilter>("all");
   const { data: users = [], isLoading } = useDeviceUsers();
+  const { data: idn } = useIdentities();
 
   const setEmployee = useMutation({
     mutationFn: async ({ id, employeeId }: { id: string; employeeId: string | null }) => {
@@ -199,32 +290,48 @@ function DeviceUsersTab({ employees }: { employees: PickerEmployee[] }) {
   const shown = useMemo(() => {
     const s = search.trim().toLowerCase();
     return users
+      .filter((u) => kind === "all" || identityOf(idn?.byUser, u.user_id).kind === kind)
       .filter((u) => !onlyUnmatched || !u.employee_id)
       .filter((u) => !s || u.user_id.toLowerCase().includes(s) || u.name.toLowerCase().includes(s))
       .slice(0, 200);
-  }, [users, search, onlyUnmatched]);
+  }, [users, search, onlyUnmatched, kind, idn]);
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        <Input placeholder="Search device ID or name" value={search} onChange={(e) => setSearch(e.target.value)} className="w-64" />
-        <Button variant={onlyUnmatched ? "default" : "outline"} size="sm" onClick={() => setOnlyUnmatched(!onlyUnmatched)}>
-          {onlyUnmatched ? "Showing unmatched only" : "Showing all"}
+        <TypeSelect value={kind} onChange={setKind} />
+        <Input placeholder="Search device ID or name" value={search} onChange={(e) => setSearch(e.target.value)} className="w-64 self-end" />
+        <Button variant={onlyUnmatched ? "default" : "outline"} size="sm" className="self-end" onClick={() => setOnlyUnmatched(!onlyUnmatched)}>
+          {onlyUnmatched ? "Showing staff not linked only" : "Showing all"}
         </Button>
-        <Button variant="outline" size="sm" onClick={() => autoMatch.mutate()} disabled={autoMatch.isPending}>
+        <Button variant="outline" size="sm" className="self-end" onClick={() => autoMatch.mutate()} disabled={autoMatch.isPending}>
           <Wand2 className="mr-1 h-4 w-4" /> Auto-match by employee code
         </Button>
-        <Badge variant={unmatched ? "destructive" : "secondary"}>{unmatched} unmatched of {users.length}</Badge>
+        <Badge variant="secondary" className="self-end">
+          {idn ? `${idn.lists.employee.length} staff · ${idn.lists.labour.length} labour · ${idn.lists.other.length} others` : `${users.length} device users`}
+        </Badge>
+        {unmatched > 0 && idn && (
+          <span className="self-end text-xs text-muted-foreground">{users.filter((u) => !u.employee_id && identityOf(idn.byUser, u.user_id).kind === "employee").length} staff not linked</span>
+        )}
       </div>
       <DataTable<DeviceUser>
         data={shown}
         emptyMessage={isLoading ? "Loading..." : "No device users"}
         columns={[
           { key: "user_id", header: "Device ID" },
+          {
+            key: "kind", header: "Type",
+            render: (u) => {
+              const i = identityOf(idn?.byUser, u.user_id);
+              return <span className="flex items-center gap-2"><KindBadge kind={i.kind} />{i.kind === "labour" && i.name ? <span className="text-xs text-muted-foreground">{i.name}</span> : null}</span>;
+            },
+          },
           { key: "name", header: "Name on device", render: (u) => u.name || <span className="text-muted-foreground">(blank)</span> },
           {
-            key: "employee_id", header: "ERP employee",
-            render: (u) => (
+            key: "employee_id", header: "ERP employee (staff)",
+            render: (u) => identityOf(idn?.byUser, u.user_id).kind === "labour" ? (
+              <span className="text-xs text-muted-foreground">Matched as labour by code</span>
+            ) : (
               <div className="flex items-center gap-2">
                 <EmployeePicker
                   className="w-[260px]"
@@ -239,7 +346,7 @@ function DeviceUsersTab({ employees }: { employees: PickerEmployee[] }) {
           },
         ]}
       />
-      {users.filter((u) => (!onlyUnmatched || !u.employee_id)).length > 200 && (
+      {shown.length >= 200 && (
         <p className="text-xs text-muted-foreground">Showing the first 200. Use the search box to narrow the list.</p>
       )}
     </div>
@@ -250,8 +357,9 @@ export default function BiometricAttendancePage() {
   const [from, setFrom] = useState(todayKarachi(-6));
   const [to, setTo] = useState(todayKarachi());
   const [employeeId, setEmployeeId] = useState<string | null>(null);
+  const [kind, setKind] = useState<KindFilter>("all");
   const { data: employees = [] } = useEmployees();
-  const filters = { from, to, employeeId, setFrom, setTo, setEmployeeId, employees };
+  const filters = { from, to, employeeId, kind, setFrom, setTo, setEmployeeId, setKind, employees };
 
   return (
     <ERPLayout>
@@ -269,11 +377,11 @@ export default function BiometricAttendancePage() {
         </TabsList>
         <TabsContent value="logs" className="space-y-4">
           <Filters {...filters} />
-          <PunchLogsTab key={`${from}${to}${employeeId}`} from={from} to={to} employeeId={employeeId} />
+          <PunchLogsTab key={`${from}${to}${employeeId}${kind}`} from={from} to={to} employeeId={employeeId} kind={kind} />
         </TabsContent>
         <TabsContent value="daily" className="space-y-4">
           <Filters {...filters} />
-          <DailyTab from={from} to={to} employeeId={employeeId} />
+          <DailyTab from={from} to={to} employeeId={employeeId} kind={kind} />
         </TabsContent>
         <TabsContent value="users">
           <DeviceUsersTab employees={employees} />
