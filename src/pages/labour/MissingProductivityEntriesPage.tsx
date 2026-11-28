@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import * as XLSX from "xlsx";
-import { Upload, Download, UserX, Loader2, FileSpreadsheet } from "lucide-react";
+import { Upload, Download, UserX, Loader2, FileSpreadsheet, Fingerprint } from "lucide-react";
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
@@ -9,6 +10,9 @@ import { DataTable } from "@/components/shared/DataTable";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { todayKarachi } from "@/lib/biometricAttendance";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -20,6 +24,18 @@ interface MissingRow {
   target_date: string;
   check_in: string | null;
   check_out: string | null;
+}
+
+// A worker who punched on the biometric device that day but has no daily entry.
+interface BioMissingRow {
+  id: string;
+  employee_code: string;
+  employee_name: string;
+  department: string;
+  target_date: string;
+  check_in: string | null;
+  check_out: string | null;
+  punches: number;
 }
 
 interface UnknownRow {
@@ -73,6 +89,43 @@ const MissingProductivityEntriesPage = () => {
     noTime: 0,
   });
   const [searchTerm, setSearchTerm] = useState("");
+
+  // Biometric device: workers with punches but no daily entry (read-only, from the database).
+  const [bioFrom, setBioFrom] = useState(todayKarachi(-6));
+  const [bioTo, setBioTo] = useState(todayKarachi());
+  const { data: bioMissing = [], isLoading: bioLoading, error: bioError } = useQuery({
+    queryKey: ["labour-missing-from-device", bioFrom, bioTo],
+    enabled: canUse && bioFrom <= bioTo,
+    queryFn: async (): Promise<BioMissingRow[]> => {
+      const { data, error } = await (supabase as any).rpc("labour_missing_entries_from_device", {
+        p_from: bioFrom, p_to: bioTo,
+      });
+      if (error) throw error;
+      return (data ?? []).map((r: any) => ({
+        id: `b-${r.labour_id}-${r.day}`,
+        employee_code: r.employee_code,
+        employee_name: r.full_name,
+        department: r.department || "-",
+        target_date: r.day,
+        check_in: r.check_in,
+        check_out: r.check_out,
+        punches: r.punches,
+      }));
+    },
+  });
+  const exportBio = () => {
+    if (bioMissing.length === 0) return;
+    const ws = XLSX.utils.json_to_sheet(
+      bioMissing.map((m) => ({
+        "Employee Code": m.employee_code, "Employee Name": m.employee_name, Department: m.department,
+        Date: m.target_date, "Check In": m.check_in?.slice(0, 5) || "", "Check Out": m.check_out?.slice(0, 5) || "",
+        Punches: m.punches,
+      })),
+    );
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Missing (biometric)");
+    XLSX.writeFile(wb, `missing_entries_biometric_${bioFrom}_${bioTo}.xlsx`);
+  };
 
   const downloadSample = () => {
     const ws = XLSX.utils.json_to_sheet([
@@ -284,6 +337,19 @@ const MissingProductivityEntriesPage = () => {
     },
   ];
 
+  const bioColumns = [
+    { key: "target_date", header: "Date" },
+    { key: "employee_code", header: "Code" },
+    { key: "employee_name", header: "Employee" },
+    { key: "department", header: "Department" },
+    { key: "check_in", header: "First punch", render: (m: BioMissingRow) => m.check_in?.slice(0, 5) || "-" },
+    { key: "check_out", header: "Last punch", render: (m: BioMissingRow) => m.check_out?.slice(0, 5) || "-" },
+    {
+      key: "punches", header: "Punches",
+      render: (m: BioMissingRow) => (m.punches === 1 ? <span className="text-amber-700">1 (no out)</span> : m.punches),
+    },
+  ];
+
   const unknownColumns = [
     { key: "employee_code", header: "Code (not found)" },
     { key: "target_date", header: "Date" },
@@ -296,7 +362,7 @@ const MissingProductivityEntriesPage = () => {
       <div className="p-4 sm:p-6 space-y-6">
         <PageHeader
           title="Missing Productivity Entries"
-          description="Upload an attendance file to find employees marked present but without a productivity entry."
+          description="Workers who punched on the biometric device, or are in an uploaded attendance file, but have no daily productivity entry."
           icon={UserX}
           iconColor="bg-amber-500 text-white"
         >
@@ -326,6 +392,43 @@ const MissingProductivityEntriesPage = () => {
             </Button>
           )}
         </PageHeader>
+
+        <div className="space-y-3 rounded-xl border bg-card p-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="mr-auto flex items-center gap-2">
+              <Fingerprint className="h-5 w-5 text-indigo-600" />
+              <h2 className="text-lg font-semibold">From the biometric device</h2>
+              <Badge variant="outline" className="rounded-full border-amber-300 bg-amber-100 px-3 text-amber-800">
+                {bioLoading ? "Checking…" : `${bioMissing.length} missing`}
+              </Badge>
+            </div>
+            <div>
+              <Label className="text-xs">From</Label>
+              <Input type="date" value={bioFrom} max={bioTo} onChange={(e) => e.target.value && setBioFrom(e.target.value)} className="w-40" />
+            </div>
+            <div>
+              <Label className="text-xs">To</Label>
+              <Input type="date" value={bioTo} min={bioFrom} onChange={(e) => e.target.value && setBioTo(e.target.value)} className="w-40" />
+            </div>
+            <Button variant="outline" onClick={exportBio} disabled={bioMissing.length === 0}>
+              <FileSpreadsheet className="h-4 w-4 mr-2" />
+              Export
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Only registered workers are checked (staff and unregistered ids are ignored). A worker is listed for a day when the device
+            shows a punch but no daily entry exists. Up to 31 days at a time.
+          </p>
+          {bioError ? (
+            <p className="text-sm text-red-600">Could not load the biometric list: {(bioError as Error).message}</p>
+          ) : (
+            <DataTable
+              columns={bioColumns}
+              data={bioMissing}
+              emptyMessage={bioLoading ? "Loading…" : "No missing entries: every worker who punched has a daily entry."}
+            />
+          )}
+        </div>
 
         {stats.total > 0 && (
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
@@ -397,7 +500,7 @@ const MissingProductivityEntriesPage = () => {
         {stats.total === 0 && !isProcessing && (
           <Card>
             <CardContent className="p-10 text-center text-muted-foreground">
-              Upload an attendance Excel file with columns: Employee Code, Date, Check In, Check Out.
+              Or upload an attendance Excel file with columns: Employee Code, Date, Check In, Check Out.
             </CardContent>
           </Card>
         )}
