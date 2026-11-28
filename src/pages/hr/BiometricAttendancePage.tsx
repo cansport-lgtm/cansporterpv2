@@ -55,10 +55,11 @@ type KindFilter = "all" | Kind;
 type Identity = { kind: Kind; name: string; code: string | null };
 
 const KIND_LABEL: Record<Kind, string> = { employee: "Employee", labour: "Labour", other: "Other" };
+// One clearly different colour per group: purple / green / amber.
 const KIND_CLASS: Record<Kind, string> = {
-  employee: "bg-purple-500/10 text-purple-700 border-purple-500/30",
-  labour: "bg-emerald-500/10 text-emerald-700 border-emerald-500/30",
-  other: "bg-muted text-muted-foreground",
+  employee: "bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-500/20 dark:text-purple-200 dark:border-purple-400/40",
+  labour: "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40",
+  other: "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-400/40",
 };
 
 function useIdentities() {
@@ -93,7 +94,11 @@ const identityOf = (m: Map<string, Identity> | undefined, userId: string): Ident
   m?.get(userId) ?? { kind: "other", name: "", code: null };
 
 function KindBadge({ kind }: { kind: Kind }) {
-  return <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${KIND_CLASS[kind]}`}>{KIND_LABEL[kind]}</Badge>;
+  return (
+    <Badge variant="outline" className={`rounded-full px-3 py-0.5 text-xs font-semibold ${KIND_CLASS[kind]}`}>
+      {KIND_LABEL[kind]}
+    </Badge>
+  );
 }
 
 /** Employees / Labours / Others dropdown with the number of device users in each. */
@@ -192,7 +197,7 @@ function PunchLogsTab({ from, to, employeeId, kind }: { from: string; to: string
               const i = identityOf(idn?.byUser, r.user_id);
               return (
                 <div>
-                  <div className="flex items-center gap-2">{who(i.name, r.user_id)} <KindBadge kind={i.kind} /></div>
+                  <div>{who(i.name, r.user_id)}</div>
                   <div className="text-xs text-muted-foreground">
                     Device ID {r.user_id}{i.code ? ` · ${i.code}` : i.kind === "other" ? " · not registered" : ""}
                   </div>
@@ -200,6 +205,7 @@ function PunchLogsTab({ from, to, employeeId, kind }: { from: string; to: string
               );
             },
           },
+          { key: "kind", header: "Status", render: (r) => <KindBadge kind={identityOf(idn?.byUser, r.user_id).kind} /> },
           { key: "verify_mode", header: "Verified by", render: (r) => verifyLabel(r.verify_mode) },
           { key: "state", header: "Button", render: (r) => r.state },
         ]}
@@ -243,7 +249,7 @@ function DailyTab({ from, to, employeeId, kind }: { from: string; to: string; em
             const i = identityOf(idn?.byUser, r.user_id);
             return (
               <div>
-                <div className="flex items-center gap-2">{who(i.name || r.employee_name || r.device_name, r.user_id)} <KindBadge kind={i.kind} /></div>
+                <div>{who(i.name || r.employee_name || r.device_name, r.user_id)}</div>
                 <div className="text-xs text-muted-foreground">
                   Device ID {r.user_id}{i.code ? ` · ${i.code}` : i.kind === "other" ? " · not registered" : ""}
                 </div>
@@ -251,6 +257,7 @@ function DailyTab({ from, to, employeeId, kind }: { from: string; to: string; em
             );
           },
         },
+        { key: "kind", header: "Status", render: (r) => <KindBadge kind={identityOf(idn?.byUser, r.user_id).kind} /> },
         { key: "first_in", header: "First in", render: (r) => fmtTime(r.first_in) },
         { key: "last_out", header: "Last out", render: (r) => (r.punches > 1 ? fmtTime(r.last_out) : "—") },
         { key: "hours_worked", header: "Hours", render: (r) => fmtHours(r.hours_worked) },
@@ -320,7 +327,7 @@ function DeviceUsersTab({ employees }: { employees: PickerEmployee[] }) {
         columns={[
           { key: "user_id", header: "Device ID" },
           {
-            key: "kind", header: "Type",
+            key: "kind", header: "Status",
             render: (u) => {
               const i = identityOf(idn?.byUser, u.user_id);
               return <span className="flex items-center gap-2"><KindBadge kind={i.kind} />{i.kind === "labour" && i.name ? <span className="text-xs text-muted-foreground">{i.name}</span> : null}</span>;
