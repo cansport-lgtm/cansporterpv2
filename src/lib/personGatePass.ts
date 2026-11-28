@@ -78,6 +78,13 @@ export type PersonPassVariant = {
    * thresholds mark a half day or an absence.
    */
   attendanceEffects?: boolean;
+  /**
+   * Half-day passes can carry a From / To window (staff only): a staff member whose
+   * half day is the first half and who comes in for the second. No gate scan is
+   * needed; approving the pass marks the day Half day. Needs from_time / to_time
+   * and the p_from_time / p_to_time arguments of <prefix>_apply.
+   */
+  fromTo?: boolean;
   /** Sentence added to the Short leave kind description. */
   shortLeaveRule?: string;
   /** The approver can turn an overdue short leave into a half day ("Did not return · mark half day"). */
@@ -173,6 +180,7 @@ export const STAFF_PASS: PersonPassVariant = {
   halfDayGateText: () => "Half day marked for today in HR attendance.",
   personSubline: (p) => p?.designations?.name ?? "",
   attendanceEffects: true,
+  fromTo: true,
   shortLeaveRule: "Up to 3 h outside in office hours (08:30–19:30) → no effect; over 3 h → half day; over 8 h → absent. Not back by day end → the same rule on the time outside.",
 };
 
@@ -260,6 +268,9 @@ export type PersonGatePass = {
   destination: string | null;
   expected_minutes: number | null;
   leave_time: string | null;
+  /** Half day with a window (staff): the time range the person is away. */
+  from_time?: string | null;
+  to_time?: string | null;
   created_by: string | null;
   created_at: string;
   approved_by: string | null;

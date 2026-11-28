@@ -212,6 +212,7 @@ export function PersonGatePassDetailPage({ variant }: { variant: PersonPassVaria
                 <dt className="text-muted-foreground">{official ? "Purpose" : "Reason"}</dt><dd className="font-medium">{pass.reason}</dd>
                 {pass.pass_kind !== "half_day" && <><dt className="text-muted-foreground">Expected outside</dt><dd>{pass.expected_minutes} min</dd></>}
                 {pass.leave_time && <><dt className="text-muted-foreground">Leaving at</dt><dd>{pass.leave_time.slice(0, 5)}</dd></>}
+                {pass.from_time && pass.to_time && <><dt className="text-muted-foreground">Half day window</dt><dd>{pass.from_time.slice(0, 5)} – {pass.to_time.slice(0, 5)}</dd></>}
                 <dt className="text-muted-foreground">Applied by</dt><dd>{pass.creator?.full_name ?? "—"} · {fmtDT(pass.created_at)}</dd>
                 <dt className="text-muted-foreground">{pass.status === "rejected" ? "Rejected by" : "Approved by"}</dt>
                 <dd>{pass.approver?.full_name ?? (autoApproved ? "Auto-approved (field duty allowed)" : "—")}{pass.approved_at ? ` · ${fmtDT(pass.approved_at)}` : ""}{pass.approval_remarks && !autoApproved ? ` — ${pass.approval_remarks}` : ""}</dd>

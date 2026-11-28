@@ -168,7 +168,7 @@ export function PersonGatePassApprovalsPage({ variant }: { variant: PersonPassVa
                       <span className={cn("text-xs font-semibold rounded-full px-2 py-0.5 ring-1 ring-inset whitespace-nowrap", kind.badgeClass)}>
                         {kind.label}{p.pass_kind !== "half_day" ? ` · ${p.expected_minutes} min` : ""}
                       </span>
-                      <span className="text-sm font-medium whitespace-nowrap">{format(new Date(p.pass_date), "dd MMM")}{p.leave_time ? ` · ${p.leave_time.slice(0, 5)}` : ""}</span>
+                      <span className="text-sm font-medium whitespace-nowrap">{format(new Date(p.pass_date), "dd MMM")}{p.from_time && p.to_time ? ` · ${p.from_time.slice(0, 5)}–${p.to_time.slice(0, 5)}` : p.leave_time ? ` · ${p.leave_time.slice(0, 5)}` : ""}</span>
                     </div>
                   </div>
                   <div className="text-sm">

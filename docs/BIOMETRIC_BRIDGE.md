@@ -69,3 +69,28 @@ curl -i -X POST "$BASE/api/bridge/ping" -H "content-type: application/json" -H "
 ```
 
 Remove test rows afterwards: `delete from attendance_logs where user_id = 'TEST1'; delete from device_users where user_id = 'TEST1';`
+
+## Attendance sync (device -> HR attendance and labour entries)
+
+`supabase/migrations/20261201140000_biometric_attendance_sync.sql`. Only people the ERP knows are
+used: a device user id is matched to `employees.employee_code` (staff) or
+`labour_employees.employee_code` (labour), exact or ignoring leading zeros. Everyone else is an
+outsider and ignored (`v_device_identities.kind`). An id that is both goes to whichever record is
+active (staff inactive + labour active -> labour).
+
+* **Staff** (`device_sync_employee_attendance`): first punch = check-in, last punch = check-out for a
+  finished day (at least 30 min after check-in). Late = check-in after `duty_start_time` +
+  `late_grace_minutes` (default 09:00 + 15 min), otherwise present. Only days with no attendance row are
+  created; on existing rows only blank times are filled; statuses and HR-entered values are never changed;
+  months locked for HR salary are skipped. Staff gate passes still force half day / absent through the
+  existing attendance trigger.
+* **Labour** (`device_sync_labour_times`): fills blank `check_in` / `check_out` on existing daily
+  productivity entries, never overwrites, never creates entries.
+* `device_sync_all(days)` runs both; pg_cron job `device-attendance-sync` runs it every 10 minutes
+  for the last 3 days. Re-running is harmless.
+
+## Staff gate pass: From / To
+
+`supabase/migrations/20261201150000_staff_gate_pass_from_to.sql`. A staff half-day pass can carry a
+From / To window for someone whose half day is the first half and who comes in for the second. No
+gate scan: when the approver approves, the day is marked Half day in HR attendance and the pass closes.
