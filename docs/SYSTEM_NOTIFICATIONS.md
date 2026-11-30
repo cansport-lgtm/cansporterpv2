@@ -163,3 +163,21 @@ There are three delivery levels; all three work once the setup below is done:
 | `link` | In-app route opened when the notification is clicked. |
 | `reference_type` / `reference_id` | Pointer back to the source record. |
 | `is_read` / `read_at` | Per-recipient read state. |
+
+## Notification management (inbox + preferences)
+
+- **Inbox** (`/notifications`): search, module / severity / date filters, day grouping,
+  paginated "Load more", bulk mark read/unread, archive/restore and delete.
+  Archived rows (`notifications.archived_at`) are hidden from the bell and unread count.
+- **Preferences** (`/notifications/settings`): mute-all, minimum severity, quiet hours
+  (push only, `Asia/Karachi` by default), per-module In-app / Push toggles, and this
+  device's push status plus a device list. Stored in `notification_settings` and
+  `notification_preferences`; a missing row means "on".
+- **Module registry** (`notification_modules`): labels for each `module` key and a
+  `mandatory` flag. Mandatory modules (`system`, `stock`, `purchase`) can't be muted.
+  Add a row here when a new module starts sending notifications.
+- **Enforcement is in the database** (`20261201170000_notification_management.sql`):
+  a BEFORE INSERT trigger on `notifications` drops rows the recipient opted out of, and
+  `trigger_send_web_push` skips the push for push-off modules and quiet hours. No
+  producer (`notify_user`, `notify_role`, triggers) needs to change. Push requires the
+  in-app row, so turning in-app off also turns push off for that module.

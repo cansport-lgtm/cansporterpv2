@@ -9012,8 +9012,106 @@ export type Database = {
           },
         ]
       }
+      notification_modules: {
+        Row: {
+          description: string | null
+          key: string
+          label: string
+          mandatory: boolean
+          sort_order: number
+        }
+        Insert: {
+          description?: string | null
+          key: string
+          label: string
+          mandatory?: boolean
+          sort_order?: number
+        }
+        Update: {
+          description?: string | null
+          key?: string
+          label?: string
+          mandatory?: boolean
+          sort_order?: number
+        }
+        Relationships: []
+      }
+      notification_preferences: {
+        Row: {
+          in_app: boolean
+          module: string
+          push: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          in_app?: boolean
+          module: string
+          push?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          in_app?: boolean
+          module?: string
+          push?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_preferences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "app_users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notification_settings: {
+        Row: {
+          min_type: string
+          mute_all: boolean
+          quiet_enabled: boolean
+          quiet_end: string
+          quiet_start: string
+          quiet_tz: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          min_type?: string
+          mute_all?: boolean
+          quiet_enabled?: boolean
+          quiet_end?: string
+          quiet_start?: string
+          quiet_tz?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          min_type?: string
+          mute_all?: boolean
+          quiet_enabled?: boolean
+          quiet_end?: string
+          quiet_start?: string
+          quiet_tz?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_settings_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "app_users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notifications: {
         Row: {
+          archived_at: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -9029,6 +9127,7 @@ export type Database = {
           type: string
         }
         Insert: {
+          archived_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -9044,6 +9143,7 @@ export type Database = {
           type?: string
         }
         Update: {
+          archived_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
