@@ -157,7 +157,7 @@ export default function ProductionCostingPage() {
                       <TableRow key={d}><TableCell>{d}</TableCell><TableCell className="text-right">{fmt0(b)} bags</TableCell><TableCell className="text-right">{fmt0(b * DOZENS_PER_BAG)} dz</TableCell></TableRow>
                     ))}
                   </TableBody></Table>
-                  <p className="p-3 text-xs text-muted-foreground">Posted + draft OK quantity from Production Entry; 1 bag = {DOZENS_PER_BAG} dozen.</p>
+                  <p className="p-3 text-xs text-muted-foreground">Posted OK quantity from Production Entry; 1 bag = {DOZENS_PER_BAG} dozen.</p>
                 </CardContent>
               </Card>
             </div>

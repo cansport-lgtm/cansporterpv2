@@ -50,6 +50,7 @@ export async function loadCosting(month: number, year: number): Promise<CostingR
     fetchAllRows<any>((a, b) =>
       sb.from("production_entries")
         .select("quantity_ok, production_departments(name)")
+        .eq("status", "Posted")
         .gte("entry_date", from).lte("entry_date", to)
         .order("id").range(a, b)),
     sb.from("salary_locks").select("id").eq("module", "labour")
