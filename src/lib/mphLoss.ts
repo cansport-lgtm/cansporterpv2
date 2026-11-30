@@ -206,7 +206,7 @@ export const MPH_ENTRY_ISSUE_LABEL: Record<MphEntryIssueKind, { badge: string; c
 export const MPH_LOSS_EDIT_ROLES = ["super_admin", "production_coordinator"];
 
 // HR approves or rejects each department's reasons (the database checks this too).
-export const MPH_LOSS_REVIEW_ROLES = ["super_admin", "hr_manager"];
+export const MPH_LOSS_REVIEW_ROLES = ["super_admin"];
 
 // Whether a department's reasons count in analysis and reports. Reports from
 // before HR approval (hr_flow false) always count; otherwise only approved ones.

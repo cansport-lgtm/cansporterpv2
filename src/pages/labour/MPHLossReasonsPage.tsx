@@ -127,7 +127,7 @@ export default function MPHLossReasonsPage() {
 
   const isSuperAdmin = hasRole("super_admin");
   const canEditRole = isSuperAdmin || hasRole("production_coordinator");
-  const canReview = isSuperAdmin || hasRole("hr_manager");
+  const canReview = isSuperAdmin;
 
   const { data: reasons = [] } = useQuery({
     queryKey: ["mph-loss-reasons"],
