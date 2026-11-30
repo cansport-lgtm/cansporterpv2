@@ -64,6 +64,7 @@ export function useNotifications() {
         .from("notifications")
         .select("*")
         .eq("recipient_id", userId!)
+        .is("archived_at", null)
         .order("created_at", { ascending: false })
         .limit(LIST_LIMIT);
       if (error) throw error;
@@ -79,6 +80,7 @@ export function useNotifications() {
         .from("notifications")
         .select("*", { count: "exact", head: true })
         .eq("recipient_id", userId!)
+        .is("archived_at", null)
         .eq("is_read", false);
       if (error) throw error;
       return count ?? 0;

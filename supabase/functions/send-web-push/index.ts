@@ -67,7 +67,20 @@ Deno.serve(async (req: Request) => {
     .select("id, endpoint, p256dh, auth")
     .eq("user_id", recipientId);
   if (subsErr) return json({ error: subsErr.message }, 500);
-  if (!subs || subs.length === 0) return json({ sent: 0, reason: "no subscriptions" });
+  // Every attempt is recorded in push_delivery_log for the admin console.
+  // Logging is best-effort: a log failure never fails the push.
+  const logRows: { notification_id: string | null; user_id: string; status: string; status_code?: number; error?: string }[] = [];
+  const flushLog = async () => {
+    if (logRows.length === 0) return;
+    const { error } = await supabase.from("push_delivery_log").insert(logRows);
+    if (error) console.error("push_delivery_log insert failed:", error.message);
+  };
+
+  if (!subs || subs.length === 0) {
+    logRows.push({ notification_id: notificationId ?? null, user_id: recipientId, status: "no_subscription" });
+    await flushLog();
+    return json({ sent: 0, reason: "no subscriptions" });
+  }
 
   webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
 
@@ -83,15 +96,19 @@ Deno.serve(async (req: Request) => {
           payload,
         );
         sent++;
+        logRows.push({ notification_id: notificationId ?? null, user_id: recipientId, status: "sent" });
       } catch (err) {
         // 404/410 means the browser dropped the subscription (uninstalled,
         // permission revoked, storage cleared) — clean it up. Anything else
         // is logged but left alone (e.g. a transient push-service outage).
         const statusCode = (err as { statusCode?: number })?.statusCode;
+        const errorText = String((err as { body?: string; message?: string })?.body ?? (err as Error)?.message ?? err).slice(0, 300);
         if (statusCode === 404 || statusCode === 410) {
           stale.push(sub.id);
+          logRows.push({ notification_id: notificationId ?? null, user_id: recipientId, status: "expired", status_code: statusCode, error: errorText });
         } else {
           console.error(`Push failed for subscription ${sub.id}:`, err);
+          logRows.push({ notification_id: notificationId ?? null, user_id: recipientId, status: "failed", status_code: statusCode, error: errorText });
         }
       }
     }),
@@ -101,5 +118,6 @@ Deno.serve(async (req: Request) => {
     await supabase.from("push_subscriptions").delete().in("id", stale);
   }
 
+  await flushLog();
   return json({ sent, removed: stale.length });
 });

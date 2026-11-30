@@ -9012,8 +9012,163 @@ export type Database = {
           },
         ]
       }
+      notification_broadcasts: {
+        Row: {
+          audience: Json
+          created_at: string
+          created_by: string | null
+          id: string
+          link: string | null
+          message: string | null
+          module: string
+          recipient_count: number
+          title: string
+          type: string
+        }
+        Insert: {
+          audience: Json
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          link?: string | null
+          message?: string | null
+          module?: string
+          recipient_count?: number
+          title: string
+          type?: string
+        }
+        Update: {
+          audience?: Json
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          link?: string | null
+          message?: string | null
+          module?: string
+          recipient_count?: number
+          title?: string
+          type?: string
+        }
+        Relationships: []
+      }
+      notification_config: {
+        Row: {
+          key: string
+          updated_at: string
+          value: string
+        }
+        Insert: {
+          key: string
+          updated_at?: string
+          value: string
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: string
+        }
+        Relationships: []
+      }
+      notification_modules: {
+        Row: {
+          description: string | null
+          key: string
+          label: string
+          mandatory: boolean
+          sort_order: number
+        }
+        Insert: {
+          description?: string | null
+          key: string
+          label: string
+          mandatory?: boolean
+          sort_order?: number
+        }
+        Update: {
+          description?: string | null
+          key?: string
+          label?: string
+          mandatory?: boolean
+          sort_order?: number
+        }
+        Relationships: []
+      }
+      notification_preferences: {
+        Row: {
+          in_app: boolean
+          module: string
+          push: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          in_app?: boolean
+          module: string
+          push?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          in_app?: boolean
+          module?: string
+          push?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_preferences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "app_users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notification_settings: {
+        Row: {
+          min_type: string
+          mute_all: boolean
+          quiet_enabled: boolean
+          quiet_end: string
+          quiet_start: string
+          quiet_tz: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          min_type?: string
+          mute_all?: boolean
+          quiet_enabled?: boolean
+          quiet_end?: string
+          quiet_start?: string
+          quiet_tz?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          min_type?: string
+          mute_all?: boolean
+          quiet_enabled?: boolean
+          quiet_end?: string
+          quiet_start?: string
+          quiet_tz?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_settings_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "app_users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notifications: {
         Row: {
+          archived_at: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -9029,6 +9184,7 @@ export type Database = {
           type: string
         }
         Insert: {
+          archived_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -9044,6 +9200,7 @@ export type Database = {
           type?: string
         }
         Update: {
+          archived_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -12393,6 +12550,51 @@ export type Database = {
             columns: ["supplier_id"]
             isOneToOne: false
             referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      push_delivery_log: {
+        Row: {
+          created_at: string
+          error: string | null
+          id: string
+          notification_id: string | null
+          status: string
+          status_code: number | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          error?: string | null
+          id?: string
+          notification_id?: string | null
+          status: string
+          status_code?: number | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          error?: string | null
+          id?: string
+          notification_id?: string | null
+          status?: string
+          status_code?: number | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_delivery_log_notification_id_fkey"
+            columns: ["notification_id"]
+            isOneToOne: false
+            referencedRelation: "notifications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "push_delivery_log_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "app_users"
             referencedColumns: ["id"]
           },
         ]
@@ -16859,6 +17061,28 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      broadcast_notification: {
+        Args: {
+          p_all?: boolean
+          p_created_by?: string
+          p_link?: string
+          p_message?: string
+          p_module?: string
+          p_roles?: Database["public"]["Enums"]["app_role"][]
+          p_title: string
+          p_type?: string
+          p_user_ids?: string[]
+        }
+        Returns: number
+      }
+      notification_admin_stats: {
+        Args: { p_days?: number }
+        Returns: Json
+      }
+      purge_old_notifications: {
+        Args: { p_days?: number }
+        Returns: number
       }
       mark_all_notifications_read: {
         Args: { p_recipient_id: string }

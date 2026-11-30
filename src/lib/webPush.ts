@@ -58,3 +58,34 @@ export async function subscribeToPush(userId: string): Promise<void> {
     console.error("Push subscription failed:", err);
   }
 }
+
+/**
+ * Turn Web Push off for this device: unsubscribe the browser and drop its
+ * stored subscription row. In-app notifications are unaffected.
+ */
+export async function unsubscribeFromPush(): Promise<void> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.getSubscription();
+    if (!subscription) return;
+    const { endpoint } = subscription;
+    await subscription.unsubscribe();
+    const { error } = await supabase.from("push_subscriptions").delete().eq("endpoint", endpoint);
+    if (error) console.error("Failed to remove push subscription:", error);
+  } catch (err) {
+    console.error("Push unsubscribe failed:", err);
+  }
+}
+
+/** The endpoint of this browser's active push subscription, if any. */
+export async function currentPushEndpoint(): Promise<string | null> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) return null;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
+    return subscription?.endpoint ?? null;
+  } catch {
+    return null;
+  }
+}

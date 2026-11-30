@@ -14,6 +14,8 @@ import NotFound from "./pages/NotFound";
 import ComingSoon from "./pages/ComingSoon";
 import { PWAUpdatePrompt } from "@/components/PWAUpdatePrompt";
 import NotificationsPage from "./pages/NotificationsPage";
+import NotificationPreferencesPage from "./pages/NotificationPreferencesPage";
+import NotificationAdminPage from "./pages/NotificationAdminPage";
 import ProfilePage from "@/pages/account/ProfilePage";
 import AccountSettingsPage from "@/pages/account/AccountSettingsPage";
 
@@ -573,6 +575,22 @@ const App = () => (
               element={
                 <ProtectedRoute>
                   <NotificationsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/notifications/settings"
+              element={
+                <ProtectedRoute>
+                  <NotificationPreferencesPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/notifications/admin"
+              element={
+                <ProtectedRoute requiredRoles={["super_admin"]}>
+                  <NotificationAdminPage />
                 </ProtectedRoute>
               }
             />
