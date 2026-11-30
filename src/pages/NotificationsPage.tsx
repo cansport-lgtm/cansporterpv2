@@ -14,10 +14,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Archive, ArchiveRestore, Bell, CheckCheck, Mail, MailOpen, Search, Settings, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Bell, CheckCheck, Mail, MailOpen, Search, Settings, ShieldCheck, Trash2 } from "lucide-react";
 import { format, isToday, isYesterday } from "date-fns";
 import { useNavigate } from "react-router-dom";
 import { toast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications, type SystemNotification } from "@/hooks/useNotifications";
 import {
   DEFAULT_INBOX_FILTERS,
@@ -49,6 +50,7 @@ export default function NotificationsPage() {
   const [searchInput, setSearchInput] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const navigate = useNavigate();
+  const { hasRole } = useAuth();
 
   const { data: modules = [] } = useNotificationModules();
   const moduleLabel = useMemo(() => new Map(modules.map((m) => [m.key, m.label])), [modules]);
@@ -114,6 +116,12 @@ export default function NotificationsPage() {
     <ERPLayout>
       <div className="space-y-5">
         <PageHeader title="Notifications" description="System notifications addressed to you" icon={Bell}>
+          {hasRole("super_admin") && (
+            <Button variant="outline" size="sm" onClick={() => navigate("/notifications/admin")}>
+              <ShieldCheck className="h-4 w-4 mr-2" />
+              Admin
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={() => navigate("/notifications/settings")}>
             <Settings className="h-4 w-4 mr-2" />
             Preferences

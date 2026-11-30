@@ -9012,6 +9012,63 @@ export type Database = {
           },
         ]
       }
+      notification_broadcasts: {
+        Row: {
+          audience: Json
+          created_at: string
+          created_by: string | null
+          id: string
+          link: string | null
+          message: string | null
+          module: string
+          recipient_count: number
+          title: string
+          type: string
+        }
+        Insert: {
+          audience: Json
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          link?: string | null
+          message?: string | null
+          module?: string
+          recipient_count?: number
+          title: string
+          type?: string
+        }
+        Update: {
+          audience?: Json
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          link?: string | null
+          message?: string | null
+          module?: string
+          recipient_count?: number
+          title?: string
+          type?: string
+        }
+        Relationships: []
+      }
+      notification_config: {
+        Row: {
+          key: string
+          updated_at: string
+          value: string
+        }
+        Insert: {
+          key: string
+          updated_at?: string
+          value: string
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: string
+        }
+        Relationships: []
+      }
       notification_modules: {
         Row: {
           description: string | null
@@ -12493,6 +12550,51 @@ export type Database = {
             columns: ["supplier_id"]
             isOneToOne: false
             referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      push_delivery_log: {
+        Row: {
+          created_at: string
+          error: string | null
+          id: string
+          notification_id: string | null
+          status: string
+          status_code: number | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          error?: string | null
+          id?: string
+          notification_id?: string | null
+          status: string
+          status_code?: number | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          error?: string | null
+          id?: string
+          notification_id?: string | null
+          status?: string
+          status_code?: number | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_delivery_log_notification_id_fkey"
+            columns: ["notification_id"]
+            isOneToOne: false
+            referencedRelation: "notifications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "push_delivery_log_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "app_users"
             referencedColumns: ["id"]
           },
         ]
@@ -16959,6 +17061,28 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      broadcast_notification: {
+        Args: {
+          p_all?: boolean
+          p_created_by?: string
+          p_link?: string
+          p_message?: string
+          p_module?: string
+          p_roles?: Database["public"]["Enums"]["app_role"][]
+          p_title: string
+          p_type?: string
+          p_user_ids?: string[]
+        }
+        Returns: number
+      }
+      notification_admin_stats: {
+        Args: { p_days?: number }
+        Returns: Json
+      }
+      purge_old_notifications: {
+        Args: { p_days?: number }
+        Returns: number
       }
       mark_all_notifications_read: {
         Args: { p_recipient_id: string }
