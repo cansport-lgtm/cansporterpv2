@@ -117,7 +117,7 @@ export default function ProductionCostingPage() {
 
   return (
     <ERPLayout>
-      <PageHeader title="Production Costing" description="Actual cost per ball under nine heads, all from mapped ledger accounts. Factory cost per ball produced, commercial cost per ball dispatched. Material excluded. Report only, nothing is posted.">
+      <PageHeader title="Production Costing" description="Actual cost per ball under ten heads, all from mapped ledger accounts. Factory cost per ball produced, commercial cost per ball dispatched. Material excluded. Report only, nothing is posted.">
         <div className="flex gap-2 items-center">
           <Select value={String(month)} onValueChange={(v) => setMonth(Number(v))}>
             <SelectTrigger className="w-[140px]"><SelectValue /></SelectTrigger>

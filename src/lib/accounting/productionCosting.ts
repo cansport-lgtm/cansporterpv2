@@ -124,7 +124,7 @@ export async function loadCosting(month: number, year: number): Promise<CostingR
 /* ------------------------------------------------------------------ heads */
 
 export type HeadCode =
-  | "labour" | "staff" | "maintenance" | "general_mfg" | "electricity" | "gas"
+  | "labour" | "staff" | "maintenance" | "general_mfg" | "electricity" | "gas" | "transportation"
   | "marketing" | "selling" | "office";
 export type MapValue = HeadCode | "exclude";
 
@@ -142,6 +142,7 @@ export const HEADS: Head[] = [
   { code: "general_mfg", name: "General manufacturing cost", layer: "factory", source: "Ledger" },
   { code: "electricity", name: "Electricity cost",        layer: "factory",    source: "Ledger" },
   { code: "gas",         name: "Gas cost",                layer: "factory",    source: "Ledger" },
+  { code: "transportation", name: "Transportation cost",   layer: "factory",    source: "Ledger" },
   { code: "marketing",   name: "Marketing cost",          layer: "commercial", source: "Ledger" },
   { code: "selling",     name: "Selling cost",            layer: "commercial", source: "Ledger" },
   { code: "office",      name: "Office overhead cost",    layer: "commercial", source: "Ledger" },
@@ -151,8 +152,8 @@ export const headName = (code: string) => HEADS.find((h) => h.code === code)?.na
 
 /** Suggested head for an account name, or null when there is no safe guess. */
 export function suggestHead(name: string): MapValue | null {
-  // Freight in and out are both counted as factory cost (General manufacturing).
-  if (/transportation-?\s*(in|out)\b/i.test(name)) return "general_mfg";
+  // Freight in and out are factory cost, shown on their own head.
+  if (/transportation-?\s*(in|out)\b/i.test(name)) return "transportation";
   if (/security|sweeper/i.test(name)) return "staff";
   if (/electric/i.test(name)) return "electricity";
   if (/\bgas\b/i.test(name)) return "gas";
