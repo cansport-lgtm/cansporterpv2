@@ -192,6 +192,7 @@ const navigationItems: NavItem[] = [
       { title: "Production Reconciliation", href: "/accounting/production-reconciliation" },
       { title: "Expense Reconciliation", href: "/accounting/expense-reconciliation" },
       { title: "Production Cost Recognition", href: "/accounting/production-cost-recognition" },
+      { title: "Production Costing", href: "/accounting/production-costing" },
       { title: "Production Output Recognition", href: "/accounting/production-output-recognition" },
       { title: "Periodic COGS", href: "/accounting/periodic-cogs" },
       { title: "COGS (Invoice-wise)", href: "/accounting/cogs" },

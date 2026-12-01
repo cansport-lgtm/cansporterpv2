@@ -343,6 +343,7 @@ import PurchaseAnalysisPage from "./pages/purchase/PurchaseAnalysisPage";
 import AccountingExpensesAnalysisPage from "./pages/accounting/ExpensesAnalysisPage";
 import ProductionCostRecognitionPage from "./pages/accounting/ProductionCostRecognitionPage";
 import ProductionReconciliationPage from "./pages/accounting/ProductionReconciliationPage";
+import ProductionCostingPage from "./pages/accounting/ProductionCostingPage";
 import PurchaseReconciliationPage from "./pages/accounting/PurchaseReconciliationPage";
 import ProductionOutputRecognitionPage from "./pages/accounting/ProductionOutputRecognitionPage";
 import CustomerReceiptsPage from "./pages/accounting/CustomerReceiptsPage";
@@ -1120,6 +1121,7 @@ const App = () => (
             <Route path="/accounting/sales-reconciliation" element={<ProtectedRoute><SalesReconciliationPage /></ProtectedRoute>} />
             <Route path="/accounting/production-cost-recognition" element={<ProtectedRoute><ProductionCostRecognitionPage /></ProtectedRoute>} />
             <Route path="/accounting/production-reconciliation" element={<ProtectedRoute><ProductionReconciliationPage /></ProtectedRoute>} />
+            <Route path="/accounting/production-costing" element={<ProtectedRoute><ProductionCostingPage /></ProtectedRoute>} />
             <Route path="/accounting/purchase-reconciliation" element={<ProtectedRoute><PurchaseReconciliationPage /></ProtectedRoute>} />
             <Route path="/accounting/production-output-recognition" element={<ProtectedRoute><ProductionOutputRecognitionPage /></ProtectedRoute>} />
             <Route path="/accounting/customer-receipts" element={<ProtectedRoute><CustomerReceiptsPage /></ProtectedRoute>} />
