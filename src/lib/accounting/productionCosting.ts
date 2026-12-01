@@ -1,6 +1,7 @@
-// Production Costing (report only). Conversion cost per ball = labour + staff
-// + factory overhead, divided by balls produced. Material is excluded on
-// purpose: it differs by grade/formulation. Nothing here writes to the ledger.
+// Production Costing (report only). Cost is shown under nine heads in two
+// layers: factory cost (÷ balls produced) and commercial cost (÷ balls
+// dispatched). Material is excluded on purpose: it differs by grade/formulation.
+// Nothing here writes to the ledger.
 
 import { format, endOfMonth } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
@@ -120,45 +121,128 @@ export async function loadCosting(month: number, year: number): Promise<CostingR
   };
 }
 
-/**
- * The saved standard selection (accounting_chart_of_accounts.costing_pool).
- * `available` is false until the migration adding that column is applied; the
- * report still works, only saving is off.
- */
-export async function loadSavedSelection(): Promise<{ ids: string[]; available: boolean }> {
-  const { data, error } = await sb.from("accounting_chart_of_accounts")
-    .select("id").eq("costing_pool", "factory_overhead");
-  if (error) return { ids: [], available: false };
-  return { ids: (data || []).map((r: { id: string }) => r.id), available: true };
+/* ------------------------------------------------------------------ heads */
+
+export type HeadCode =
+  | "labour" | "staff" | "maintenance" | "general_mfg" | "electricity" | "gas"
+  | "marketing" | "selling" | "office";
+export type MapValue = Exclude<HeadCode, "labour" | "staff"> | "exclude";
+
+export interface Head {
+  code: HeadCode;
+  name: string;
+  layer: "factory" | "commercial";
+  source: "Labour module" | "HR module" | "Ledger";
 }
 
-/** Replace the saved selection with exactly `ids`. */
-export async function saveSelection(ids: string[], previous: string[]): Promise<void> {
-  const keep = new Set(ids);
-  const off = previous.filter((id) => !keep.has(id));
-  if (off.length) {
-    const { error } = await sb.from("accounting_chart_of_accounts").update({ costing_pool: null }).in("id", off);
+export const HEADS: Head[] = [
+  { code: "labour",      name: "Labour cost",             layer: "factory",    source: "Labour module" },
+  { code: "staff",       name: "Overhead cost (staff)",   layer: "factory",    source: "HR module" },
+  { code: "maintenance", name: "Maintenance cost",        layer: "factory",    source: "Ledger" },
+  { code: "general_mfg", name: "General manufacturing cost", layer: "factory", source: "Ledger" },
+  { code: "electricity", name: "Electricity cost",        layer: "factory",    source: "Ledger" },
+  { code: "gas",         name: "Gas cost",                layer: "factory",    source: "Ledger" },
+  { code: "marketing",   name: "Marketing cost",          layer: "commercial", source: "Ledger" },
+  { code: "selling",     name: "Selling cost",            layer: "commercial", source: "Ledger" },
+  { code: "office",      name: "Office overhead cost",    layer: "commercial", source: "Ledger" },
+];
+
+export const LEDGER_HEADS = HEADS.filter((h) => h.source === "Ledger");
+export const headName = (code: string) => HEADS.find((h) => h.code === code)?.name ?? code;
+
+/** Suggested head for an account name, or null when there is no safe guess. */
+export function suggestHead(name: string): MapValue | null {
+  if (/transportation-?\s*in\b/i.test(name)) return "exclude"; // material layer, later
+  if (/electric/i.test(name)) return "electricity";
+  if (/\bgas\b/i.test(name)) return "gas";
+  if (/market|advertis|promotion/i.test(name)) return "marketing";
+  if (/selling|transportation-?\s*out/i.test(name)) return "selling";
+  if (/maint|building/i.test(name)) return "maintenance";
+  if (/general manufact|clipper|carton|labour (case|tea)|medical|water/i.test(name)) return "general_mfg";
+  if (/office|staff tea|mobile|stationery|travel/i.test(name)) return "office";
+  return null;
+}
+
+/** Saved account → head map. `available` is false until the map table exists. */
+export async function loadSavedMap(): Promise<{ map: Record<string, MapValue>; available: boolean }> {
+  const { data, error } = await sb.from("production_costing_account_map").select("account_id, head_code");
+  if (error) return { map: {}, available: false };
+  const map: Record<string, MapValue> = {};
+  for (const r of data || []) map[r.account_id] = r.head_code;
+  return { map, available: true };
+}
+
+/** Apply changes: a head code upserts, "" removes the mapping. */
+export async function saveMap(changes: Record<string, MapValue | "">): Promise<void> {
+  const up = Object.entries(changes).filter(([, v]) => v !== "")
+    .map(([account_id, head_code]) => ({ account_id, head_code, updated_at: new Date().toISOString() }));
+  const del = Object.entries(changes).filter(([, v]) => v === "").map(([id]) => id);
+  if (up.length) {
+    const { error } = await sb.from("production_costing_account_map").upsert(up, { onConflict: "account_id" });
     if (error) throw error;
   }
-  if (ids.length) {
-    const { error } = await sb.from("accounting_chart_of_accounts").update({ costing_pool: "factory_overhead" }).in("id", ids);
+  if (del.length) {
+    const { error } = await sb.from("production_costing_account_map").delete().in("account_id", del);
     if (error) throw error;
   }
+}
+
+export interface HeadRow extends Head {
+  amount: number;
+  perDozen: number | null;
+  perBall: number | null;
+  accounts: AccountTotal[];
 }
 
 /** Derived numbers, kept pure so the page and any future export agree. */
-export function summarize(r: CostingResult, staffPct: number, selected: Set<string>) {
-  const overhead = r.accounts.filter((a) => selected.has(a.accountId) && !isLockedOutAccount(a.name));
-  const overheadTotal = overhead.reduce((t, a) => t + a.amount, 0);
+export function summarize(r: CostingResult, staffPct: number, map: Record<string, MapValue>) {
   const staff = r.staffNet * (staffPct / 100);
-  const total = r.labourGross + staff + overheadTotal;
-  const perDozen = r.dozens > 0 ? total / r.dozens : 0;
-  const perBall = r.balls > 0 ? total / r.balls : 0;
-  const dispatched = Math.min(r.dispatchedDozens, r.dozens);
+  const factoryDozens = r.dozens;
+  const soldDozens = r.dispatchedDozens;
+
+  const rows: HeadRow[] = HEADS.map((h) => {
+    const accounts = h.source === "Ledger"
+      ? r.accounts.filter((a) => map[a.accountId] === h.code && !isLockedOutAccount(a.name))
+      : [];
+    const amount = h.code === "labour" ? r.labourGross
+      : h.code === "staff" ? staff
+      : accounts.reduce((t, a) => t + a.amount, 0);
+    const dz = h.layer === "factory" ? factoryDozens : soldDozens;
+    return {
+      ...h, amount, accounts,
+      perDozen: dz > 0 ? amount / dz : null,
+      perBall: dz > 0 ? amount / (dz * BALLS_PER_DOZEN) : null,
+    };
+  });
+
+  const sum = (layer: Head["layer"]) => rows.filter((x) => x.layer === layer).reduce((t, x) => t + x.amount, 0);
+  const factoryTotal = sum("factory");
+  const commercialTotal = sum("commercial");
+  const factoryPerDozen = factoryDozens > 0 ? factoryTotal / factoryDozens : 0;
+  const commercialPerDozen = soldDozens > 0 ? commercialTotal / soldDozens : 0;
+
+  // Ledger reconciliation: every expense account lands in exactly one bucket.
+  let mapped = 0, excluded = 0, lockedOut = 0, unmappedTotal = 0;
+  const unmapped: AccountTotal[] = [];
+  for (const a of r.accounts) {
+    const m = map[a.accountId];
+    if (isLockedOutAccount(a.name)) lockedOut += a.amount;
+    else if (m === "exclude") excluded += a.amount;
+    else if (m) mapped += a.amount;
+    else if (a.amount !== 0) { unmapped.push(a); unmappedTotal += a.amount; }
+  }
+  const ledgerTotal = r.accounts.reduce((t, a) => t + a.amount, 0);
+
+  const dispatched = Math.min(soldDozens, factoryDozens);
+  const keptDozens = Math.max(factoryDozens - soldDozens, 0);
   return {
-    overhead, overheadTotal, staff, total, perDozen, perBall,
-    dispatchedCost: dispatched * perDozen,
-    keptDozens: Math.max(r.dozens - r.dispatchedDozens, 0),
-    keptCost: Math.max(r.dozens - r.dispatchedDozens, 0) * perDozen,
+    rows, staff, factoryTotal, commercialTotal, factoryPerDozen, commercialPerDozen,
+    factoryPerBall: factoryPerDozen / BALLS_PER_DOZEN,
+    commercialPerBall: commercialPerDozen / BALLS_PER_DOZEN,
+    fullPerBall: (factoryPerDozen + commercialPerDozen) / BALLS_PER_DOZEN,
+    fullPerDozen: factoryPerDozen + commercialPerDozen,
+    dispatchedCost: dispatched * factoryPerDozen,
+    keptDozens, keptCost: keptDozens * factoryPerDozen,
+    recon: { ledgerTotal, mapped, excluded, lockedOut, unmapped, unmappedTotal },
   };
 }

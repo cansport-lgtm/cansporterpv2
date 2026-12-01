@@ -1,77 +1,121 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { MetricCard } from "@/components/shared/MetricCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Factory, Coins, Package, Truck, AlertTriangle } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { Factory, Coins, Package, Truck, AlertTriangle, ChevronDown, ChevronRight } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
-import { loadCosting, loadSavedSelection, saveSelection, summarize, isLockedOutAccount, DOZENS_PER_BAG } from "@/lib/accounting/productionCosting";
-import { Button } from "@/components/ui/button";
+import {
+  loadCosting, loadSavedMap, saveMap, summarize, suggestHead, isLockedOutAccount,
+  LEDGER_HEADS, DOZENS_PER_BAG, type MapValue, type HeadRow,
+} from "@/lib/accounting/productionCosting";
 
-const sb = supabase as any;
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const fmtRs = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
-const fmt2 = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt2 = (n: number | null) => (n === null ? "—" : n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const fmt0 = (n: number) => Math.round(n).toLocaleString();
+const NONE = "__none";
 
 export default function ProductionCostingPage() {
   const qc = useQueryClient();
   const { hasRole } = useAuth();
-  const canTag = hasRole("super_admin") || hasRole("accounting_manager");
+  const canSave = hasRole("super_admin") || hasRole("accounting_manager");
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth());
   const [year, setYear] = useState(now.getFullYear());
   const [staffPct, setStaffPct] = useState(100);
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [hideZero, setHideZero] = useState(true);
 
   const { data: r, isLoading } = useQuery({
     queryKey: ["production-costing", month, year],
     queryFn: () => loadCosting(month, year),
   });
+  const { data: saved } = useQuery({ queryKey: ["production-costing-map"], queryFn: loadSavedMap });
 
-  const { data: saved } = useQuery({
-    queryKey: ["production-costing-saved"],
-    queryFn: loadSavedSelection,
-  });
-
-  // What-if selection. null = untouched, follow the saved standard selection.
-  const [draft, setDraft] = useState<Set<string> | null>(null);
-  const [hideZero, setHideZero] = useState(true);
-  const savedSet = useMemo(() => new Set(saved?.ids ?? []), [saved]);
-  const selected = draft ?? savedSet;
-  const dirty = draft !== null && (draft.size !== savedSet.size || [...draft].some((id) => !savedSet.has(id)));
-
-  const toggle = (id: string, on: boolean) => {
-    const next = new Set(selected);
-    if (on) next.add(id); else next.delete(id);
-    setDraft(next);
-  };
+  // What-if overlay on the saved map. "" = remove the mapping.
+  const [draft, setDraft] = useState<Record<string, MapValue | "">>({});
+  const savedMap = useMemo(() => saved?.map ?? {}, [saved]);
+  const map = useMemo(() => {
+    const m: Record<string, MapValue> = { ...savedMap };
+    for (const [id, v] of Object.entries(draft)) { if (v === "") delete m[id]; else m[id] = v; }
+    return m;
+  }, [savedMap, draft]);
+  const changes = useMemo(() => {
+    const out: Record<string, MapValue | ""> = {};
+    for (const [id, v] of Object.entries(draft)) if ((savedMap[id] ?? "") !== v) out[id] = v;
+    return out;
+  }, [draft, savedMap]);
+  const dirty = Object.keys(changes).length > 0;
 
   const saveMutation = useMutation({
-    mutationFn: () => saveSelection([...selected], saved?.ids ?? []),
+    mutationFn: () => saveMap(changes),
     onSuccess: () => {
-      toast.success("Saved as the standard overhead selection");
-      setDraft(null);
-      qc.invalidateQueries({ queryKey: ["production-costing-saved"] });
+      toast.success("Account mapping saved");
+      setDraft({});
+      qc.invalidateQueries({ queryKey: ["production-costing-map"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const s = r ? summarize(r, staffPct, selected) : null;
-  const savedS = r && dirty ? summarize(r, staffPct, savedSet) : null;
+  const s = r ? summarize(r, staffPct, map) : null;
+  const savedS = r && dirty ? summarize(r, staffPct, savedMap) : null;
   const years = [year - 2, year - 1, year, year + 1].filter((y) => y <= now.getFullYear() + 1);
+
+  const applySuggestions = () => {
+    if (!r) return;
+    const next = { ...draft };
+    for (const a of r.accounts) {
+      if (map[a.accountId] || isLockedOutAccount(a.name)) continue;
+      const g = suggestHead(a.name);
+      if (g) next[a.accountId] = g;
+    }
+    setDraft(next);
+  };
+  const toggleOpen = (code: string) => {
+    const n = new Set(open);
+    if (n.has(code)) n.delete(code); else n.add(code);
+    setOpen(n);
+  };
+
+  const renderHead = (h: HeadRow, total: number) => (
+    <Fragment key={h.code}>
+      <TableRow className={h.accounts.length ? "cursor-pointer" : ""} onClick={() => h.accounts.length && toggleOpen(h.code)}>
+        <TableCell className="pl-4">
+          <span className="inline-flex items-center gap-1">
+            {h.accounts.length ? (open.has(h.code) ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />) : <span className="w-3.5" />}
+            {h.name}
+          </span>
+        </TableCell>
+        <TableCell className="text-xs text-muted-foreground">
+          {h.source}{h.source === "Ledger" && h.accounts.length === 0 ? " · no accounts mapped" : ""}
+        </TableCell>
+        <TableCell className="text-right">{fmtRs(h.amount)}</TableCell>
+        <TableCell className="text-right">{fmt2(h.perDozen)}</TableCell>
+        <TableCell className="text-right">{fmt2(h.perBall)}</TableCell>
+        <TableCell className="text-right">{total > 0 ? `${((h.amount / total) * 100).toFixed(1)}%` : "—"}</TableCell>
+      </TableRow>
+      {open.has(h.code) && h.accounts.map((a) => (
+        <TableRow key={a.accountId} className="bg-muted/30 text-xs">
+          <TableCell className="pl-10" colSpan={2}>{a.code} {a.name}</TableCell>
+          <TableCell className="text-right">{fmtRs(a.amount)}</TableCell>
+          <TableCell colSpan={3} />
+        </TableRow>
+      ))}
+    </Fragment>
+  );
 
   return (
     <ERPLayout>
-      <PageHeader title="Production Costing" description="Actual conversion cost per ball (labour + staff + factory overhead). Material excluded. Report only, nothing is posted.">
+      <PageHeader title="Production Costing" description="Actual cost per ball under nine heads. Factory cost per ball produced, commercial cost per ball dispatched. Material excluded. Report only, nothing is posted.">
         <div className="flex gap-2 items-center">
           <Select value={String(month)} onValueChange={(v) => setMonth(Number(v))}>
             <SelectTrigger className="w-[140px]"><SelectValue /></SelectTrigger>
@@ -89,137 +133,144 @@ export default function ProductionCostingPage() {
       ) : (
         <>
           <div className="space-y-2 mb-4">
-            {!r.labourLocked && (
-              <Warn>Labour salary for {MONTHS[month]} {year} is not locked. Labour cost shows 0 until it is locked in Labour → Salary.</Warn>
+            {!r.labourLocked && <Warn>Labour salary for {MONTHS[month]} {year} is not locked. Labour cost shows 0 until it is locked in Labour → Salary.</Warn>}
+            {!r.staffLocked && <Warn>HR salary for {MONTHS[month]} {year} is not locked. Staff cost shows 0 until it is locked in HR → Salary Report.</Warn>}
+            {r.bags === 0 && <Warn>No posted Local Final / Fancy Final production found for this month.</Warn>}
+            {s.recon.unmapped.length > 0 && (
+              <Warn>{s.recon.unmapped.length} expense accounts with postings ({fmtRs(s.recon.unmappedTotal)}) are not mapped to any head, so they are not in the cost. Map them at the bottom of this page.</Warn>
             )}
-            {!r.staffLocked && (
-              <Warn>HR salary for {MONTHS[month]} {year} is not locked. Staff cost shows 0 until it is locked in HR → Salary Report.</Warn>
-            )}
-            {selected.size === 0 && (
-              <Warn>No overhead accounts selected. Tick the factory expense accounts in the table at the bottom to include them.</Warn>
-            )}
-            {r.bags === 0 && <Warn>No Local Final / Fancy Final production found for this month.</Warn>}
+            {saved && !saved.available && <Warn>The account mapping table is not in the database yet, so mappings cannot be saved. The report still works with on-screen selections.</Warn>}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-            <MetricCard title="Cost per Ball (excl. material)" value={`Rs. ${fmt2(s.perBall)}`} icon={Coins} description={`Rs. ${fmt2(s.perDozen)} per dozen`} />
-            <MetricCard title="Total Conversion Cost" value={fmtRs(s.total)} icon={Factory} />
+            <MetricCard title="Factory Cost per Ball" value={`Rs. ${fmt2(s.factoryPerBall)}`} icon={Coins} description={`Rs. ${fmt2(s.factoryPerDozen)} per dozen · excl. material`} />
+            <MetricCard title="Full Cost per Ball" value={`Rs. ${fmt2(s.fullPerBall)}`} icon={Factory} description={`incl. marketing, selling, office · Rs. ${fmt2(s.fullPerDozen)} per dozen`} />
             <MetricCard title="Balls Produced" value={fmt0(r.balls)} icon={Package} description={`${fmt0(r.bags)} bags · ${fmt0(r.dozens)} dozen`} />
             <MetricCard title="Dispatched to Customers" value={`${fmt0(r.dispatchedDozens)} dz`} icon={Truck} description={`${r.dozens > 0 ? Math.round((Math.min(r.dispatchedDozens, r.dozens) / r.dozens) * 100) : 0}% of month's production`} />
           </div>
 
+          <Card className="mb-4">
+            <CardHeader><CardTitle className="text-base">Cost Breakdown by Head</CardTitle></CardHeader>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader><TableRow>
+                  <TableHead>Head</TableHead><TableHead>Source</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead className="text-right">Rs / dozen</TableHead>
+                  <TableHead className="text-right">Rs / ball</TableHead>
+                  <TableHead className="text-right">% of layer</TableHead>
+                </TableRow></TableHeader>
+                <TableBody>
+                  <LayerHeader>A. Factory cost — ÷ {fmt0(r.dozens)} dozen produced</LayerHeader>
+                  {s.rows.filter((x) => x.layer === "factory").map((h) => renderHead(h, s.factoryTotal))}
+                  <Subtotal label="Factory cost" amt={s.factoryTotal} dz={s.factoryPerDozen} ball={s.factoryPerBall} />
+                  <LayerHeader>B. Commercial cost — ÷ {fmt0(r.dispatchedDozens)} dozen dispatched</LayerHeader>
+                  {s.rows.filter((x) => x.layer === "commercial").map((h) => renderHead(h, s.commercialTotal))}
+                  <Subtotal label="Commercial cost" amt={s.commercialTotal} dz={s.commercialPerDozen} ball={s.commercialPerBall} />
+                </TableBody>
+                <TableFooter><TableRow>
+                  <TableCell className="font-semibold" colSpan={2}>Full cost (A + B), per ball excluding material</TableCell>
+                  <TableCell className="text-right font-semibold">{fmtRs(s.factoryTotal + s.commercialTotal)}</TableCell>
+                  <TableCell className="text-right font-semibold">{fmt2(s.fullPerDozen)}</TableCell>
+                  <TableCell className="text-right font-semibold">{fmt2(s.fullPerBall)}</TableCell>
+                  <TableCell />
+                </TableRow></TableFooter>
+              </Table>
+              <div className="p-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                Share of HR staff salary treated as factory cost:
+                <Input type="number" min={0} max={100} value={staffPct} onChange={(e) => setStaffPct(Math.min(100, Math.max(0, Number(e.target.value) || 0)))} className="w-20 h-8" />%
+                <span>· Labour is gross (before advance recovery); staff is HR net payable.</span>
+              </div>
+              <div className="px-3 pb-3 text-xs text-muted-foreground">
+                Ledger check: expense postings {fmtRs(s.recon.ledgerTotal)} = in heads {fmtRs(s.recon.mapped)} + excluded {fmtRs(s.recon.excluded)} + salary/COGS accounts (come from modules / not cost) {fmtRs(s.recon.lockedOut)} + not mapped {fmtRs(s.recon.unmappedTotal)}.
+              </div>
+            </CardContent>
+          </Card>
+
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
             <Card>
-              <CardHeader><CardTitle className="text-base">Cost Breakdown</CardTitle></CardHeader>
+              <CardHeader><CardTitle className="text-base">Sent to Customers vs Kept at Factory</CardTitle></CardHeader>
               <CardContent className="p-0">
                 <Table>
-                  <TableHeader><TableRow>
-                    <TableHead>Component</TableHead><TableHead className="text-right">Amount</TableHead>
-                    <TableHead className="text-right">Per Ball</TableHead><TableHead className="text-right">%</TableHead>
-                  </TableRow></TableHeader>
+                  <TableHeader><TableRow><TableHead /><TableHead className="text-right">Dozen</TableHead><TableHead className="text-right">Factory cost</TableHead></TableRow></TableHeader>
                   <TableBody>
-                    <Row label="Labour (gross, Labour module)" amt={r.labourGross} r={r} total={s.total} />
-                    <Row label={`Staff salary (HR net payable × ${staffPct}%)`} amt={s.staff} r={r} total={s.total} />
-                    {s.overhead.map((o) => (
-                      <Row key={o.accountId} label={`${o.code} ${o.name}`} amt={o.amount} r={r} total={s.total} indent />
-                    ))}
+                    <TableRow><TableCell>Produced</TableCell><TableCell className="text-right">{fmt0(r.dozens)}</TableCell><TableCell className="text-right">{fmtRs(s.factoryTotal)}</TableCell></TableRow>
+                    <TableRow><TableCell>Dispatched to customers</TableCell><TableCell className="text-right">{fmt0(r.dispatchedDozens)}</TableCell><TableCell className="text-right">{fmtRs(s.dispatchedCost)}</TableCell></TableRow>
+                    <TableRow><TableCell>Kept at factory (net for month)</TableCell><TableCell className="text-right">{fmt0(s.keptDozens)}</TableCell><TableCell className="text-right">{fmtRs(s.keptCost)}</TableCell></TableRow>
                   </TableBody>
-                  <TableFooter><TableRow>
-                    <TableCell className="font-semibold">Total conversion cost</TableCell>
-                    <TableCell className="text-right font-semibold">{fmtRs(s.total)}</TableCell>
-                    <TableCell className="text-right font-semibold">{fmt2(s.perBall)}</TableCell>
-                    <TableCell />
-                  </TableRow></TableFooter>
                 </Table>
-                <div className="p-3 flex items-center gap-2 text-xs text-muted-foreground">
-                  Share of staff salary treated as factory cost:
-                  <Input type="number" min={0} max={100} value={staffPct} onChange={(e) => setStaffPct(Math.min(100, Math.max(0, Number(e.target.value) || 0)))} className="w-20 h-8" />%
-                </div>
+                <p className="p-3 text-xs text-muted-foreground">
+                  Dispatches include all sales segments dated in the month, so they may include stock produced earlier. If dispatch exceeds production, kept shows 0 and dispatched cost is capped at production.
+                </p>
               </CardContent>
             </Card>
-
-            <div className="space-y-4">
-              <Card>
-                <CardHeader><CardTitle className="text-base">Sent to Customers vs Kept at Factory</CardTitle></CardHeader>
-                <CardContent className="p-0">
-                  <Table>
-                    <TableHeader><TableRow><TableHead /><TableHead className="text-right">Dozen</TableHead><TableHead className="text-right">Cost (excl. material)</TableHead></TableRow></TableHeader>
-                    <TableBody>
-                      <TableRow><TableCell>Produced</TableCell><TableCell className="text-right">{fmt0(r.dozens)}</TableCell><TableCell className="text-right">{fmtRs(s.total)}</TableCell></TableRow>
-                      <TableRow><TableCell>Dispatched to customers</TableCell><TableCell className="text-right">{fmt0(r.dispatchedDozens)}</TableCell><TableCell className="text-right">{fmtRs(s.dispatchedCost)}</TableCell></TableRow>
-                      <TableRow><TableCell>Kept at factory (net for month)</TableCell><TableCell className="text-right">{fmt0(s.keptDozens)}</TableCell><TableCell className="text-right">{fmtRs(s.keptCost)}</TableCell></TableRow>
-                    </TableBody>
-                  </Table>
-                  <p className="p-3 text-xs text-muted-foreground">
-                    Dispatches include all sales segments dated in the month, so they may include stock produced earlier. If dispatch exceeds production, kept shows 0 and dispatched cost is capped at production.
-                  </p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader><CardTitle className="text-base">Production Used</CardTitle></CardHeader>
-                <CardContent className="p-0">
-                  <Table><TableBody>
-                    {Object.entries(r.bagsByDept).map(([d, b]) => (
-                      <TableRow key={d}><TableCell>{d}</TableCell><TableCell className="text-right">{fmt0(b)} bags</TableCell><TableCell className="text-right">{fmt0(b * DOZENS_PER_BAG)} dz</TableCell></TableRow>
-                    ))}
-                  </TableBody></Table>
-                  <p className="p-3 text-xs text-muted-foreground">Posted OK quantity from Production Entry; 1 bag = {DOZENS_PER_BAG} dozen.</p>
-                </CardContent>
-              </Card>
-            </div>
+            <Card>
+              <CardHeader><CardTitle className="text-base">Production Used</CardTitle></CardHeader>
+              <CardContent className="p-0">
+                <Table><TableBody>
+                  {Object.entries(r.bagsByDept).map(([d, b]) => (
+                    <TableRow key={d}><TableCell>{d}</TableCell><TableCell className="text-right">{fmt0(b)} bags</TableCell><TableCell className="text-right">{fmt0(b * DOZENS_PER_BAG)} dz</TableCell></TableRow>
+                  ))}
+                </TableBody></Table>
+                <p className="p-3 text-xs text-muted-foreground">Posted OK quantity from Production Entry; 1 bag = {DOZENS_PER_BAG} dozen = {DOZENS_PER_BAG * 12} balls.</p>
+              </CardContent>
+            </Card>
           </div>
 
           <Card>
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle className="text-base">Factory Overhead Accounts</CardTitle>
+                <CardTitle className="text-base">Map Expense Accounts to Heads</CardTitle>
                 <div className="flex flex-wrap items-center gap-3 text-xs">
                   <label className="flex items-center gap-1.5"><Checkbox checked={hideZero} onCheckedChange={(v) => setHideZero(v === true)} />Hide accounts with no postings this month</label>
-                  {dirty && <Badge variant="outline" className="border-amber-400 text-amber-700">Unsaved selection</Badge>}
-                  {dirty && <Button size="sm" variant="outline" onClick={() => setDraft(null)}>Reset to saved</Button>}
-                  <Button size="sm" disabled={!dirty || !canTag || !saved?.available || saveMutation.isPending} onClick={() => saveMutation.mutate()}>
-                    {saveMutation.isPending ? "Saving…" : "Save as standard selection"}
+                  {dirty && <Badge variant="outline" className="border-amber-400 text-amber-700">Unsaved changes</Badge>}
+                  <Button size="sm" variant="outline" onClick={applySuggestions}>Suggest for unmapped</Button>
+                  {Object.keys(draft).length > 0 && <Button size="sm" variant="outline" onClick={() => setDraft({})}>Reset to saved</Button>}
+                  <Button size="sm" disabled={!dirty || !canSave || !saved?.available || saveMutation.isPending} onClick={() => saveMutation.mutate()}>
+                    {saveMutation.isPending ? "Saving…" : "Save mapping"}
                   </Button>
                 </div>
               </div>
             </CardHeader>
             <CardContent className="p-0">
               <p className="px-4 pb-2 text-xs text-muted-foreground">
-                Tick the expense accounts that are factory cost; the figures above update straight away and nothing is saved until you press Save.
-                Salary, wage, advance and COGS accounts are locked out: labour and staff come from the salary modules.
-                {saved && !saved.available && " Saving is off until the costing_pool migration is applied; the report works without it."}
-                {saved?.available && !canTag && " Only super admin / accounting manager can save."}
+                Choose a head for each expense account. The figures above update straight away; nothing is saved until you press Save mapping. Labour and staff come from the salary modules, so salary, wage, advance and COGS accounts are locked. "Suggest" fills only unmapped accounts it recognises by name.
+                {saved?.available && !canSave && " Only super admin / accounting manager can save."}
               </p>
               {savedS && s && (
                 <p className="px-4 pb-2 text-xs">
-                  With the saved selection: Rs. {fmt2(savedS.perBall)} per ball · with this selection: Rs. {fmt2(s.perBall)}
-                  {" "}({s.perBall - savedS.perBall >= 0 ? "+" : "−"}Rs. {fmt2(Math.abs(s.perBall - savedS.perBall))})
+                  Full cost per ball with saved mapping: Rs. {fmt2(savedS.fullPerBall)} · with these changes: Rs. {fmt2(s.fullPerBall)}
+                  {" "}({s.fullPerBall - savedS.fullPerBall >= 0 ? "+" : "−"}Rs. {fmt2(Math.abs(s.fullPerBall - savedS.fullPerBall))})
                 </p>
               )}
               <Table>
-                <TableHeader><TableRow><TableHead className="w-12">Use</TableHead><TableHead>Account</TableHead><TableHead className="text-right">This month</TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>Account</TableHead><TableHead className="text-right">This month</TableHead><TableHead className="w-[260px]">Head</TableHead></TableRow></TableHeader>
                 <TableBody>
-                  {r.accounts.filter((a) => !hideZero || a.amount !== 0 || selected.has(a.accountId)).map((a) => {
+                  {r.accounts.filter((a) => !hideZero || a.amount !== 0 || map[a.accountId]).map((a) => {
                     const locked = isLockedOutAccount(a.name);
+                    const cur = map[a.accountId];
                     return (
-                      <TableRow key={a.accountId} className={locked ? "opacity-50" : ""}>
-                        <TableCell><Checkbox disabled={locked} checked={!locked && selected.has(a.accountId)} onCheckedChange={(v) => toggle(a.accountId, v === true)} /></TableCell>
-                        <TableCell>{a.code} {a.name} {locked && <Badge variant="outline" className="ml-2">locked out</Badge>}</TableCell>
+                      <TableRow key={a.accountId} className={locked ? "opacity-50" : !cur && a.amount !== 0 ? "bg-amber-50/50 dark:bg-amber-950/10" : ""}>
+                        <TableCell>{a.code} {a.name}{locked && <Badge variant="outline" className="ml-2">salary module / not cost</Badge>}</TableCell>
                         <TableCell className="text-right">{fmtRs(a.amount)}</TableCell>
+                        <TableCell>
+                          <Select disabled={locked} value={locked ? NONE : cur ?? NONE}
+                            onValueChange={(v) => setDraft({ ...draft, [a.accountId]: v === NONE ? "" : (v as MapValue) })}>
+                            <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value={NONE}>{locked ? "—" : "Not mapped"}</SelectItem>
+                              {LEDGER_HEADS.map((h) => <SelectItem key={h.code} value={h.code}>{h.name}</SelectItem>)}
+                              <SelectItem value="exclude">Exclude (not production/commercial cost)</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
                       </TableRow>
                     );
                   })}
                 </TableBody>
-                <TableFooter><TableRow>
-                  <TableCell /><TableCell className="font-semibold">Selected overhead ({s.overhead.length} accounts)</TableCell>
-                  <TableCell className="text-right font-semibold">{fmtRs(s.overheadTotal)}</TableCell>
-                </TableRow></TableFooter>
               </Table>
             </CardContent>
           </Card>
-          <p className="text-xs text-muted-foreground mt-3">
-            Check the ledger side on <Link className="underline" to="/accounting/expenses-analysis">Expenses Analysis</Link>.
-          </p>
         </>
       )}
     </ERPLayout>
@@ -234,13 +285,18 @@ function Warn({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Row({ label, amt, r, total, indent }: { label: string; amt: number; r: { balls: number }; total: number; indent?: boolean }) {
+function LayerHeader({ children }: { children: React.ReactNode }) {
+  return <TableRow className="bg-muted/50"><TableCell colSpan={6} className="text-xs font-semibold uppercase tracking-wide">{children}</TableCell></TableRow>;
+}
+
+function Subtotal({ label, amt, dz, ball }: { label: string; amt: number; dz: number; ball: number }) {
   return (
-    <TableRow>
-      <TableCell className={indent ? "pl-6" : ""}>{label}</TableCell>
+    <TableRow className="font-semibold border-t">
+      <TableCell colSpan={2}>{label}</TableCell>
       <TableCell className="text-right">{fmtRs(amt)}</TableCell>
-      <TableCell className="text-right">{r.balls > 0 ? fmt2(amt / r.balls) : "—"}</TableCell>
-      <TableCell className="text-right">{total > 0 ? `${((amt / total) * 100).toFixed(1)}%` : "—"}</TableCell>
+      <TableCell className="text-right">{fmt2(dz)}</TableCell>
+      <TableCell className="text-right">{fmt2(ball)}</TableCell>
+      <TableCell />
     </TableRow>
   );
 }
