@@ -151,12 +151,13 @@ export const headName = (code: string) => HEADS.find((h) => h.code === code)?.na
 
 /** Suggested head for an account name, or null when there is no safe guess. */
 export function suggestHead(name: string): MapValue | null {
-  if (/transportation-?\s*in\b/i.test(name)) return "exclude"; // material layer, later
+  // Freight in and out are both counted as factory cost (General manufacturing).
+  if (/transportation-?\s*(in|out)\b/i.test(name)) return "general_mfg";
   if (/security|sweeper/i.test(name)) return "staff";
   if (/electric/i.test(name)) return "electricity";
   if (/\bgas\b/i.test(name)) return "gas";
   if (/market|advertis|promotion/i.test(name)) return "marketing";
-  if (/selling|transportation-?\s*out/i.test(name)) return "selling";
+  if (/selling/i.test(name)) return "selling";
   if (/maint|building/i.test(name)) return "maintenance";
   if (/general manufact|clipper|carton|labour (case|tea)|medical|water/i.test(name)) return "general_mfg";
   if (/office|staff tea|mobile|stationery|travel/i.test(name)) return "office";
