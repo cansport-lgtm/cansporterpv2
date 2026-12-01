@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ERPLayout } from "@/components/layout/ERPLayout";
@@ -14,7 +14,8 @@ import { Factory, Coins, Package, Truck, AlertTriangle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
-import { loadCosting, summarize, DOZENS_PER_BAG } from "@/lib/accounting/productionCosting";
+import { loadCosting, loadSavedSelection, saveSelection, summarize, isLockedOutAccount, DOZENS_PER_BAG } from "@/lib/accounting/productionCosting";
+import { Button } from "@/components/ui/button";
 
 const sb = supabase as any;
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -36,31 +37,36 @@ export default function ProductionCostingPage() {
     queryFn: () => loadCosting(month, year),
   });
 
-  const { data: expenseAccounts = [] } = useQuery({
-    queryKey: ["production-costing-expense-accounts"],
-    queryFn: async () => {
-      const { data, error } = await sb.from("accounting_chart_of_accounts")
-        .select("id, code, name, costing_pool")
-        .eq("account_type", "expense").eq("is_active", true).order("code");
-      if (error) throw error;
-      return data as { id: string; code: string; name: string; costing_pool: string | null }[];
-    },
+  const { data: saved } = useQuery({
+    queryKey: ["production-costing-saved"],
+    queryFn: loadSavedSelection,
   });
 
-  const tagMutation = useMutation({
-    mutationFn: async ({ id, on }: { id: string; on: boolean }) => {
-      const { error } = await sb.from("accounting_chart_of_accounts")
-        .update({ costing_pool: on ? "factory_overhead" : null }).eq("id", id);
-      if (error) throw error;
-    },
+  // What-if selection. null = untouched, follow the saved standard selection.
+  const [draft, setDraft] = useState<Set<string> | null>(null);
+  const [hideZero, setHideZero] = useState(true);
+  const savedSet = useMemo(() => new Set(saved?.ids ?? []), [saved]);
+  const selected = draft ?? savedSet;
+  const dirty = draft !== null && (draft.size !== savedSet.size || [...draft].some((id) => !savedSet.has(id)));
+
+  const toggle = (id: string, on: boolean) => {
+    const next = new Set(selected);
+    if (on) next.add(id); else next.delete(id);
+    setDraft(next);
+  };
+
+  const saveMutation = useMutation({
+    mutationFn: () => saveSelection([...selected], saved?.ids ?? []),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["production-costing"] });
-      qc.invalidateQueries({ queryKey: ["production-costing-expense-accounts"] });
+      toast.success("Saved as the standard overhead selection");
+      setDraft(null);
+      qc.invalidateQueries({ queryKey: ["production-costing-saved"] });
     },
-    onError: (e: any) => toast.error(e.message),
+    onError: (e: Error) => toast.error(e.message),
   });
 
-  const s = r ? summarize(r, staffPct) : null;
+  const s = r ? summarize(r, staffPct, selected) : null;
+  const savedS = r && dirty ? summarize(r, staffPct, savedSet) : null;
   const years = [year - 2, year - 1, year, year + 1].filter((y) => y <= now.getFullYear() + 1);
 
   return (
@@ -89,8 +95,8 @@ export default function ProductionCostingPage() {
             {!r.staffLocked && (
               <Warn>HR salary for {MONTHS[month]} {year} is not locked. Staff cost shows 0 until it is locked in HR → Salary Report.</Warn>
             )}
-            {r.taggedAccountCount === 0 && (
-              <Warn>No expense accounts are tagged as factory overhead yet. Tag them in the table at the bottom of this page.</Warn>
+            {selected.size === 0 && (
+              <Warn>No overhead accounts selected. Tick the factory expense accounts in the table at the bottom to include them.</Warn>
             )}
             {r.bags === 0 && <Warn>No Local Final / Fancy Final production found for this month.</Warn>}
           </div>
@@ -114,7 +120,7 @@ export default function ProductionCostingPage() {
                   <TableBody>
                     <Row label="Labour (gross, Labour module)" amt={r.labourGross} r={r} total={s.total} />
                     <Row label={`Staff salary (HR net payable × ${staffPct}%)`} amt={s.staff} r={r} total={s.total} />
-                    {r.overhead.map((o) => (
+                    {s.overhead.map((o) => (
                       <Row key={o.accountId} label={`${o.code} ${o.name}`} amt={o.amount} r={r} total={s.total} indent />
                     ))}
                   </TableBody>
@@ -164,26 +170,50 @@ export default function ProductionCostingPage() {
           </div>
 
           <Card>
-            <CardHeader><CardTitle className="text-base">Factory Overhead Accounts</CardTitle></CardHeader>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="text-base">Factory Overhead Accounts</CardTitle>
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <label className="flex items-center gap-1.5"><Checkbox checked={hideZero} onCheckedChange={(v) => setHideZero(v === true)} />Hide accounts with no postings this month</label>
+                  {dirty && <Badge variant="outline" className="border-amber-400 text-amber-700">Unsaved selection</Badge>}
+                  {dirty && <Button size="sm" variant="outline" onClick={() => setDraft(null)}>Reset to saved</Button>}
+                  <Button size="sm" disabled={!dirty || !canTag || !saved?.available || saveMutation.isPending} onClick={() => saveMutation.mutate()}>
+                    {saveMutation.isPending ? "Saving…" : "Save as standard selection"}
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
             <CardContent className="p-0">
               <p className="px-4 pb-2 text-xs text-muted-foreground">
-                Tick the expense accounts that are part of factory cost. Do not tick salary/wage accounts: labour and staff already come from the salary modules. Postings are read from the ledger for the selected month.
-                {!canTag && " Only super admin / accounting manager can change this."}
+                Tick the expense accounts that are factory cost; the figures above update straight away and nothing is saved until you press Save.
+                Salary, wage, advance and COGS accounts are locked out: labour and staff come from the salary modules.
+                {saved && !saved.available && " Saving is off until the costing_pool migration is applied; the report works without it."}
+                {saved?.available && !canTag && " Only super admin / accounting manager can save."}
               </p>
+              {savedS && s && (
+                <p className="px-4 pb-2 text-xs">
+                  With the saved selection: Rs. {fmt2(savedS.perBall)} per ball · with this selection: Rs. {fmt2(s.perBall)}
+                  {" "}({s.perBall - savedS.perBall >= 0 ? "+" : "−"}Rs. {fmt2(Math.abs(s.perBall - savedS.perBall))})
+                </p>
+              )}
               <Table>
                 <TableHeader><TableRow><TableHead className="w-12">Use</TableHead><TableHead>Account</TableHead><TableHead className="text-right">This month</TableHead></TableRow></TableHeader>
                 <TableBody>
-                  {expenseAccounts.map((a) => {
-                    const amt = r.overhead.find((o) => o.accountId === a.id)?.amount;
+                  {r.accounts.filter((a) => !hideZero || a.amount !== 0 || selected.has(a.accountId)).map((a) => {
+                    const locked = isLockedOutAccount(a.name);
                     return (
-                      <TableRow key={a.id}>
-                        <TableCell><Checkbox disabled={!canTag || tagMutation.isPending} checked={a.costing_pool === "factory_overhead"} onCheckedChange={(v) => tagMutation.mutate({ id: a.id, on: v === true })} /></TableCell>
-                        <TableCell>{a.code} {a.name} {a.costing_pool && <Badge variant="outline" className="ml-2">overhead</Badge>}</TableCell>
-                        <TableCell className="text-right">{amt === undefined ? "—" : fmtRs(amt)}</TableCell>
+                      <TableRow key={a.accountId} className={locked ? "opacity-50" : ""}>
+                        <TableCell><Checkbox disabled={locked} checked={!locked && selected.has(a.accountId)} onCheckedChange={(v) => toggle(a.accountId, v === true)} /></TableCell>
+                        <TableCell>{a.code} {a.name} {locked && <Badge variant="outline" className="ml-2">locked out</Badge>}</TableCell>
+                        <TableCell className="text-right">{fmtRs(a.amount)}</TableCell>
                       </TableRow>
                     );
                   })}
                 </TableBody>
+                <TableFooter><TableRow>
+                  <TableCell /><TableCell className="font-semibold">Selected overhead ({s.overhead.length} accounts)</TableCell>
+                  <TableCell className="text-right font-semibold">{fmtRs(s.overheadTotal)}</TableCell>
+                </TableRow></TableFooter>
               </Table>
             </CardContent>
           </Card>

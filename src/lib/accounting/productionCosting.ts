@@ -14,12 +14,20 @@ export const BALLS_PER_DOZEN = 12;
 /** Production departments that count as finished-ball output. */
 export const OUTPUT_DEPARTMENTS = ["Local Final", "Fancy Final"];
 
-export interface OverheadLine {
+/** An expense account with its actual net posting (debit - credit) in the month. */
+export interface AccountTotal {
   accountId: string;
   code: string;
   name: string;
   amount: number;
 }
+
+/**
+ * Accounts that can never be factory overhead: salaries/wages come from the
+ * salary modules (counting them again would double count), advances are
+ * recoveries not costs, and COGS is the output of costing, not an input.
+ */
+export const isLockedOutAccount = (name: string) => /salar|wage|advance|cost of goods/i.test(name);
 
 export interface CostingResult {
   month: number; // 0-based
@@ -34,10 +42,8 @@ export interface CostingResult {
   labourGross: number; // before advance recovery: the real cost
   staffLocked: boolean;
   staffNet: number; // HR lock holds net payable only
-  overhead: OverheadLine[];
-  overheadTotal: number;
+  accounts: AccountTotal[]; // every active expense account, with its month total
   dispatchedDozens: number;
-  taggedAccountCount: number;
 }
 
 export async function loadCosting(month: number, year: number): Promise<CostingResult> {
@@ -46,7 +52,7 @@ export async function loadCosting(month: number, year: number): Promise<CostingR
   const to = format(endOfMonth(start), "yyyy-MM-dd");
   // salary_locks.lock_month: Labour module writes 1-12, HR module writes 0-11.
 
-  const [entries, labourLock, hrLock, tagged, dispatches] = await Promise.all([
+  const [entries, labourLock, hrLock, expenseAccts, dispatches] = await Promise.all([
     fetchAllRows<any>((a, b) =>
       sb.from("production_entries")
         .select("quantity_ok, production_departments(name)")
@@ -58,7 +64,7 @@ export async function loadCosting(month: number, year: number): Promise<CostingR
     sb.from("salary_locks").select("total_net_salary").eq("module", "hr")
       .eq("lock_month", month).eq("lock_year", year).maybeSingle(),
     sb.from("accounting_chart_of_accounts").select("id, code, name")
-      .eq("costing_pool", "factory_overhead").eq("is_active", true),
+      .eq("account_type", "expense").eq("is_active", true).order("code"),
     fetchAllRows<any>((a, b) =>
       sb.from("sales_dispatches")
         .select("sales_dispatch_items(quantity_dozens)")
@@ -84,7 +90,7 @@ export async function loadCosting(month: number, year: number): Promise<CostingR
     labourGross = snaps.reduce((s, r) => s + Number(r.gross_salary || 0), 0);
   }
 
-  const taggedRows = (tagged.data || []) as { id: string; code: string; name: string }[];
+  const taggedRows = (expenseAccts.data || []) as { id: string; code: string; name: string }[];
   const byAccount = new Map<string, number>();
   if (taggedRows.length) {
     const lines = await fetchAllRows<any>((a, b) =>
@@ -99,7 +105,7 @@ export async function loadCosting(month: number, year: number): Promise<CostingR
         (byAccount.get(l.account_id) || 0) + Number(l.debit_amount || 0) - Number(l.credit_amount || 0));
     }
   }
-  const overhead = taggedRows
+  const accounts: AccountTotal[] = taggedRows
     .map((r) => ({ accountId: r.id, code: r.code, name: r.name, amount: byAccount.get(r.id) || 0 }))
     .sort((x, y) => x.code.localeCompare(y.code));
 
@@ -110,20 +116,47 @@ export async function loadCosting(month: number, year: number): Promise<CostingR
     month, year, from, to, bagsByDept, bags, dozens, balls: dozens * BALLS_PER_DOZEN,
     labourLocked: !!labourId, labourGross,
     staffLocked: !!hrLock.data, staffNet: Number(hrLock.data?.total_net_salary || 0),
-    overhead, overheadTotal: overhead.reduce((s, o) => s + o.amount, 0),
-    dispatchedDozens, taggedAccountCount: taggedRows.length,
+    accounts, dispatchedDozens,
   };
 }
 
+/**
+ * The saved standard selection (accounting_chart_of_accounts.costing_pool).
+ * `available` is false until the migration adding that column is applied; the
+ * report still works, only saving is off.
+ */
+export async function loadSavedSelection(): Promise<{ ids: string[]; available: boolean }> {
+  const { data, error } = await sb.from("accounting_chart_of_accounts")
+    .select("id").eq("costing_pool", "factory_overhead");
+  if (error) return { ids: [], available: false };
+  return { ids: (data || []).map((r: { id: string }) => r.id), available: true };
+}
+
+/** Replace the saved selection with exactly `ids`. */
+export async function saveSelection(ids: string[], previous: string[]): Promise<void> {
+  const keep = new Set(ids);
+  const off = previous.filter((id) => !keep.has(id));
+  if (off.length) {
+    const { error } = await sb.from("accounting_chart_of_accounts").update({ costing_pool: null }).in("id", off);
+    if (error) throw error;
+  }
+  if (ids.length) {
+    const { error } = await sb.from("accounting_chart_of_accounts").update({ costing_pool: "factory_overhead" }).in("id", ids);
+    if (error) throw error;
+  }
+}
+
 /** Derived numbers, kept pure so the page and any future export agree. */
-export function summarize(r: CostingResult, staffPct: number) {
+export function summarize(r: CostingResult, staffPct: number, selected: Set<string>) {
+  const overhead = r.accounts.filter((a) => selected.has(a.accountId) && !isLockedOutAccount(a.name));
+  const overheadTotal = overhead.reduce((t, a) => t + a.amount, 0);
   const staff = r.staffNet * (staffPct / 100);
-  const total = r.labourGross + staff + r.overheadTotal;
+  const total = r.labourGross + staff + overheadTotal;
   const perDozen = r.dozens > 0 ? total / r.dozens : 0;
   const perBall = r.balls > 0 ? total / r.balls : 0;
   const dispatched = Math.min(r.dispatchedDozens, r.dozens);
   return {
-    staff, total, perDozen, perBall,
+    overhead, overheadTotal, staff, total, perDozen, perBall,
     dispatchedCost: dispatched * perDozen,
     keptDozens: Math.max(r.dozens - r.dispatchedDozens, 0),
     keptCost: Math.max(r.dozens - r.dispatchedDozens, 0) * perDozen,
