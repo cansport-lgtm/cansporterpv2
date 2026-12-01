@@ -231,6 +231,8 @@ export default function SalaryReportPage() {
         lock_year: selectedYear,
         locked_by: user?.id,
         total_net_salary: totals.net,
+        // Gross cost to the company (before advance/loan recovery); used by Production Costing.
+        total_gross_salary: totals.earned + totals.attAllowance + totals.overtime,
         total_employees: totals.count,
       } as any);
       if (error) throw error;
