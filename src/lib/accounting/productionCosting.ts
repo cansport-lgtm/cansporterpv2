@@ -24,11 +24,11 @@ export interface AccountTotal {
 }
 
 /**
- * Accounts that can never be factory overhead: salaries/wages come from the
- * salary modules (counting them again would double count), advances are
- * recoveries not costs, and COGS is the output of costing, not an input.
+ * Accounts that can never be a cost head: salary advances are payments that
+ * are recovered from salary (not an expense in themselves), and COGS is the
+ * output of costing, not an input.
  */
-export const isLockedOutAccount = (name: string) => /salar|wage|advance|cost of goods/i.test(name);
+export const isLockedOutAccount = (name: string) => /advance|cost of goods/i.test(name);
 
 export interface CostingResult {
   month: number; // 0-based
@@ -126,18 +126,18 @@ export async function loadCosting(month: number, year: number): Promise<CostingR
 export type HeadCode =
   | "labour" | "staff" | "maintenance" | "general_mfg" | "electricity" | "gas"
   | "marketing" | "selling" | "office";
-export type MapValue = Exclude<HeadCode, "labour" | "staff"> | "exclude";
+export type MapValue = HeadCode | "exclude";
 
 export interface Head {
   code: HeadCode;
   name: string;
   layer: "factory" | "commercial";
-  source: "Labour module" | "HR module" | "Ledger";
+  source: "Ledger";
 }
 
 export const HEADS: Head[] = [
-  { code: "labour",      name: "Labour cost",             layer: "factory",    source: "Labour module" },
-  { code: "staff",       name: "Overhead cost (staff)",   layer: "factory",    source: "HR module" },
+  { code: "labour",      name: "Labour cost",             layer: "factory",    source: "Ledger" },
+  { code: "staff",       name: "Overhead cost (staff)",   layer: "factory",    source: "Ledger" },
   { code: "maintenance", name: "Maintenance cost",        layer: "factory",    source: "Ledger" },
   { code: "general_mfg", name: "General manufacturing cost", layer: "factory", source: "Ledger" },
   { code: "electricity", name: "Electricity cost",        layer: "factory",    source: "Ledger" },
@@ -147,12 +147,12 @@ export const HEADS: Head[] = [
   { code: "office",      name: "Office overhead cost",    layer: "commercial", source: "Ledger" },
 ];
 
-export const LEDGER_HEADS = HEADS.filter((h) => h.source === "Ledger");
 export const headName = (code: string) => HEADS.find((h) => h.code === code)?.name ?? code;
 
 /** Suggested head for an account name, or null when there is no safe guess. */
 export function suggestHead(name: string): MapValue | null {
   if (/transportation-?\s*in\b/i.test(name)) return "exclude"; // material layer, later
+  if (/security|sweeper/i.test(name)) return "staff";
   if (/electric/i.test(name)) return "electricity";
   if (/\bgas\b/i.test(name)) return "gas";
   if (/market|advertis|promotion/i.test(name)) return "marketing";
@@ -189,27 +189,26 @@ export async function saveMap(changes: Record<string, MapValue | "">): Promise<v
 
 export interface HeadRow extends Head {
   amount: number;
+  /** Salary-module figure for the month (labour gross / HR net payable), to compare with the ledger. null = month not locked. */
+  reference: number | null;
   perDozen: number | null;
   perBall: number | null;
   accounts: AccountTotal[];
 }
 
 /** Derived numbers, kept pure so the page and any future export agree. */
-export function summarize(r: CostingResult, staffPct: number, map: Record<string, MapValue>) {
-  const staff = r.staffNet * (staffPct / 100);
+export function summarize(r: CostingResult, map: Record<string, MapValue>) {
   const factoryDozens = r.dozens;
   const soldDozens = r.dispatchedDozens;
 
   const rows: HeadRow[] = HEADS.map((h) => {
-    const accounts = h.source === "Ledger"
-      ? r.accounts.filter((a) => map[a.accountId] === h.code && !isLockedOutAccount(a.name))
-      : [];
-    const amount = h.code === "labour" ? r.labourGross
-      : h.code === "staff" ? staff
-      : accounts.reduce((t, a) => t + a.amount, 0);
+    const accounts = r.accounts.filter((a) => map[a.accountId] === h.code && !isLockedOutAccount(a.name));
+    const amount = accounts.reduce((t, a) => t + a.amount, 0);
+    const reference = h.code === "labour" ? (r.labourLocked ? r.labourGross : null)
+      : h.code === "staff" ? (r.staffLocked ? r.staffNet : null) : null;
     const dz = h.layer === "factory" ? factoryDozens : soldDozens;
     return {
-      ...h, amount, accounts,
+      ...h, amount, reference, accounts,
       perDozen: dz > 0 ? amount / dz : null,
       perBall: dz > 0 ? amount / (dz * BALLS_PER_DOZEN) : null,
     };
@@ -236,7 +235,7 @@ export function summarize(r: CostingResult, staffPct: number, map: Record<string
   const dispatched = Math.min(soldDozens, factoryDozens);
   const keptDozens = Math.max(factoryDozens - soldDozens, 0);
   return {
-    rows, staff, factoryTotal, commercialTotal, factoryPerDozen, commercialPerDozen,
+    rows, factoryTotal, commercialTotal, factoryPerDozen, commercialPerDozen,
     factoryPerBall: factoryPerDozen / BALLS_PER_DOZEN,
     commercialPerBall: commercialPerDozen / BALLS_PER_DOZEN,
     fullPerBall: (factoryPerDozen + commercialPerDozen) / BALLS_PER_DOZEN,

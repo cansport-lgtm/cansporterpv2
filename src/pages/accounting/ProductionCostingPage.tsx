@@ -15,7 +15,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import {
   loadCosting, loadSavedMap, saveMap, summarize, suggestHead, isLockedOutAccount,
-  LEDGER_HEADS, DOZENS_PER_BAG, type MapValue, type HeadRow,
+  HEADS, DOZENS_PER_BAG, type MapValue, type HeadRow,
 } from "@/lib/accounting/productionCosting";
 
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -31,7 +31,6 @@ export default function ProductionCostingPage() {
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth());
   const [year, setYear] = useState(now.getFullYear());
-  const [staffPct, setStaffPct] = useState(100);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [hideZero, setHideZero] = useState(true);
 
@@ -66,8 +65,8 @@ export default function ProductionCostingPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const s = r ? summarize(r, staffPct, map) : null;
-  const savedS = r && dirty ? summarize(r, staffPct, savedMap) : null;
+  const s = r ? summarize(r, map) : null;
+  const savedS = r && dirty ? summarize(r, savedMap) : null;
   const years = [year - 2, year - 1, year, year + 1].filter((y) => y <= now.getFullYear() + 1);
 
   const applySuggestions = () => {
@@ -96,7 +95,10 @@ export default function ProductionCostingPage() {
           </span>
         </TableCell>
         <TableCell className="text-xs text-muted-foreground">
-          {h.source}{h.source === "Ledger" && h.accounts.length === 0 ? " · no accounts mapped" : ""}
+          {h.accounts.length === 0 ? "no accounts mapped" : `${h.accounts.length} account${h.accounts.length > 1 ? "s" : ""}`}
+          {(h.code === "labour" || h.code === "staff") && (
+            <div>{h.code === "labour" ? "Labour module" : "HR module"}: {h.reference === null ? "month not locked" : `${fmtRs(h.reference)} ${h.code === "labour" ? "gross" : "net"}`}</div>
+          )}
         </TableCell>
         <TableCell className="text-right">{fmtRs(h.amount)}</TableCell>
         <TableCell className="text-right">{fmt2(h.perDozen)}</TableCell>
@@ -115,7 +117,7 @@ export default function ProductionCostingPage() {
 
   return (
     <ERPLayout>
-      <PageHeader title="Production Costing" description="Actual cost per ball under nine heads. Factory cost per ball produced, commercial cost per ball dispatched. Material excluded. Report only, nothing is posted.">
+      <PageHeader title="Production Costing" description="Actual cost per ball under nine heads, all from mapped ledger accounts. Factory cost per ball produced, commercial cost per ball dispatched. Material excluded. Report only, nothing is posted.">
         <div className="flex gap-2 items-center">
           <Select value={String(month)} onValueChange={(v) => setMonth(Number(v))}>
             <SelectTrigger className="w-[140px]"><SelectValue /></SelectTrigger>
@@ -133,8 +135,6 @@ export default function ProductionCostingPage() {
       ) : (
         <>
           <div className="space-y-2 mb-4">
-            {!r.labourLocked && <Warn>Labour salary for {MONTHS[month]} {year} is not locked. Labour cost shows 0 until it is locked in Labour → Salary.</Warn>}
-            {!r.staffLocked && <Warn>HR salary for {MONTHS[month]} {year} is not locked. Staff cost shows 0 until it is locked in HR → Salary Report.</Warn>}
             {r.bags === 0 && <Warn>No posted Local Final / Fancy Final production found for this month.</Warn>}
             {s.recon.unmapped.length > 0 && (
               <Warn>{s.recon.unmapped.length} expense accounts with postings ({fmtRs(s.recon.unmappedTotal)}) are not mapped to any head, so they are not in the cost. Map them at the bottom of this page.</Warn>
@@ -154,7 +154,7 @@ export default function ProductionCostingPage() {
             <CardContent className="p-0">
               <Table>
                 <TableHeader><TableRow>
-                  <TableHead>Head</TableHead><TableHead>Source</TableHead>
+                  <TableHead>Head</TableHead><TableHead>Ledger accounts / salary-module check</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
                   <TableHead className="text-right">Rs / dozen</TableHead>
                   <TableHead className="text-right">Rs / ball</TableHead>
@@ -176,13 +176,11 @@ export default function ProductionCostingPage() {
                   <TableCell />
                 </TableRow></TableFooter>
               </Table>
-              <div className="p-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                Share of HR staff salary treated as factory cost:
-                <Input type="number" min={0} max={100} value={staffPct} onChange={(e) => setStaffPct(Math.min(100, Math.max(0, Number(e.target.value) || 0)))} className="w-20 h-8" />%
-                <span>· Labour is gross (before advance recovery); staff is HR net payable.</span>
+              <div className="p-3 text-xs text-muted-foreground">
+                All heads come from the ledger accounts mapped below (postings dated in the month). For Labour and Staff the salary-module figure is shown only as a check: the ledger follows posting date, the module follows the salary month, so a gap can be timing.
               </div>
               <div className="px-3 pb-3 text-xs text-muted-foreground">
-                Ledger check: expense postings {fmtRs(s.recon.ledgerTotal)} = in heads {fmtRs(s.recon.mapped)} + excluded {fmtRs(s.recon.excluded)} + salary/COGS accounts (come from modules / not cost) {fmtRs(s.recon.lockedOut)} + not mapped {fmtRs(s.recon.unmappedTotal)}.
+                Ledger check: expense postings {fmtRs(s.recon.ledgerTotal)} = in heads {fmtRs(s.recon.mapped)} + excluded {fmtRs(s.recon.excluded)} + advance / COGS accounts (not cost) {fmtRs(s.recon.lockedOut)} + not mapped {fmtRs(s.recon.unmappedTotal)}.
               </div>
             </CardContent>
           </Card>
@@ -234,7 +232,7 @@ export default function ProductionCostingPage() {
             </CardHeader>
             <CardContent className="p-0">
               <p className="px-4 pb-2 text-xs text-muted-foreground">
-                Choose a head for each expense account. The figures above update straight away; nothing is saved until you press Save mapping. Labour and staff come from the salary modules, so salary, wage, advance and COGS accounts are locked. "Suggest" fills only unmapped accounts it recognises by name.
+                Choose a head for each expense account. The figures above update straight away; nothing is saved until you press Save mapping. Advance and COGS accounts are locked. If one account (for example "Salary Expense") holds both labour and staff salary, it can only go to one head until percentage splits are added. "Suggest" fills only unmapped accounts it recognises by name.
                 {saved?.available && !canSave && " Only super admin / accounting manager can save."}
               </p>
               {savedS && s && (
@@ -251,7 +249,7 @@ export default function ProductionCostingPage() {
                     const cur = map[a.accountId];
                     return (
                       <TableRow key={a.accountId} className={locked ? "opacity-50" : !cur && a.amount !== 0 ? "bg-amber-50/50 dark:bg-amber-950/10" : ""}>
-                        <TableCell>{a.code} {a.name}{locked && <Badge variant="outline" className="ml-2">salary module / not cost</Badge>}</TableCell>
+                        <TableCell>{a.code} {a.name}{locked && <Badge variant="outline" className="ml-2">advance / COGS: not cost</Badge>}</TableCell>
                         <TableCell className="text-right">{fmtRs(a.amount)}</TableCell>
                         <TableCell>
                           <Select disabled={locked} value={locked ? NONE : cur ?? NONE}
@@ -259,7 +257,7 @@ export default function ProductionCostingPage() {
                             <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
                             <SelectContent>
                               <SelectItem value={NONE}>{locked ? "—" : "Not mapped"}</SelectItem>
-                              {LEDGER_HEADS.map((h) => <SelectItem key={h.code} value={h.code}>{h.name}</SelectItem>)}
+                              {HEADS.map((h) => <SelectItem key={h.code} value={h.code}>{h.name}</SelectItem>)}
                               <SelectItem value="exclude">Exclude (not production/commercial cost)</SelectItem>
                             </SelectContent>
                           </Select>
