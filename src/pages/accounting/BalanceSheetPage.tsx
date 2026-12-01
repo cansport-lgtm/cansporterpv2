@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Download, CheckCircle, AlertTriangle, Wallet, Building2, Briefcase } from "lucide-react";
+import { Download, CheckCircle, AlertTriangle, Wallet, Building2, Briefcase, ChevronRight } from "lucide-react";
+import { groupBalanceSheetRows, type BsGroup } from "@/lib/accounting/balanceSheetGroups";
 import { format, endOfMonth } from "date-fns";
 import * as XLSX from "xlsx";
 
@@ -20,6 +21,10 @@ const sb = supabase as any;
 export default function BalanceSheetPage() {
   // Default = end of current month so period-end adjustments are reflected
   const [asOfDate, setAsOfDate] = useState(format(endOfMonth(new Date()), "yyyy-MM-dd"));
+
+  // Collapsed sub-category keys (all expanded by default)
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const toggle = (key: string) => setCollapsed((c) => ({ ...c, [key]: !c[key] }));
 
   const { data: accounts } = useQuery({
     queryKey: ["acc-bs-accounts"],
@@ -93,25 +98,34 @@ export default function BalanceSheetPage() {
     const balanced = Math.abs(totalAssets - totalLiabAndEquity) < 0.01;
     const diff = totalAssets - totalLiabAndEquity;
 
-    return { assetRows, liabilityRows, equityRows, currentYearEarnings, totalAssets, totalLiabilities, totalEquity, totalLiabAndEquity, balanced, diff };
+    const assetGroups = groupBalanceSheetRows("asset", assetRows);
+    const liabilityGroups = groupBalanceSheetRows("liability", liabilityRows);
+    const equityGroups = groupBalanceSheetRows("equity", equityRows);
+
+    return { assetRows, liabilityRows, equityRows, assetGroups, liabilityGroups, equityGroups, currentYearEarnings, totalAssets, totalLiabilities, totalEquity, totalLiabAndEquity, balanced, diff };
   }, [accounts, lines]);
 
   const handleExport = () => {
     const data: any[] = [];
-    data.push({ Section: "ASSETS", Code: "", Account: "", Amount: "" });
-    computed.assetRows.forEach((r: any) => data.push({ Section: "", Code: r.code, Account: r.name, Amount: r.net }));
-    data.push({ Section: "Total Assets", Code: "", Account: "", Amount: computed.totalAssets });
-    data.push({ Section: "", Code: "", Account: "", Amount: "" });
-    data.push({ Section: "LIABILITIES", Code: "", Account: "", Amount: "" });
-    computed.liabilityRows.forEach((r: any) => data.push({ Section: "", Code: r.code, Account: r.name, Amount: r.net }));
-    data.push({ Section: "Total Liabilities", Code: "", Account: "", Amount: computed.totalLiabilities });
-    data.push({ Section: "", Code: "", Account: "", Amount: "" });
-    data.push({ Section: "EQUITY", Code: "", Account: "", Amount: "" });
-    computed.equityRows.forEach((r: any) => data.push({ Section: "", Code: r.code, Account: r.name, Amount: r.net }));
-    data.push({ Section: "", Code: "", Account: "Current Year Earnings", Amount: computed.currentYearEarnings });
-    data.push({ Section: "Total Equity", Code: "", Account: "", Amount: computed.totalEquity });
-    data.push({ Section: "", Code: "", Account: "", Amount: "" });
-    data.push({ Section: "Total Liabilities + Equity", Code: "", Account: "", Amount: computed.totalLiabAndEquity });
+    const blank = () => data.push({ Section: "", Group: "", "Sub-category": "", Code: "", Account: "", Amount: "" });
+    const addSection = (title: string, groups: BsGroup[], totalLabel: string, total: number, extra?: () => void) => {
+      data.push({ Section: title, Group: "", "Sub-category": "", Code: "", Account: "", Amount: "" });
+      groups.forEach((g) => {
+        g.subCategories.forEach((c) => {
+          c.rows.forEach((r: any) => data.push({ Section: "", Group: g.name, "Sub-category": c.name, Code: r.code, Account: r.name, Amount: r.net }));
+          data.push({ Section: "", Group: g.name, "Sub-category": `Total ${c.name}`, Code: "", Account: "", Amount: c.total });
+        });
+        data.push({ Section: "", Group: `Total ${g.name}`, "Sub-category": "", Code: "", Account: "", Amount: g.total });
+      });
+      extra?.();
+      data.push({ Section: totalLabel, Group: "", "Sub-category": "", Code: "", Account: "", Amount: total });
+      blank();
+    };
+    addSection("ASSETS", computed.assetGroups, "Total Assets", computed.totalAssets);
+    addSection("LIABILITIES", computed.liabilityGroups, "Total Liabilities", computed.totalLiabilities);
+    addSection("EQUITY", computed.equityGroups, "Total Equity", computed.totalEquity, () =>
+      data.push({ Section: "", Group: "Equity", "Sub-category": "Current Year Earnings (P&L)", Code: "", Account: "", Amount: computed.currentYearEarnings }));
+    data.push({ Section: "Total Liabilities + Equity", Group: "", "Sub-category": "", Code: "", Account: "", Amount: computed.totalLiabAndEquity });
 
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
@@ -119,11 +133,50 @@ export default function BalanceSheetPage() {
     XLSX.writeFile(wb, `Balance_Sheet_${asOfDate}.xlsx`);
   };
 
+  const allKeys = [...computed.assetGroups, ...computed.liabilityGroups, ...computed.equityGroups].flatMap((g) => g.subCategories.map((c) => c.key));
+  const anyOpen = allKeys.some((k) => !collapsed[k]);
+  const toggleAll = () => setCollapsed(Object.fromEntries(allKeys.map((k) => [k, anyOpen])));
+
+  const fmt = (n: number) => (n < 0 ? `(Rs. ${Math.abs(n).toLocaleString()})` : `Rs. ${n.toLocaleString()}`);
+
+  const renderSection = (
+    title: string,
+    headerCls: string,
+    groups: BsGroup[],
+    totalLabel: string,
+    total: number,
+    emptyText: string,
+    extraSub?: { name: string; amount: number },
+  ) => (
+    <div className="border rounded-lg">
+      <div className={`px-3 sm:px-4 py-3 border-b font-semibold text-sm ${headerCls}`}>{title}</div>
+      <Table className="[&_th]:px-2 [&_td]:p-2 sm:[&_th]:px-4 sm:[&_td]:p-4">
+        <TableBody>
+          {!groups.length && !extraSub && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">{emptyText}</TableCell></TableRow>}
+          {groups.map((g) => (
+            <GroupRows key={g.key} group={g} collapsed={collapsed} onToggle={toggle} fmt={fmt} />
+          ))}
+          {extraSub && (
+            <TableRow className="bg-muted/20">
+              <TableCell colSpan={2} className="text-sm font-medium pl-4 sm:pl-6">{extraSub.name}</TableCell>
+              <TableCell className={`text-right text-sm font-medium whitespace-nowrap ${extraSub.amount >= 0 ? "text-green-600" : "text-red-600"}`}>{fmt(extraSub.amount)}</TableCell>
+            </TableRow>
+          )}
+          <TableRow className="bg-muted/40 font-semibold border-t-2">
+            <TableCell colSpan={2}>{totalLabel}</TableCell>
+            <TableCell className="text-right whitespace-nowrap">{fmt(total)}</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </div>
+  );
+
   return (
     <ERPLayout>
       <PageHeader title="Balance Sheet" description="Assets = Liabilities + Equity, as of the selected date">
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           <Input type="date" value={asOfDate} onChange={(e) => setAsOfDate(e.target.value)} className="w-full sm:w-[180px]" />
+          <Button size="sm" variant="outline" onClick={toggleAll} className="w-full sm:w-auto">{anyOpen ? "Collapse all" : "Expand all"}</Button>
           <Button size="sm" variant="outline" onClick={handleExport} className="w-full sm:w-auto"><Download className="h-4 w-4 mr-1" />Export</Button>
         </div>
       </PageHeader>
@@ -154,107 +207,12 @@ export default function BalanceSheetPage() {
       </HiddenFigures>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* ASSETS */}
-        <div className="border rounded-lg">
-          <div className="px-3 sm:px-4 py-3 border-b bg-blue-50 dark:bg-blue-950/20 font-semibold text-sm">ASSETS</div>
-          <Table className="[&_th]:px-2 [&_td]:p-2 sm:[&_th]:px-4 sm:[&_td]:p-4">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-16 sm:w-24">Code</TableHead>
-                <TableHead>Account</TableHead>
-                <TableHead className="text-right w-28 sm:w-36">Amount</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {!computed.assetRows.length && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">No asset postings yet</TableCell></TableRow>}
-              {computed.assetRows.map((r: any) => (
-                <TableRow key={r.id}>
-                  <TableCell className="font-mono text-xs">{r.code}</TableCell>
-                  <TableCell className="text-sm">
-                    <Link to={`/accounting/general-ledger?account=${r.id}`} className="text-primary hover:underline" title="Open ledger">
-                      {r.name}
-                    </Link>
-                  </TableCell>
-                  <TableCell className="text-right text-sm whitespace-nowrap">Rs. {r.net.toLocaleString()}</TableCell>
-                </TableRow>
-              ))}
-              <TableRow className="bg-muted/40 font-semibold">
-                <TableCell colSpan={2}>Total Assets</TableCell>
-                <TableCell className="text-right whitespace-nowrap">Rs. {computed.totalAssets.toLocaleString()}</TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </div>
+        {renderSection("ASSETS", "bg-blue-50 dark:bg-blue-950/20", computed.assetGroups, "Total Assets", computed.totalAssets, "No asset postings yet")}
 
-        {/* LIABILITIES + EQUITY */}
         <div className="space-y-4">
-          <div className="border rounded-lg">
-            <div className="px-3 sm:px-4 py-3 border-b bg-red-50 dark:bg-red-950/20 font-semibold text-sm">LIABILITIES</div>
-            <Table className="[&_th]:px-2 [&_td]:p-2 sm:[&_th]:px-4 sm:[&_td]:p-4">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-16 sm:w-24">Code</TableHead>
-                  <TableHead>Account</TableHead>
-                  <TableHead className="text-right w-28 sm:w-36">Amount</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {!computed.liabilityRows.length && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">No liability postings yet</TableCell></TableRow>}
-                {computed.liabilityRows.map((r: any) => (
-                  <TableRow key={r.id}>
-                    <TableCell className="font-mono text-xs">{r.code}</TableCell>
-                    <TableCell className="text-sm">
-                    <Link to={`/accounting/general-ledger?account=${r.id}`} className="text-primary hover:underline" title="Open ledger">
-                      {r.name}
-                    </Link>
-                  </TableCell>
-                    <TableCell className="text-right text-sm whitespace-nowrap">Rs. {r.net.toLocaleString()}</TableCell>
-                  </TableRow>
-                ))}
-                <TableRow className="bg-muted/40 font-semibold">
-                  <TableCell colSpan={2}>Total Liabilities</TableCell>
-                  <TableCell className="text-right whitespace-nowrap">Rs. {computed.totalLiabilities.toLocaleString()}</TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </div>
-
-          <div className="border rounded-lg">
-            <div className="px-3 sm:px-4 py-3 border-b bg-purple-50 dark:bg-purple-950/20 font-semibold text-sm">EQUITY</div>
-            <Table className="[&_th]:px-2 [&_td]:p-2 sm:[&_th]:px-4 sm:[&_td]:p-4">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-16 sm:w-24">Code</TableHead>
-                  <TableHead>Account</TableHead>
-                  <TableHead className="text-right w-28 sm:w-36">Amount</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {computed.equityRows.map((r: any) => (
-                  <TableRow key={r.id}>
-                    <TableCell className="font-mono text-xs">{r.code}</TableCell>
-                    <TableCell className="text-sm">
-                    <Link to={`/accounting/general-ledger?account=${r.id}`} className="text-primary hover:underline" title="Open ledger">
-                      {r.name}
-                    </Link>
-                  </TableCell>
-                    <TableCell className="text-right text-sm whitespace-nowrap">Rs. {r.net.toLocaleString()}</TableCell>
-                  </TableRow>
-                ))}
-                <TableRow>
-                  <TableCell className="font-mono text-xs">—</TableCell>
-                  <TableCell className="text-sm italic">Current Year Earnings (P&amp;L)</TableCell>
-                  <TableCell className={`text-right text-sm whitespace-nowrap ${computed.currentYearEarnings >= 0 ? "text-green-600" : "text-red-600"}`}>
-                    Rs. {computed.currentYearEarnings.toLocaleString()}
-                  </TableCell>
-                </TableRow>
-                <TableRow className="bg-muted/40 font-semibold">
-                  <TableCell colSpan={2}>Total Equity</TableCell>
-                  <TableCell className="text-right whitespace-nowrap">Rs. {computed.totalEquity.toLocaleString()}</TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </div>
+          {renderSection("LIABILITIES", "bg-red-50 dark:bg-red-950/20", computed.liabilityGroups, "Total Liabilities", computed.totalLiabilities, "No liability postings yet")}
+          {renderSection("EQUITY", "bg-purple-50 dark:bg-purple-950/20", computed.equityGroups, "Total Equity", computed.totalEquity, "No equity postings yet",
+            { name: "Current Year Earnings (P&L)", amount: computed.currentYearEarnings })}
 
           <Card>
             <CardContent className="p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2">
@@ -265,5 +223,65 @@ export default function BalanceSheetPage() {
         </div>
       </div>
     </ERPLayout>
+  );
+}
+
+function GroupRows({ group, collapsed, onToggle, fmt }: {
+  group: BsGroup;
+  collapsed: Record<string, boolean>;
+  onToggle: (key: string) => void;
+  fmt: (n: number) => string;
+}) {
+  return (
+    <>
+      <TableRow className="bg-muted/50 font-semibold hover:bg-muted/50">
+        <TableCell colSpan={2} className="text-sm">{group.name}</TableCell>
+        <TableCell className="text-right text-sm whitespace-nowrap">{fmt(group.total)}</TableCell>
+      </TableRow>
+      {group.subCategories.map((c) => {
+        const isCollapsed = !!collapsed[c.key];
+        return (
+          <SubCategoryRows key={c.key} sub={c} isCollapsed={isCollapsed} onToggle={() => onToggle(c.key)} fmt={fmt} />
+        );
+      })}
+      <TableRow className="font-semibold border-t">
+        <TableCell colSpan={2} className="text-sm">Total {group.name}</TableCell>
+        <TableCell className="text-right text-sm whitespace-nowrap">{fmt(group.total)}</TableCell>
+      </TableRow>
+    </>
+  );
+}
+
+function SubCategoryRows({ sub, isCollapsed, onToggle, fmt }: {
+  sub: BsGroup["subCategories"][number];
+  isCollapsed: boolean;
+  onToggle: () => void;
+  fmt: (n: number) => string;
+}) {
+  return (
+    <>
+      <TableRow className="cursor-pointer" onClick={onToggle}>
+        <TableCell colSpan={2} className="text-sm font-medium !pl-4 sm:!pl-6">
+          <button type="button" className="flex items-center gap-1.5 text-left" aria-expanded={!isCollapsed}>
+            <ChevronRight className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${isCollapsed ? "" : "rotate-90"}`} />
+            {sub.name}
+            <span className="text-xs font-normal text-muted-foreground">({sub.rows.length})</span>
+          </button>
+        </TableCell>
+        <TableCell className="text-right text-sm font-medium whitespace-nowrap">{fmt(sub.total)}</TableCell>
+      </TableRow>
+      {!isCollapsed && sub.rows.map((r) => (
+        <TableRow key={r.id}>
+          <TableCell className="text-sm !pl-10 sm:!pl-14">
+            <span className="font-mono text-xs text-muted-foreground mr-2">{r.code}</span>
+            <Link to={`/accounting/general-ledger?account=${r.id}`} className="text-primary hover:underline" title="Open ledger">
+              {r.name}
+            </Link>
+          </TableCell>
+          <TableCell />
+          <TableCell className="text-right text-sm whitespace-nowrap">{fmt(r.net)}</TableCell>
+        </TableRow>
+      ))}
+    </>
   );
 }
