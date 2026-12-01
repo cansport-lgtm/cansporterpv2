@@ -14,7 +14,7 @@ import { Factory, Coins, Package, Truck, AlertTriangle, ChevronDown, ChevronRigh
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import {
-  loadCosting, loadSavedMap, saveMap, summarize, suggestHead, isLockedOutAccount,
+  loadCosting, loadSavedMap, saveMap, loadSources, saveSources, summarize, DEFAULT_SOURCES, type SalarySources, suggestHead, isLockedOutAccount,
   HEADS, DOZENS_PER_BAG, type MapValue, type HeadRow,
 } from "@/lib/accounting/productionCosting";
 
@@ -39,6 +39,10 @@ export default function ProductionCostingPage() {
     queryFn: () => loadCosting(month, year),
   });
   const { data: saved } = useQuery({ queryKey: ["production-costing-map"], queryFn: loadSavedMap });
+  const { data: savedSources = DEFAULT_SOURCES } = useQuery({ queryKey: ["production-costing-sources"], queryFn: loadSources });
+  const [srcDraft, setSrcDraft] = useState<Partial<SalarySources>>({});
+  const sources: SalarySources = { ...savedSources, ...srcDraft };
+  const srcDirty = sources.labour !== savedSources.labour || sources.staff !== savedSources.staff;
 
   // What-if overlay on the saved map. "" = remove the mapping.
   const [draft, setDraft] = useState<Record<string, MapValue | "">>({});
@@ -53,20 +57,25 @@ export default function ProductionCostingPage() {
     for (const [id, v] of Object.entries(draft)) if ((savedMap[id] ?? "") !== v) out[id] = v;
     return out;
   }, [draft, savedMap]);
-  const dirty = Object.keys(changes).length > 0;
+  const dirty = Object.keys(changes).length > 0 || srcDirty;
 
   const saveMutation = useMutation({
-    mutationFn: () => saveMap(changes),
+    mutationFn: async () => {
+      if (Object.keys(changes).length) await saveMap(changes);
+      if (srcDirty) await saveSources(sources);
+    },
     onSuccess: () => {
       toast.success("Account mapping saved");
       setDraft({});
+      setSrcDraft({});
       qc.invalidateQueries({ queryKey: ["production-costing-map"] });
+      qc.invalidateQueries({ queryKey: ["production-costing-sources"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const s = r ? summarize(r, map) : null;
-  const savedS = r && dirty ? summarize(r, savedMap) : null;
+  const s = r ? summarize(r, map, sources) : null;
+  const savedS = r && dirty ? summarize(r, savedMap, savedSources) : null;
   const years = [year - 2, year - 1, year, year + 1].filter((y) => y <= now.getFullYear() + 1);
 
   const applySuggestions = () => {
@@ -94,10 +103,23 @@ export default function ProductionCostingPage() {
             {h.name}
           </span>
         </TableCell>
-        <TableCell className="text-xs text-muted-foreground">
-          {h.accounts.length === 0 ? "no accounts mapped" : `${h.accounts.length} account${h.accounts.length > 1 ? "s" : ""}`}
-          {(h.code === "labour" || h.code === "staff") && (
-            <div>{h.code === "labour" ? "Labour module" : "HR module"}: {h.reference === null ? "month not locked" : `${fmtRs(h.reference)} ${h.code === "labour" ? "gross" : "net"}`}</div>
+        <TableCell className="text-xs text-muted-foreground" onClick={(e) => e.stopPropagation()}>
+          {h.code === "labour" || h.code === "staff" ? (
+            <div className="space-y-1">
+              <Select value={sources[h.code]} onValueChange={(v) => setSrcDraft({ ...srcDraft, [h.code]: v as "module" | "ledger" })}>
+                <SelectTrigger className="h-7 w-[190px] text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="module">{h.code === "labour" ? "Labour salary module" : "HR salary module"} (salary month)</SelectItem>
+                  <SelectItem value="ledger">Ledger accounts (posting date)</SelectItem>
+                </SelectContent>
+              </Select>
+              {h.compare && (
+                <div>{h.compare.label}: {h.compare.amount === null ? (h.basis === "module" ? "no accounts mapped" : "month not locked") : fmtRs(h.compare.amount)}</div>
+              )}
+              {h.basis === "module" && h.netOnly && <div className="text-amber-700">HR lock has net payable only (understated)</div>}
+            </div>
+          ) : (
+            h.accounts.length === 0 ? "no accounts mapped" : `${h.accounts.length} account${h.accounts.length > 1 ? "s" : ""}`
           )}
         </TableCell>
         <TableCell className="text-right">{fmtRs(h.amount)}</TableCell>
@@ -135,6 +157,12 @@ export default function ProductionCostingPage() {
       ) : (
         <>
           <div className="space-y-2 mb-4">
+            {sources.labour === "module" && !r.labourLocked && (
+              <Warn>Labour salary for {MONTHS[month]} {year} is not locked in Labour → Salary, so Labour cost shows 0. Lock it, or switch Labour to ledger accounts.</Warn>
+            )}
+            {sources.staff === "module" && !r.staffLocked && (
+              <Warn>HR salary for {MONTHS[month]} {year} is not locked in HR → Salary Report, so Staff cost shows 0. Lock it, or switch Staff to ledger accounts.</Warn>
+            )}
             {r.bags === 0 && <Warn>No posted Local Final / Fancy Final production found for this month.</Warn>}
             {s.recon.unmapped.length > 0 && (
               <Warn>{s.recon.unmapped.length} expense accounts with postings ({fmtRs(s.recon.unmappedTotal)}) are not mapped to any head, so they are not in the cost. Map them at the bottom of this page.</Warn>
@@ -154,7 +182,7 @@ export default function ProductionCostingPage() {
             <CardContent className="p-0">
               <Table>
                 <TableHeader><TableRow>
-                  <TableHead>Head</TableHead><TableHead>Ledger accounts / salary-module check</TableHead>
+                  <TableHead>Head</TableHead><TableHead>Source / check</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
                   <TableHead className="text-right">Rs / dozen</TableHead>
                   <TableHead className="text-right">Rs / ball</TableHead>
@@ -177,10 +205,10 @@ export default function ProductionCostingPage() {
                 </TableRow></TableFooter>
               </Table>
               <div className="p-3 text-xs text-muted-foreground">
-                All heads come from the ledger accounts mapped below (postings dated in the month). For Labour and Staff the salary-module figure is shown only as a check: the ledger follows posting date, the module follows the salary month, so a gap can be timing.
+                Labour and Staff come from the locked salary modules by salary month (so October salary paid in November still counts in October) or from mapped ledger accounts by posting date; change the source in each row. All other heads come from mapped ledger accounts dated in the month. The other source is shown under each row as a check.
               </div>
               <div className="px-3 pb-3 text-xs text-muted-foreground">
-                Ledger check: expense postings {fmtRs(s.recon.ledgerTotal)} = in heads {fmtRs(s.recon.mapped)} + excluded {fmtRs(s.recon.excluded)} + advance / COGS accounts (not cost) {fmtRs(s.recon.lockedOut)} + not mapped {fmtRs(s.recon.unmappedTotal)}.
+                Ledger check: expense postings {fmtRs(s.recon.ledgerTotal)} = in heads {fmtRs(s.recon.mapped)} + excluded {fmtRs(s.recon.excluded)} + labour/staff accounts counted from the salary modules {fmtRs(s.recon.moduleSourced)} + advance / COGS accounts (not cost) {fmtRs(s.recon.lockedOut)} + not mapped {fmtRs(s.recon.unmappedTotal)}.
               </div>
             </CardContent>
           </Card>
@@ -223,16 +251,16 @@ export default function ProductionCostingPage() {
                   <label className="flex items-center gap-1.5"><Checkbox checked={hideZero} onCheckedChange={(v) => setHideZero(v === true)} />Hide accounts with no postings this month</label>
                   {dirty && <Badge variant="outline" className="border-amber-400 text-amber-700">Unsaved changes</Badge>}
                   <Button size="sm" variant="outline" onClick={applySuggestions}>Suggest for unmapped</Button>
-                  {Object.keys(draft).length > 0 && <Button size="sm" variant="outline" onClick={() => setDraft({})}>Reset to saved</Button>}
+                  {(Object.keys(draft).length > 0 || srcDirty) && <Button size="sm" variant="outline" onClick={() => { setDraft({}); setSrcDraft({}); }}>Reset to saved</Button>}
                   <Button size="sm" disabled={!dirty || !canSave || !saved?.available || saveMutation.isPending} onClick={() => saveMutation.mutate()}>
-                    {saveMutation.isPending ? "Saving…" : "Save mapping"}
+                    {saveMutation.isPending ? "Saving…" : "Save changes"}
                   </Button>
                 </div>
               </div>
             </CardHeader>
             <CardContent className="p-0">
               <p className="px-4 pb-2 text-xs text-muted-foreground">
-                Choose a head for each expense account. The figures above update straight away; nothing is saved until you press Save mapping. Advance and COGS accounts are locked. If one account (for example "Salary Expense") holds both labour and staff salary, it can only go to one head until percentage splits are added. "Suggest" fills only unmapped accounts it recognises by name.
+                Choose a head for each expense account. The figures above update straight away; nothing is saved until you press Save changes. Advance and COGS accounts are locked. If one account (for example "Salary Expense") holds both labour and staff salary, it can only go to one head until percentage splits are added. "Suggest" fills only unmapped accounts it recognises by name.
                 {saved?.available && !canSave && " Only super admin / accounting manager can save."}
               </p>
               {savedS && s && (
