@@ -123,14 +123,16 @@ function fmtDay(d: string) {
 }
 
 /** One small bar per day of the month. Hover a bar for its date and status. */
-function DayStrip({ summary }: { summary: MonthSummary }) {
+function DayStrip({ summary, link }: { summary: MonthSummary; link: string }) {
   return (
-    <div className="flex gap-0.5" role="img" aria-label="Days of the month">
+    <div className="flex gap-0.5" aria-label="Days of the month">
       {summary.days.map((d) => (
-        <i
+        <Link
           key={d.date}
-          title={`${fmtDay(d.date)}: ${DAY_TEXT[d.state]}`}
-          className={cn("h-4 min-w-0 flex-1 rounded-sm", DAY_CLS[d.state], d.state === "not_required" && "bg-muted opacity-50", d.state === "upcoming" && "bg-muted opacity-30")}
+          to={`${link}?date=${d.date}`}
+          title={`${fmtDay(d.date)}: ${DAY_TEXT[d.state]}. Click to open`}
+          aria-label={`Open report for ${fmtDay(d.date)}, ${DAY_TEXT[d.state]}`}
+          className={cn("h-4 min-w-0 flex-1 rounded-sm hover:outline hover:outline-2 hover:outline-offset-1 hover:outline-foreground", DAY_CLS[d.state], d.state === "not_required" && "bg-muted opacity-50", d.state === "upcoming" && "bg-muted opacity-30")}
         />
       ))}
     </div>
@@ -141,6 +143,9 @@ function ReportCard({ title, link, summary, startDate }: {
   title: string; link: string; summary: MonthSummary; startDate: string;
 }) {
   const h = HEALTH[summary.health];
+  const open = (d: string) => `${link}?date=${d}`;
+  const latestDue = [...summary.days].reverse().find((d) => d.state !== "upcoming" && d.state !== "not_required")?.date;
+  const firstGap = summary.days.find((d) => d.state === "missing" || d.state === "draft")?.date;
   const note =
     summary.due === 0
       ? `No days due yet. Tracking starts ${startDate >= "9999" ? "when the report is switched on" : fmtDay(startDate)}.`
@@ -151,7 +156,7 @@ function ReportCard({ title, link, summary, startDate }: {
     <Card className={cn("min-w-0", summary.health === "behind" && "border-red-500")}>
       <CardContent className="space-y-2 p-3">
         <div className="flex items-start justify-between gap-2">
-          <Link to={link} className="text-sm font-medium leading-snug hover:underline">{title}</Link>
+          <Link to={latestDue ? open(latestDue) : link} className="text-sm font-medium leading-snug hover:underline">{title}</Link>
           <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium", h.cls)}>{h.label}</span>
         </div>
         <div className="flex items-baseline gap-2">
@@ -160,8 +165,14 @@ function ReportCard({ title, link, summary, startDate }: {
             {summary.due ? `${summary.done} of ${summary.due} days` : "Not started"}
           </span>
         </div>
-        <DayStrip summary={summary} />
+        <DayStrip summary={summary} link={link} />
         <p className="text-sm text-muted-foreground">{note}</p>
+        <div className="flex items-center justify-between gap-2 border-t pt-2 text-sm font-medium">
+          <Link to={latestDue ? open(latestDue) : link} className="text-blue-700 hover:underline">View report →</Link>
+          {firstGap && (
+            <Link to={open(firstGap)} className="text-red-700 hover:underline">Open missing day: {fmtDay(firstGap)}</Link>
+          )}
+        </div>
       </CardContent>
     </Card>
   );
