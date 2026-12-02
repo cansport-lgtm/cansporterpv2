@@ -29,10 +29,14 @@ export type RwFigures = {
     leakage_qty: number; leakage_cost: number;
     total_cost: number;
   }[];
-  /** Rejection losses by department and grade, with the reasons behind each (absent in older snapshots). */
+  /** Losses by department and grade, with the reasons behind each (absent in older snapshots; those hold rejections only). */
   grades?: {
-    department: string; grade: string; rejected_qty: number; total_cost: number;
-    reasons: { reason: string; qty: number; cost: number; entries: number }[];
+    department: string; grade: string;
+    rejected_qty: number; rejection_cost?: number;
+    wastage_qty?: number; wastage_cost?: number;
+    leakage_qty?: number; leakage_cost?: number;
+    total_cost: number;
+    reasons: { reason: string; kind?: "rejection" | "wastage" | "leakage"; qty: number; cost: number; entries: number }[];
   }[];
   reasons: { reason: string; kind: "rejection" | "wastage" | "leakage"; qty: number; cost: number; entries: number }[];
   materials: { material: string; kind: string; qty: number; cost: number }[];
