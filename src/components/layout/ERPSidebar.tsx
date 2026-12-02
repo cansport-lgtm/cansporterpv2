@@ -577,6 +577,7 @@ const navigationItems: NavItem[] = [
       { title: "Deployment & Target Analysis", href: "/labour/deployment-analysis", requiresApprove: "labour" },
       { title: "Employee Center", href: "/labour/employees" },
       { title: "Category Master", href: "/labour/categories" },
+      { title: "Department Master", href: "/labour/departments" },
       { title: "Attendance Sheet", href: "/labour/attendance" },
       { title: "Labour Salary", href: "/labour/salary" },
       { title: "Worker Gate Passes", href: "/labour/gate-pass" },

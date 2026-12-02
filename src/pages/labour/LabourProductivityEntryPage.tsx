@@ -200,16 +200,24 @@ const LabourProductivityEntryPage = () => {
   };
 
   const { data: departments = [] } = useQuery({
-    queryKey: ["production-departments"],
+    queryKey: ["labour-daily-entry-departments"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("production_departments")
-        .select("*")
-        .eq("is_active", true)
-        .neq("name", "Trainings")
-        .order("sequence_order");
+      const [{ data, error }, { data: settings, error: sErr }] = await Promise.all([
+        supabase
+          .from("production_departments")
+          .select("*")
+          .eq("is_active", true)
+          .neq("name", "Trainings")
+          .order("sequence_order"),
+        (supabase as any).from("labour_department_settings").select("department_id, show_in_daily_entry"),
+      ]);
       if (error) throw error;
-      return data;
+      if (sErr) throw sErr;
+      // Departments with no settings row stay visible.
+      const hidden = new Set(
+        (settings || []).filter((s: any) => !s.show_in_daily_entry).map((s: any) => s.department_id)
+      );
+      return (data || []).filter((d) => !hidden.has(d.id));
     },
   });
 
