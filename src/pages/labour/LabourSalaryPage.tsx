@@ -20,6 +20,7 @@ import { TravelAdvanceDialog } from "@/components/labour/TravelAdvanceDialog";
 import { AttendanceAllowanceDialog } from "@/components/labour/AttendanceAllowanceDialog";
 import { OvertimeDialog } from "@/components/labour/OvertimeDialog";
 import { computeOvertimeAdjustment } from "@/lib/labourOvertimeAdjustment";
+import { useApprovedOvertime } from "@/lib/labourOvertime";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -260,6 +261,9 @@ const LabourSalaryPage = () => {
   // date pays at most half a day whatever the productivity rows say.
   const gatePassHalfDays = useGatePassHalfDays(effectiveStartDate, effectiveEndDate);
 
+  // Overtime cases approved by the super admin (Overtime Management), on top of any overtime on daily entries.
+  const { data: approvedOvertime = [] } = useApprovedOvertime(effectiveStartDate, effectiveEndDate);
+
   // Get productivity entries for the selected date range
   const { data: productivityEntries = [], isLoading: isLoadingProductivity, isFetching: isFetchingProductivity } = useQuery({
     queryKey: ["labour-productivity-month", queryStartDate, queryEndDate],
@@ -492,7 +496,10 @@ const LabourSalaryPage = () => {
 
     // Overtime policy (salary-based only): Sunday/public-holiday overtime first covers
     // full-day absences (paid as worked days, that overtime not paid again); the rest is paid.
-    const otAdj = computeOvertimeAdjustment(empEntries, publicHolidaySet, fullDayAbsences, isSalaryBased);
+    const approvedOtRows = approvedOvertime
+      .filter((c) => c.employee_id === emp.id)
+      .map((c) => ({ target_date: c.overtime_date, overtime_amount: Number(c.amount || 0) }));
+    const otAdj = computeOvertimeAdjustment([...empEntries, ...approvedOtRows], publicHolidaySet, fullDayAbsences, isSalaryBased);
     const totalOvertime = otAdj.payableOvertime;
     const otAdjustedDays = otAdj.adjustedDays;
     const absentDaysFinal = Math.max(0, absentDays - otAdjustedDays);
