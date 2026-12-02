@@ -201,6 +201,7 @@ import LabourProductivityDashboard from "./pages/labour/LabourProductivityDashbo
 import LabourProductivityEntryPage from "./pages/labour/LabourProductivityEntryPage";
 import LabourEmployeesPage from "./pages/labour/LabourEmployeesPage";
 import LabourCategoriesPage from "./pages/labour/LabourCategoriesPage";
+import LabourDepartmentMasterPage from "./pages/labour/LabourDepartmentMasterPage";
 import LabourAttendancePage from "./pages/labour/LabourAttendancePage";
 import LabourSalaryPage from "./pages/labour/LabourSalaryPage";
 import ProcessProductivityDashboard from "./pages/labour/ProcessProductivityDashboard";
@@ -857,6 +858,7 @@ const App = () => (
             <Route path="/labour/deployment-analysis" element={<ProtectedRoute requiredModule="labour" requiredPermission="approve"><LabourDeploymentAnalysisPage /></ProtectedRoute>} />
             <Route path="/labour/employees" element={<ProtectedRoute><LabourEmployeesPage /></ProtectedRoute>} />
             <Route path="/labour/categories" element={<ProtectedRoute><LabourCategoriesPage /></ProtectedRoute>} />
+            <Route path="/labour/departments" element={<ProtectedRoute><LabourDepartmentMasterPage /></ProtectedRoute>} />
             <Route path="/labour/attendance" element={<ProtectedRoute><LabourAttendancePage /></ProtectedRoute>} />
             <Route path="/labour/salary" element={<ProtectedRoute><LabourSalaryPage /></ProtectedRoute>} />
             <Route path="/labour/public-holidays" element={<ProtectedRoute><LabourPublicHolidaysPage /></ProtectedRoute>} />
