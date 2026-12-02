@@ -422,13 +422,22 @@ function FiguresView({ f }: { f: RwFigures }) {
           </Table>
         </CardContent>
       </Card>
+
+      {(f.grades ?? []).length > 0 && (
+        <Card>
+          <CardHeader className="pb-2"><CardTitle className="text-base">By grade</CardTitle></CardHeader>
+          <CardContent>
+            <GradeLossTable f={f} department={f.departments[0]?.department} defaultScope="all" />
+          </CardContent>
+        </Card>
+      )}
     </>
   );
 }
 
 /** Rejection loss by grade for the biggest-loss department (or all), click a grade to see its reasons. */
-function GradeLossTable({ f, department }: { f: RwFigures; department?: string }) {
-  const [scope, setScope] = useState<"dept" | "all">("dept");
+function GradeLossTable({ f, department, defaultScope = "dept" }: { f: RwFigures; department?: string; defaultScope?: "dept" | "all" }) {
+  const [scope, setScope] = useState<"dept" | "all">(defaultScope);
   const [open, setOpen] = useState<string | null>(null);
   const all = useMemo(() => f.grades ?? [], [f.grades]);
   const useDept = scope === "dept" && !!department;
@@ -577,12 +586,10 @@ function printReport(dateStr: string, f: RwFigures, report: RwReport | null) {
     `<td class="num">${rs(d.wastage_cost)}</td><td class="num">${rs(d.leakage_cost)}</td><td class="num bold">${rs(d.total_cost)}</td><td class="num">${pct(d.total_cost)}%</td></tr>`).join("");
   const reasonRows = f.reasons.slice(0, 8).map((x) =>
     `<tr><td>${esc(x.reason)}</td><td>${esc(x.kind)}</td><td class="num">${qty(x.qty)}</td><td class="num">${rs(x.cost)}</td></tr>`).join("");
-  const topDept = f.departments[0]?.department;
-  const gradeRows = (f.grades ?? []).filter((g) => g.department === topDept);
-  const gradeHtml = gradeRows.length
-    ? `<div class="section-title">Rejection loss by grade: ${esc(topDept)}</div><table><thead><tr><th>Grade</th><th>Reason</th><th class="num">Qty</th><th class="num">Loss</th></tr></thead><tbody>` +
-      gradeRows.map((g) => `<tr><td class="bold">${esc(g.grade)}</td><td></td><td class="num bold">${qty(g.rejected_qty)}</td><td class="num bold">${rs(g.total_cost)}</td></tr>` +
-        g.reasons.map((r) => `<tr><td></td><td>${esc(r.reason)}</td><td class="num">${qty(r.qty)}</td><td class="num">${rs(r.cost)}</td></tr>`).join("")).join("") +
+  const gradeHtml = (f.grades ?? []).length
+    ? `<div class="section-title">By grade (rejection loss)</div><table><thead><tr><th>Grade</th><th>Department</th><th>Reason</th><th class="num">Qty</th><th class="num">Loss</th></tr></thead><tbody>` +
+      (f.grades ?? []).map((g) => `<tr><td class="bold">${esc(g.grade)}</td><td>${esc(g.department)}</td><td></td><td class="num bold">${qty(g.rejected_qty)}</td><td class="num bold">${rs(g.total_cost)}</td></tr>` +
+        g.reasons.map((r) => `<tr><td></td><td></td><td>${esc(r.reason)}</td><td class="num">${qty(r.qty)}</td><td class="num">${rs(r.cost)}</td></tr>`).join("")).join("") +
       `</tbody></table>`
     : "";
   const remark = (title: string, text: string | undefined) =>
