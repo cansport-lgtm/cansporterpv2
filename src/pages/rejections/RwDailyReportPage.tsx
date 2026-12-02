@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { format, parseISO, subDays } from "date-fns";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CheckCircle2, FileBarChart, Lock, Printer, RotateCcw, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronRight, FileBarChart, Lock, Printer, RotateCcw, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import { ERPLayout } from "@/components/layout/ERPLayout";
@@ -195,6 +195,7 @@ export default function RwDailyReportPage() {
                       label={biggest ? `Biggest loss: ${biggest.department} (${rs(biggest.total_cost)}, ${figures.total_cost ? ((biggest.total_cost / figures.total_cost) * 100).toFixed(1) : 0}%)` : "Biggest loss"}
                       value={bigRemark} onChange={setBigRemark} editable={editable}
                       placeholder="What happened there and what was found." />
+                    <GradeLossTable f={figures} department={biggest?.department} />
                     <RemarkField id="rw-act" label="Corrective action and owner (optional)" value={actionPlan} onChange={setActionPlan} editable={editable}
                       placeholder="What is being done, who owns it, by when." />
 
@@ -425,6 +426,98 @@ function FiguresView({ f }: { f: RwFigures }) {
   );
 }
 
+/** Rejection loss by grade for the biggest-loss department (or all), click a grade to see its reasons. */
+function GradeLossTable({ f, department }: { f: RwFigures; department?: string }) {
+  const [scope, setScope] = useState<"dept" | "all">("dept");
+  const [open, setOpen] = useState<string | null>(null);
+  const all = useMemo(() => f.grades ?? [], [f.grades]);
+  const useDept = scope === "dept" && !!department;
+  const rows = useMemo(() => {
+    const src = useDept ? all.filter((g) => g.department === department) : all;
+    const byGrade = new Map<string, { grade: string; rejected_qty: number; total_cost: number; reasons: Map<string, { reason: string; qty: number; cost: number }> }>();
+    for (const g of src) {
+      const e = byGrade.get(g.grade) ?? { grade: g.grade, rejected_qty: 0, total_cost: 0, reasons: new Map() };
+      e.rejected_qty += Number(g.rejected_qty); e.total_cost += Number(g.total_cost);
+      for (const r of g.reasons) {
+        const x = e.reasons.get(r.reason) ?? { reason: r.reason, qty: 0, cost: 0 };
+        x.qty += Number(r.qty); x.cost += Number(r.cost);
+        e.reasons.set(r.reason, x);
+      }
+      byGrade.set(g.grade, e);
+    }
+    return [...byGrade.values()]
+      .map((e) => ({ ...e, reasons: [...e.reasons.values()].sort((a, b) => b.cost - a.cost) }))
+      .sort((a, b) => b.total_cost - a.total_cost);
+  }, [all, department, useDept]);
+  if (all.length === 0) return null;
+  const total = rows.reduce((n, r) => n + r.total_cost, 0);
+  const qtySum = rows.reduce((n, r) => n + r.rejected_qty, 0);
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium">
+          Loss by grade <span className="text-xs font-normal text-muted-foreground">{useDept ? department : "All departments"} · click a grade for its reasons</span>
+        </p>
+        {department && (
+          <div className="flex gap-1">
+            <Button type="button" size="sm" variant={useDept ? "default" : "outline"} onClick={() => setScope("dept")}>{department}</Button>
+            <Button type="button" size="sm" variant={!useDept ? "default" : "outline"} onClick={() => setScope("all")}>All departments</Button>
+          </div>
+        )}
+      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Grade</TableHead>
+            <TableHead className="text-right">Rejected qty</TableHead>
+            <TableHead className="text-right">Rejection loss</TableHead>
+            <TableHead className="text-right">Share</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.length === 0 && (
+            <TableRow><TableCell colSpan={4} className="text-muted-foreground">No rejections in this department today.</TableCell></TableRow>
+          )}
+          {rows.map((g, i) => {
+            const isOpen = open === g.grade;
+            return (
+              <Fragment key={g.grade}>
+                <TableRow className={cn("cursor-pointer", i === 0 && "bg-red-50/60")} onClick={() => setOpen(isOpen ? null : g.grade)}>
+                  <TableCell className="font-medium">
+                    {isOpen ? <ChevronDown className="mr-1 inline h-4 w-4" /> : <ChevronRight className="mr-1 inline h-4 w-4" />}
+                    {g.grade}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{qty(g.rejected_qty)}</TableCell>
+                  <TableCell className="text-right font-semibold tabular-nums">{rs(g.total_cost)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{total ? ((g.total_cost / total) * 100).toFixed(1) : "0.0"}%</TableCell>
+                </TableRow>
+                {isOpen && g.reasons.map((r) => (
+                  <TableRow key={r.reason} className="bg-muted/40 text-sm">
+                    <TableCell className="pl-9 text-muted-foreground">{r.reason}</TableCell>
+                    <TableCell className="text-right tabular-nums">{qty(r.qty)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{rs(r.cost)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{g.total_cost ? ((r.cost / g.total_cost) * 100).toFixed(1) : "0.0"}%</TableCell>
+                  </TableRow>
+                ))}
+              </Fragment>
+            );
+          })}
+          {rows.length > 0 && (
+            <TableRow className="font-semibold">
+              <TableCell>Total</TableCell>
+              <TableCell className="text-right tabular-nums">{qty(qtySum)}</TableCell>
+              <TableCell className="text-right tabular-nums">{rs(total)}</TableCell>
+              <TableCell />
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+      <p className="text-xs text-muted-foreground">Grades come from rejection entries only. Wastage and leakage are not recorded against a product, so they are not split by grade.</p>
+    </div>
+  );
+}
+
 function Tile({ label, value, sub, strong }: { label: string; value: string; sub: string; strong?: boolean }) {
   return (
     <Card className={cn(strong && "border-primary/50 bg-primary/5")}>
@@ -484,6 +577,14 @@ function printReport(dateStr: string, f: RwFigures, report: RwReport | null) {
     `<td class="num">${rs(d.wastage_cost)}</td><td class="num">${rs(d.leakage_cost)}</td><td class="num bold">${rs(d.total_cost)}</td><td class="num">${pct(d.total_cost)}%</td></tr>`).join("");
   const reasonRows = f.reasons.slice(0, 8).map((x) =>
     `<tr><td>${esc(x.reason)}</td><td>${esc(x.kind)}</td><td class="num">${qty(x.qty)}</td><td class="num">${rs(x.cost)}</td></tr>`).join("");
+  const topDept = f.departments[0]?.department;
+  const gradeRows = (f.grades ?? []).filter((g) => g.department === topDept);
+  const gradeHtml = gradeRows.length
+    ? `<div class="section-title">Rejection loss by grade: ${esc(topDept)}</div><table><thead><tr><th>Grade</th><th>Reason</th><th class="num">Qty</th><th class="num">Loss</th></tr></thead><tbody>` +
+      gradeRows.map((g) => `<tr><td class="bold">${esc(g.grade)}</td><td></td><td class="num bold">${qty(g.rejected_qty)}</td><td class="num bold">${rs(g.total_cost)}</td></tr>` +
+        g.reasons.map((r) => `<tr><td></td><td>${esc(r.reason)}</td><td class="num">${qty(r.qty)}</td><td class="num">${rs(r.cost)}</td></tr>`).join("")).join("") +
+      `</tbody></table>`
+    : "";
   const remark = (title: string, text: string | undefined) =>
     `<div class="section-title">${esc(title)}</div><div style="white-space:pre-wrap;border:1px solid #ccc;border-radius:4px;padding:8px;min-height:36px">${esc(text) || '<span class="muted">No remark.</span>'}</div>`;
 
@@ -508,6 +609,7 @@ function printReport(dateStr: string, f: RwFigures, report: RwReport | null) {
       <tbody>${deptRows}</tbody></table>
     <div class="section-title">Top reasons</div>
     <table><thead><tr><th>Reason</th><th>Type</th><th class="num">Qty</th><th class="num">Cost</th></tr></thead><tbody>${reasonRows}</tbody></table>
+    ${gradeHtml}
     ${remark("Summary of the day", report?.summary)}
     ${remark("Remark on the biggest-loss department", report?.biggest_loss_remark)}
     ${remark("Corrective action and owner", report?.action_plan)}
