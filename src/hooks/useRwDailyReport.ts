@@ -38,6 +38,10 @@ export type RwFigures = {
     total_cost: number;
     reasons: { reason: string; kind?: "rejection" | "wastage" | "leakage"; qty: number; cost: number; entries: number }[];
   }[];
+  /** Top 10 materials per loss type with their reasons (absent in older snapshots). */
+  top_materials?: Record<"rejection" | "wastage" | "leakage", {
+    material: string; qty: number; cost: number; reasons: { reason: string; qty: number; cost: number }[];
+  }[]>;
   reasons: { reason: string; kind: "rejection" | "wastage" | "leakage"; qty: number; cost: number; entries: number }[];
   materials: { material: string; kind: string; qty: number; cost: number }[];
 };

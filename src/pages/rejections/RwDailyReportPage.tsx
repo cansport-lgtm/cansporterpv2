@@ -431,7 +431,61 @@ function FiguresView({ f }: { f: RwFigures }) {
           </CardContent>
         </Card>
       )}
+
+      {f.top_materials && (
+        <>
+          <TopMaterialsTable title="Top Wastage Materials (Rs.)" qtyLabel="Wasted Qty" rows={f.top_materials.wastage} empty="No wastage data." />
+          <TopMaterialsTable title="Top Rejection Materials (Rs.)" qtyLabel="Rejected Qty" rows={f.top_materials.rejection} empty="No rejection data." />
+          <TopMaterialsTable title="Top Leakage Materials (Rs.)" qtyLabel="Leaked Qty" rows={f.top_materials.leakage} empty="No leakage data." />
+        </>
+      )}
     </>
+  );
+}
+
+/** Top materials for one loss type. Click a material to see its reasons. */
+function TopMaterialsTable({ title, qtyLabel, rows, empty }: { title: string; qtyLabel: string; rows: NonNullable<RwFigures["top_materials"]>["rejection"]; empty: string }) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <Card>
+      <CardHeader className="pb-2"><CardTitle className="text-base">{title}</CardTitle></CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Material</TableHead>
+              <TableHead className="text-right">{qtyLabel}</TableHead>
+              <TableHead className="text-right">Cost (Rs.)</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.length === 0 && <TableRow><TableCell colSpan={3} className="py-6 text-center text-muted-foreground">{empty}</TableCell></TableRow>}
+            {rows.map((m) => {
+              const isOpen = open === m.material;
+              return (
+                <Fragment key={m.material}>
+                  <TableRow className="cursor-pointer" onClick={() => setOpen(isOpen ? null : m.material)}>
+                    <TableCell>
+                      {isOpen ? <ChevronDown className="mr-1 inline h-4 w-4" /> : <ChevronRight className="mr-1 inline h-4 w-4" />}
+                      {m.material}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{qty(m.qty)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{rs(m.cost)}</TableCell>
+                  </TableRow>
+                  {isOpen && m.reasons.map((r) => (
+                    <TableRow key={r.reason} className="bg-muted/40 text-sm">
+                      <TableCell className="pl-9 text-muted-foreground">{r.reason}</TableCell>
+                      <TableCell className="text-right tabular-nums">{qty(r.qty)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{rs(r.cost)}</TableCell>
+                    </TableRow>
+                  ))}
+                </Fragment>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -611,6 +665,13 @@ function printReport(dateStr: string, f: RwFigures, report: RwReport | null) {
         g.reasons.map((r) => `<tr><td></td><td class="muted">${esc(r.reason)}${r.kind ? ` (${esc(r.kind)})` : ""}</td><td colspan="3" class="num">${qty(r.qty)}</td><td class="num">${rs(r.cost)}</td></tr>`).join("")).join("") +
       `</tbody></table>`
     : "";
+  const matHtml = f.top_materials
+    ? ([["Top Wastage Materials", "Wasted qty", "wastage"], ["Top Rejection Materials", "Rejected qty", "rejection"], ["Top Leakage Materials", "Leaked qty", "leakage"]] as const)
+        .filter(([, , k]) => f.top_materials![k].length > 0)
+        .map(([title, ql, k]) =>
+          `<div class="section-title">${title} (Rs.)</div><table><thead><tr><th>Material</th><th class="num">${ql}</th><th class="num">Cost</th></tr></thead><tbody>` +
+          f.top_materials![k].map((m) => `<tr><td>${esc(m.material)}</td><td class="num">${qty(m.qty)}</td><td class="num">${rs(m.cost)}</td></tr>`).join("") + `</tbody></table>`).join("")
+    : "";
   const remark = (title: string, text: string | undefined) =>
     `<div class="section-title">${esc(title)}</div><div style="white-space:pre-wrap;border:1px solid #ccc;border-radius:4px;padding:8px;min-height:36px">${esc(text) || '<span class="muted">No remark.</span>'}</div>`;
 
@@ -636,6 +697,7 @@ function printReport(dateStr: string, f: RwFigures, report: RwReport | null) {
     <div class="section-title">Top reasons</div>
     <table><thead><tr><th>Reason</th><th>Type</th><th class="num">Qty</th><th class="num">Cost</th></tr></thead><tbody>${reasonRows}</tbody></table>
     ${gradeHtml}
+    ${matHtml}
     ${remark("Summary of the day", report?.summary)}
     ${remark("Remark on the biggest-loss department", report?.biggest_loss_remark)}
     ${remark("Corrective action and owner", report?.action_plan)}
