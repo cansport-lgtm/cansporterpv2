@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import {
   karachiDate,
-  monthDates,
+  recentDates,
   summariseMonth,
   type DayRecord,
   type DayState,
@@ -77,7 +77,7 @@ function fromDayRows(rows: DayRow[]): Map<string, DayRecord> {
 
 /** Everything the card needs, fetched once for the month. */
 function useSubmissionSources(today: string) {
-  const dates = monthDates(today);
+  const dates = recentDates(today);
   const from = dates[0];
   const to = dates[dates.length - 1];
 
@@ -125,7 +125,7 @@ function fmtDay(d: string) {
 /** One small bar per day of the month. Hover a bar for its date and status. */
 function DayStrip({ summary, link }: { summary: MonthSummary; link: string }) {
   return (
-    <div className="flex gap-0.5" aria-label="Days of the month">
+    <div className="flex gap-0.5" aria-label="Last 30 days">
       {summary.days.map((d) => (
         <Link
           key={d.date}
@@ -183,7 +183,7 @@ const LEGEND: [DayState, string][] = [
   ["draft", "Draft, not submitted"], ["pending", "Due today"], ["not_required", "Not required"],
 ];
 
-/** CEO dashboard: are the three daily reports being submitted this month? */
+/** CEO dashboard: are the three daily reports being submitted over the last 30 days? */
 export function SubmissionStatusCard() {
   const today = karachiDate(new Date());
   const { data, isLoading, error } = useSubmissionSources(today);
@@ -202,14 +202,14 @@ export function SubmissionStatusCard() {
   const newCount = summaries.length - started.length;
 
   return (
-    <section className="space-y-3" aria-label="Report submissions this month">
+    <section className="space-y-3" aria-label="Report submissions, last 30 days">
       <div>
         <h2 className="flex items-center gap-2 text-base font-semibold">
-          <CalendarCheck className="h-4 w-4" /> Daily report submissions · {format(parseISO(today), "MMMM yyyy")}
+          <CalendarCheck className="h-4 w-4" /> Daily report submissions · last 30 days
         </h2>
         {data && (
           <p className="text-sm text-muted-foreground">
-            <b className="font-medium text-foreground">{onTrack}</b> of {summaries.length} submissions are on track this month.
+            <b className="font-medium text-foreground">{onTrack}</b> of {summaries.length} submissions are on track over the last 30 days.
             {worst && worst.summary.health !== "on_track" && (
               <> <b className="font-medium text-foreground">{worst.title}</b> is furthest behind, at <b className="font-medium text-foreground">{worst.summary.pct}</b>% of due days submitted.</>
             )}

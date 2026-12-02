@@ -70,6 +70,11 @@ export function monthDates(anyDate: string): string[] {
   return Array.from({ length: n }, (_, i) => `${y}-${String(m).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`);
 }
 
+/** The last `n` dates, ending on `today`, oldest first. */
+export function recentDates(today: string, n = 30): string[] {
+  return Array.from({ length: n }, (_, i) => addDays(today, i - (n - 1)));
+}
+
 /**
  * A report is late when it was submitted after the end of the day after the report date.
  * Sundays, public holidays, days before tracking started and days with nothing to report are not required.
@@ -82,7 +87,7 @@ export function summariseMonth(args: {
 }): MonthSummary {
   const { today, startDate, holidays, records } = args;
 
-  const days: MonthDay[] = monthDates(today).map((date) => {
+  const days: MonthDay[] = recentDates(today).map((date) => {
     const rec = records.get(date);
     let state: DayState;
     if (date < startDate || isSunday(date) || holidays.has(date) || rec?.active === false) state = "not_required";
