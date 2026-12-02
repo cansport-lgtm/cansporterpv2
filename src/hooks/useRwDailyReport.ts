@@ -144,18 +144,26 @@ export function useRwDailyReport(dateStr: string) {
   });
 
   const locked = report.data?.status === "submitted" || report.data?.status === "approved";
+  const snap = locked ? report.data?.snapshot ?? null : null;
+  // Snapshots saved before the grade and top-material sections existed lack them. Entries are locked once a day is
+  // submitted, so those sections are filled from the live figures (the rest of the report stays frozen).
+  const snapIsOld = !!snap && (!snap.top_materials || !snap.grades);
 
   // Live figures while the report is open; the frozen snapshot once it is submitted.
   const live = useQuery<RwFigures>({
     queryKey: [...KEY, "figures", dateStr],
-    enabled: !report.isLoading && !(locked && report.data?.snapshot),
+    enabled: !report.isLoading && (!snap || snapIsOld),
     queryFn: async () => {
       const { data, error } = await db.rpc("rw_daily_report_figures", { p_date: dateStr });
       if (error) throw error;
       return data;
     },
   });
-  const figures: RwFigures | null = locked && report.data?.snapshot ? report.data.snapshot : live.data ?? null;
+  const figures: RwFigures | null = snap
+    ? snapIsOld && live.data
+      ? { ...snap, grades: snap.grades ?? live.data.grades, top_materials: snap.top_materials ?? live.data.top_materials }
+      : snap
+    : live.data ?? null;
 
   const history = useQuery<RwHistory[]>({
     queryKey: [...KEY, "history", dateStr],
