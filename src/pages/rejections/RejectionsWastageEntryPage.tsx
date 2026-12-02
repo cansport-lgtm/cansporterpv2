@@ -102,6 +102,14 @@ export default function RejectionsWastageEntryPage() {
     },
   });
 
+  const { data: grades = [] } = useQuery<{ id: string; name: string }[]>({
+    queryKey: ["rw-grades"],
+    queryFn: async () => {
+      const { data } = await supabase.from("grades").select("id, name").eq("is_active", true).order("name");
+      return (data || []) as { id: string; name: string }[];
+    },
+  });
+
   const { data: materials = [] } = useQuery<Lookup[]>({
     queryKey: ["rw-materials"],
     queryFn: async () => {
@@ -290,6 +298,7 @@ export default function RejectionsWastageEntryPage() {
 
   // Rejection form
   const [rejForm, setRejForm] = useState({
+    grade_id: "none",
     process_id: "none",
     material_id: "none",
     rejected_qty: "",
@@ -303,6 +312,7 @@ export default function RejectionsWastageEntryPage() {
 
   // Wastage form
   const [wstForm, setWstForm] = useState({
+    grade_id: "none",
     material_id: "none",
     wasted_qty: "",
     unit: "kg",
@@ -315,6 +325,7 @@ export default function RejectionsWastageEntryPage() {
 
   // Leakage form
   const [lkgForm, setLkgForm] = useState({
+    grade_id: "none",
     process_id: "none",
     material_id: "none",
     leaked_qty: "",
@@ -340,6 +351,7 @@ export default function RejectionsWastageEntryPage() {
       process_id: rejForm.process_id !== "none" ? rejForm.process_id : null,
       material_id: rejForm.material_id !== "none" ? rejForm.material_id : null,
       shift,
+      grade_id: rejForm.grade_id !== "none" ? rejForm.grade_id : null,
       rejected_qty: qty,
       unit: rejForm.unit,
       disposition: dispoName.toLowerCase(),
@@ -370,6 +382,7 @@ export default function RejectionsWastageEntryPage() {
       department_id: departmentId,
       material_id: wstForm.material_id,
       shift,
+      grade_id: wstForm.grade_id !== "none" ? wstForm.grade_id : null,
       wasted_qty: qty,
       unit: wstForm.unit,
       disposition_id: wstForm.disposition_id !== "none" ? wstForm.disposition_id : null,
@@ -398,6 +411,7 @@ export default function RejectionsWastageEntryPage() {
       process_id: lkgForm.process_id !== "none" ? lkgForm.process_id : null,
       material_id: lkgForm.material_id !== "none" ? lkgForm.material_id : null,
       shift,
+      grade_id: lkgForm.grade_id !== "none" ? lkgForm.grade_id : null,
       leaked_qty: qty,
       unit: lkgForm.unit,
       disposition_id: lkgForm.disposition_id !== "none" ? lkgForm.disposition_id : null,
@@ -443,6 +457,7 @@ export default function RejectionsWastageEntryPage() {
     setEditForm({
       entry_date: row.entry_date,
       shift: row.shift || "Day",
+      grade_id: row.grade_id || "none",
       process_id: row.process_id || "none",
       material_id: row.material_id || "none",
       qty: String(row.rejected_qty ?? row.wasted_qty ?? row.leaked_qty ?? ""),
@@ -461,6 +476,7 @@ export default function RejectionsWastageEntryPage() {
     const base: any = {
       entry_date: editForm.entry_date,
       shift: editForm.shift,
+      grade_id: editForm.grade_id !== "none" ? editForm.grade_id : null,
       material_id: editForm.material_id !== "none" ? editForm.material_id : null,
       unit: editForm.unit,
       disposition_id: editForm.disposition_id !== "none" ? editForm.disposition_id : null,
@@ -627,6 +643,16 @@ export default function RejectionsWastageEntryPage() {
                     </Select>
                   </div>
                   <div className="col-span-2">
+                    <Label className="text-xs">Grade</Label>
+                    <Select value={rejForm.grade_id} onValueChange={(v) => setRejForm({ ...rejForm, grade_id: v })}>
+                      <SelectTrigger className="h-11"><SelectValue placeholder="Select grade" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">— No grade —</SelectItem>
+                        {grades.map((g) => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="col-span-2">
                     <Label className="text-xs">Material</Label>
                     <Select value={rejForm.material_id} onValueChange={(v) => onPickMaterial(v, setRejForm)}>
                       <SelectTrigger className="h-11"><SelectValue placeholder="Select material" /></SelectTrigger>
@@ -730,6 +756,16 @@ export default function RejectionsWastageEntryPage() {
               <CardHeader className="p-3 md:p-4"><CardTitle className="text-base">New Wastage</CardTitle></CardHeader>
               <CardContent className="p-3 md:p-4 pt-0 space-y-3">
                 <div className="grid grid-cols-2 gap-2">
+                  <div className="col-span-2">
+                    <Label className="text-xs">Grade</Label>
+                    <Select value={wstForm.grade_id} onValueChange={(v) => setWstForm({ ...wstForm, grade_id: v })}>
+                      <SelectTrigger className="h-11"><SelectValue placeholder="Select grade" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">— No grade —</SelectItem>
+                        {grades.map((g) => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
                   <div className="col-span-2">
                     <Label className="text-xs">Material</Label>
                     <Select value={wstForm.material_id} onValueChange={(v) => onPickMaterial(v, setWstForm)}>
@@ -836,6 +872,16 @@ export default function RejectionsWastageEntryPage() {
                       <SelectContent>
                         <SelectItem value="none">— None —</SelectItem>
                         {processes.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="col-span-2">
+                    <Label className="text-xs">Grade</Label>
+                    <Select value={lkgForm.grade_id} onValueChange={(v) => setLkgForm({ ...lkgForm, grade_id: v })}>
+                      <SelectTrigger className="h-11"><SelectValue placeholder="Select grade" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">— No grade —</SelectItem>
+                        {grades.map((g) => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </div>
@@ -971,6 +1017,16 @@ export default function RejectionsWastageEntryPage() {
                   </Select>
                 </div>
               )}
+              <div className="col-span-2">
+                <Label className="text-xs">Grade</Label>
+                <Select value={editForm.grade_id ?? "none"} onValueChange={(v) => setEditForm({ ...editForm, grade_id: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">— No grade —</SelectItem>
+                    {grades.map((g) => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="col-span-2">
                 <Label className="text-xs">Material</Label>
                 <Select value={editForm.material_id} onValueChange={(v) => {

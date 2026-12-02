@@ -435,32 +435,38 @@ function FiguresView({ f }: { f: RwFigures }) {
   );
 }
 
-/** Rejection loss by grade for the biggest-loss department (or all), click a grade to see its reasons. */
+/** Loss by grade for the biggest-loss department (or all). Click a grade to see the reasons behind it. */
 function GradeLossTable({ f, department, defaultScope = "dept" }: { f: RwFigures; department?: string; defaultScope?: "dept" | "all" }) {
   const [scope, setScope] = useState<"dept" | "all">(defaultScope);
   const [open, setOpen] = useState<string | null>(null);
   const all = useMemo(() => f.grades ?? [], [f.grades]);
   const useDept = scope === "dept" && !!department;
   const rows = useMemo(() => {
-    const src = useDept ? all.filter((g) => g.department === department) : all;
-    const byGrade = new Map<string, { grade: string; rejected_qty: number; total_cost: number; reasons: Map<string, { reason: string; qty: number; cost: number }> }>();
-    for (const g of src) {
-      const e = byGrade.get(g.grade) ?? { grade: g.grade, rejected_qty: 0, total_cost: 0, reasons: new Map() };
-      e.rejected_qty += Number(g.rejected_qty); e.total_cost += Number(g.total_cost);
+    type Row = { grade: string; rej: number; wst: number; lkg: number; rejQty: number; total: number; reasons: Map<string, { reason: string; kind?: string; qty: number; cost: number }> };
+    const byGrade = new Map<string, Row>();
+    for (const g of useDept ? all.filter((x) => x.department === department) : all) {
+      const e = byGrade.get(g.grade) ?? { grade: g.grade, rej: 0, wst: 0, lkg: 0, rejQty: 0, total: 0, reasons: new Map() };
+      // Older snapshots only hold rejections: their total is the rejection cost.
+      e.rej += Number(g.rejection_cost ?? g.total_cost);
+      e.wst += Number(g.wastage_cost ?? 0);
+      e.lkg += Number(g.leakage_cost ?? 0);
+      e.rejQty += Number(g.rejected_qty);
+      e.total += Number(g.total_cost);
       for (const r of g.reasons) {
-        const x = e.reasons.get(r.reason) ?? { reason: r.reason, qty: 0, cost: 0 };
+        const key = `${r.kind ?? ""}|${r.reason}`;
+        const x = e.reasons.get(key) ?? { reason: r.reason, kind: r.kind, qty: 0, cost: 0 };
         x.qty += Number(r.qty); x.cost += Number(r.cost);
-        e.reasons.set(r.reason, x);
+        e.reasons.set(key, x);
       }
       byGrade.set(g.grade, e);
     }
     return [...byGrade.values()]
       .map((e) => ({ ...e, reasons: [...e.reasons.values()].sort((a, b) => b.cost - a.cost) }))
-      .sort((a, b) => b.total_cost - a.total_cost);
+      .sort((a, b) => b.total - a.total);
   }, [all, department, useDept]);
   if (all.length === 0) return null;
-  const total = rows.reduce((n, r) => n + r.total_cost, 0);
-  const qtySum = rows.reduce((n, r) => n + r.rejected_qty, 0);
+  const sum = (k: "rej" | "wst" | "lkg" | "rejQty" | "total") => rows.reduce((n, r) => n + r[k], 0);
+  const total = sum("total");
 
   return (
     <div className="space-y-2">
@@ -480,13 +486,16 @@ function GradeLossTable({ f, department, defaultScope = "dept" }: { f: RwFigures
           <TableRow>
             <TableHead>Grade</TableHead>
             <TableHead className="text-right">Rejected qty</TableHead>
-            <TableHead className="text-right">Rejection loss</TableHead>
+            <TableHead className="text-right">Rejection</TableHead>
+            <TableHead className="text-right">Wastage</TableHead>
+            <TableHead className="text-right">Leakage</TableHead>
+            <TableHead className="text-right">Total loss</TableHead>
             <TableHead className="text-right">Share</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.length === 0 && (
-            <TableRow><TableCell colSpan={4} className="text-muted-foreground">No rejections in this department today.</TableCell></TableRow>
+            <TableRow><TableCell colSpan={7} className="text-muted-foreground">No losses in this department today.</TableCell></TableRow>
           )}
           {rows.map((g, i) => {
             const isOpen = open === g.grade;
@@ -497,16 +506,23 @@ function GradeLossTable({ f, department, defaultScope = "dept" }: { f: RwFigures
                     {isOpen ? <ChevronDown className="mr-1 inline h-4 w-4" /> : <ChevronRight className="mr-1 inline h-4 w-4" />}
                     {g.grade}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{qty(g.rejected_qty)}</TableCell>
-                  <TableCell className="text-right font-semibold tabular-nums">{rs(g.total_cost)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{total ? ((g.total_cost / total) * 100).toFixed(1) : "0.0"}%</TableCell>
+                  <TableCell className="text-right tabular-nums">{qty(g.rejQty)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{rs(g.rej)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{rs(g.wst)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{rs(g.lkg)}</TableCell>
+                  <TableCell className="text-right font-semibold tabular-nums">{rs(g.total)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{total ? ((g.total / total) * 100).toFixed(1) : "0.0"}%</TableCell>
                 </TableRow>
                 {isOpen && g.reasons.map((r) => (
-                  <TableRow key={r.reason} className="bg-muted/40 text-sm">
-                    <TableCell className="pl-9 text-muted-foreground">{r.reason}</TableCell>
+                  <TableRow key={`${r.kind}|${r.reason}`} className="bg-muted/40 text-sm">
+                    <TableCell className="pl-9 text-muted-foreground" colSpan={2}>
+                      {r.reason}{r.kind && <span className="ml-2 text-xs capitalize">({r.kind})</span>}
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">{qty(r.qty)}</TableCell>
+                    <TableCell />
+                    <TableCell />
                     <TableCell className="text-right tabular-nums">{rs(r.cost)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{g.total_cost ? ((r.cost / g.total_cost) * 100).toFixed(1) : "0.0"}%</TableCell>
+                    <TableCell className="text-right tabular-nums">{g.total ? ((r.cost / g.total) * 100).toFixed(1) : "0.0"}%</TableCell>
                   </TableRow>
                 ))}
               </Fragment>
@@ -515,14 +531,17 @@ function GradeLossTable({ f, department, defaultScope = "dept" }: { f: RwFigures
           {rows.length > 0 && (
             <TableRow className="font-semibold">
               <TableCell>Total</TableCell>
-              <TableCell className="text-right tabular-nums">{qty(qtySum)}</TableCell>
+              <TableCell className="text-right tabular-nums">{qty(sum("rejQty"))}</TableCell>
+              <TableCell className="text-right tabular-nums">{rs(sum("rej"))}</TableCell>
+              <TableCell className="text-right tabular-nums">{rs(sum("wst"))}</TableCell>
+              <TableCell className="text-right tabular-nums">{rs(sum("lkg"))}</TableCell>
               <TableCell className="text-right tabular-nums">{rs(total)}</TableCell>
               <TableCell />
             </TableRow>
           )}
         </TableBody>
       </Table>
-      <p className="text-xs text-muted-foreground">Grades come from rejection entries only. Wastage and leakage are not recorded against a product, so they are not split by grade.</p>
+      <p className="text-xs text-muted-foreground">Grade is picked on each entry. Entries saved before the Grade field existed, or without one, show as "No grade".</p>
     </div>
   );
 }
@@ -587,9 +606,9 @@ function printReport(dateStr: string, f: RwFigures, report: RwReport | null) {
   const reasonRows = f.reasons.slice(0, 8).map((x) =>
     `<tr><td>${esc(x.reason)}</td><td>${esc(x.kind)}</td><td class="num">${qty(x.qty)}</td><td class="num">${rs(x.cost)}</td></tr>`).join("");
   const gradeHtml = (f.grades ?? []).length
-    ? `<div class="section-title">By grade (rejection loss)</div><table><thead><tr><th>Grade</th><th>Department</th><th>Reason</th><th class="num">Qty</th><th class="num">Loss</th></tr></thead><tbody>` +
-      (f.grades ?? []).map((g) => `<tr><td class="bold">${esc(g.grade)}</td><td>${esc(g.department)}</td><td></td><td class="num bold">${qty(g.rejected_qty)}</td><td class="num bold">${rs(g.total_cost)}</td></tr>` +
-        g.reasons.map((r) => `<tr><td></td><td></td><td>${esc(r.reason)}</td><td class="num">${qty(r.qty)}</td><td class="num">${rs(r.cost)}</td></tr>`).join("")).join("") +
+    ? `<div class="section-title">By grade</div><table><thead><tr><th>Grade</th><th>Department</th><th class="num">Rejection</th><th class="num">Wastage</th><th class="num">Leakage</th><th class="num">Total</th></tr></thead><tbody>` +
+      (f.grades ?? []).map((g) => `<tr><td class="bold">${esc(g.grade)}</td><td>${esc(g.department)}</td><td class="num">${rs(g.rejection_cost ?? g.total_cost)}</td><td class="num">${rs(g.wastage_cost)}</td><td class="num">${rs(g.leakage_cost)}</td><td class="num bold">${rs(g.total_cost)}</td></tr>` +
+        g.reasons.map((r) => `<tr><td></td><td class="muted">${esc(r.reason)}${r.kind ? ` (${esc(r.kind)})` : ""}</td><td colspan="3" class="num">${qty(r.qty)}</td><td class="num">${rs(r.cost)}</td></tr>`).join("")).join("") +
       `</tbody></table>`
     : "";
   const remark = (title: string, text: string | undefined) =>
