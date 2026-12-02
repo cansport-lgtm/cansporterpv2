@@ -19,6 +19,8 @@ import { AdvancePaymentDialog } from "@/components/labour/AdvancePaymentDialog";
 import { TravelAdvanceDialog } from "@/components/labour/TravelAdvanceDialog";
 import { AttendanceAllowanceDialog } from "@/components/labour/AttendanceAllowanceDialog";
 import { OvertimeDialog } from "@/components/labour/OvertimeDialog";
+import { computeOvertimeAdjustment } from "@/lib/labourOvertimeAdjustment";
+import { useApprovedOvertime } from "@/lib/labourOvertime";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -259,6 +261,9 @@ const LabourSalaryPage = () => {
   // date pays at most half a day whatever the productivity rows say.
   const gatePassHalfDays = useGatePassHalfDays(effectiveStartDate, effectiveEndDate);
 
+  // Overtime cases approved by the super admin (Overtime Management), on top of any overtime on daily entries.
+  const { data: approvedOvertime = [] } = useApprovedOvertime(effectiveStartDate, effectiveEndDate);
+
   // Get productivity entries for the selected date range
   const { data: productivityEntries = [], isLoading: isLoadingProductivity, isFetching: isFetchingProductivity } = useQuery({
     queryKey: ["labour-productivity-month", queryStartDate, queryEndDate],
@@ -444,9 +449,6 @@ const LabourSalaryPage = () => {
     });
     const daysWorked = fullDays + halfDays * 0.5;
     
-    // Calculate total overtime amount
-    const totalOvertime = empEntries.reduce((sum, e) => sum + Number(e.overtime_amount || 0), 0);
-    
     // Calculate daily rate based on employee type
     const referenceMonth = isSuperAdmin && dateFilterEnabled && startDate 
       ? format(startDate, "yyyy-MM") 
@@ -492,15 +494,26 @@ const LabourSalaryPage = () => {
     // shortfall per half day, which would always fail an === 0 check).
     const fullDayAbsences = Math.max(0, workingDaysInMonth - (fullDays + halfDays));
 
+    // Overtime policy (salary-based only): Sunday/public-holiday overtime first covers
+    // full-day absences (paid as worked days, that overtime not paid again); the rest is paid.
+    const approvedOtRows = approvedOvertime
+      .filter((c) => c.employee_id === emp.id)
+      .map((c) => ({ target_date: c.overtime_date, overtime_amount: Number(c.amount || 0) }));
+    const otAdj = computeOvertimeAdjustment([...empEntries, ...approvedOtRows], publicHolidaySet, fullDayAbsences, isSalaryBased);
+    const totalOvertime = otAdj.payableOvertime;
+    const otAdjustedDays = otAdj.adjustedDays;
+    const absentDaysFinal = Math.max(0, absentDays - otAdjustedDays);
+    const remainingFullDayAbsences = fullDayAbsences - otAdjustedDays;
+
     // Auto-add attendance allowance if employee has no full-day absence and max 2 half days
-    const autoAttAllowance = (fullDayAbsences === 0 && halfDays <= 2 && daysWorked > 0)
+    const autoAttAllowance = (remainingFullDayAbsences === 0 && halfDays <= 2 && daysWorked + otAdjustedDays > 0)
       ? Number(emp.attendance_allowance || 0)
       : 0;
     const totalAttAllowance = manualAttAllowance + autoAttAllowance;
     
     // Calculate earned salary based on days worked + paid Sundays (if salary-based) + overtime + attendance allowance
     const baseSalary = isSalaryBased
-      ? (fullDays * dailyRate) + (halfDays * dailyRate * 0.5) + (paidSundays * dailyRate)
+      ? ((fullDays + otAdjustedDays) * dailyRate) + (halfDays * dailyRate * 0.5) + (paidSundays * dailyRate)
       : (fullDays * dailyRate) + (halfDays * dailyRate * 0.5);
     const grossSalary = baseSalary + totalOvertime + totalAttAllowance;
     const earnedSalary = grossSalary - totalAdvance - totalTravelAdvance;
@@ -512,7 +525,8 @@ const LabourSalaryPage = () => {
       fullDays,
       halfDays,
       paidSundays,
-      absentDays,
+      absentDays: absentDaysFinal,
+      otAdjustedDays,
       dailyRate,
       totalAdvance,
       totalTravelAdvance,
@@ -948,6 +962,11 @@ const LabourSalaryPage = () => {
           <span className={item.totalOvertime > 0 ? "font-medium text-primary" : "text-muted-foreground"}>
             Rs. {item.totalOvertime.toLocaleString()}
           </span>
+          {item.otAdjustedDays > 0 && (
+            <Badge variant="outline" title="Sunday/holiday overtime days used to cover absent days (paid as worked days)">
+              {item.otAdjustedDays}d adj.
+            </Badge>
+          )}
           {(!isLocked || isSuperAdmin) && (
             <Button 
               variant="ghost" 
