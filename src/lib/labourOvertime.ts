@@ -2,7 +2,7 @@
 //
 // The HR manager submits overtime for a worker on a Sunday or a public holiday;
 // a super admin approves or rejects it. Only approved cases reach Labour Salary.
-// Amount = hours × (daily rate / 12) × 1.5, fixed at submission.
+// Amount = hours × (daily rate / 11) × 1.5, fixed at submission.
 //
 // All writes go through SECURITY DEFINER functions that check roles in the
 // database — see supabase/migrations/20261208100000_labour_overtime_cases.sql.
