@@ -144,9 +144,9 @@ export default function DailyClosingReportPage() {
           icon={ClipboardCheck}
         >
           <div className="flex flex-wrap items-end gap-2">
-            <div>
+            <div className="min-w-0 flex-1 sm:flex-none">
               <Label className="text-xs">Report date</Label>
-              <Input type="date" value={dateStr} max={format(new Date(), "yyyy-MM-dd")} onChange={(e) => setDate(e.target.value)} className="w-44" />
+              <Input type="date" value={dateStr} max={format(new Date(), "yyyy-MM-dd")} onChange={(e) => setDate(e.target.value)} className="w-full sm:w-44" />
             </div>
             <Button variant="outline" disabled={!figures || noClosing} onClick={() => figures && printReport(dateStr, figures, report, lines, values)}>
               <Printer className="mr-2 h-4 w-4" /> Print A4
@@ -155,7 +155,7 @@ export default function DailyClosingReportPage() {
         </PageHeader>
 
         <Tabs defaultValue="report">
-          <TabsList>
+          <TabsList className="grid w-full auto-cols-fr grid-flow-col sm:inline-flex sm:w-auto">
             <TabsTrigger value="report">Report</TabsTrigger>
             <TabsTrigger value="status">Last 30 days</TabsTrigger>
             {r.isSuperAdmin && <TabsTrigger value="settings">Settings</TabsTrigger>}
@@ -270,7 +270,67 @@ export default function DailyClosingReportPage() {
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-3">
-                      <div className="overflow-x-auto">
+                      <div className="space-y-3 md:hidden">
+                        {visibleItems.map((i) => {
+                          const line = lines[i.planning_item_id] ?? { physical: String(i.closing), remark: "" };
+                          const phys = physicalOf(i.planning_item_id, i.closing);
+                          const variance = Math.round((phys - i.closing) * 1000) / 1000;
+                          return (
+                            <div key={i.planning_item_id} className="space-y-3 rounded-lg border p-3">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="font-medium">{i.code}</div>
+                                  <div className="text-sm text-muted-foreground">{i.name}</div>
+                                </div>
+                                {i.unit && <span className="shrink-0 text-xs text-muted-foreground">{i.unit}</span>}
+                              </div>
+                              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                                <span className="text-muted-foreground">Opening</span>
+                                <span className="text-right tabular-nums">{num(i.opening)}</span>
+                                <span className="text-muted-foreground">System closing</span>
+                                <span className="text-right font-semibold tabular-nums">{num(i.closing)}</span>
+                                {values && <><span className="text-muted-foreground">Unit cost</span>
+                                  <span className="text-right tabular-nums">{num(values.items[i.planning_item_id]?.unit_cost)}</span>
+                                  <span className="text-muted-foreground">Value</span>
+                                  <span className="text-right tabular-nums">{rs(values.items[i.planning_item_id]?.value)}</span></>}
+                                <span className="text-muted-foreground">Variance</span>
+                                <span className={cn("text-right tabular-nums", variance !== 0 ? "font-semibold text-red-600" : "")}>
+                                  {variance > 0 ? "+" : ""}{num(variance)}
+                                </span>
+                              </div>
+                              <div className="space-y-2">
+                                <div>
+                                  <Label className="text-xs">Physical count</Label>
+                                  <Input
+                                    type="number" step="any" inputMode="decimal" disabled={!editable}
+                                    aria-label={`Physical count for ${i.code}`}
+                                    className="h-10 text-right tabular-nums"
+                                    value={line.physical}
+                                    onChange={(e) => {
+                                      setLines((m) => ({ ...m, [i.planning_item_id]: { ...line, physical: e.target.value } }));
+                                      setConfirmed((c) => c.filter((x) => x !== stage));
+                                    }}
+                                  />
+                                </div>
+                                <div>
+                                  <Label className="text-xs">Remark</Label>
+                                  <Input
+                                    disabled={!editable} className="h-10"
+                                    aria-label={`Remark for ${i.code}`}
+                                    placeholder={variance !== 0 ? "Reason for variance (required)" : "Optional"}
+                                    value={line.remark}
+                                    onChange={(e) => setLines((m) => ({ ...m, [i.planning_item_id]: { ...line, remark: e.target.value } }))}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {visibleItems.length === 0 && (
+                          <p className="text-center text-sm text-muted-foreground">No items with stock in this stage on this day.</p>
+                        )}
+                      </div>
+                      <div className="hidden overflow-x-auto md:block">
                         <Table>
                           <TableHeader>
                             <TableRow>
@@ -333,14 +393,14 @@ export default function DailyClosingReportPage() {
                           </TableBody>
                         </Table>
                       </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <div className="flex flex-col gap-2 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                         <span className="text-muted-foreground">
                           Stage total · system {num(current.items.reduce((a, i) => a + i.closing, 0))} · counted{" "}
                           {num(current.items.reduce((a, i) => a + physicalOf(i.planning_item_id, i.closing), 0))}
                           {values && <> · value {rs(values.stages[current.key])}</>}
                         </span>
                         {editable && (
-                          <Button variant={confirmed.includes(stage) ? "secondary" : "outline"} onClick={() => toggleConfirm(stage)}>
+                          <Button className="w-full sm:w-auto" variant={confirmed.includes(stage) ? "secondary" : "outline"} onClick={() => toggleConfirm(stage)}>
                             {confirmed.includes(stage) ? "Confirmed ✓ (click to undo)" : `Confirm ${current.name}`}
                           </Button>
                         )}
@@ -401,6 +461,24 @@ export default function DailyClosingReportPage() {
           <TabsContent value="status">
             <Card>
               <CardContent className="pt-4">
+                <div className="space-y-2 md:hidden">
+                  {r.days.filter((d) => d.is_active).map((d) => (
+                    <button key={d.report_date} type="button" onClick={() => setDate(d.report_date)} className="w-full space-y-1 rounded-lg border p-3 text-left">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium">{format(parseISO(d.report_date), "EEE dd MMM")}</span>
+                        <StatusBadge status={d.status} />
+                      </div>
+                      {d.due_kind && <div className="text-xs font-medium text-red-700">{DUE_LABEL[d.due_kind]}</div>}
+                      <div className="text-xs text-muted-foreground">
+                        {d.status === "approved" ? `Approved ${stamp(d.reviewed_at) || ""}` : d.due_at ? `${d.status === "submitted" ? "Approve by" : "Submit by"} ${stamp(d.due_at)}` : d.submitted_at ? `Submitted ${stamp(d.submitted_at)}` : "—"}
+                      </div>
+                    </button>
+                  ))}
+                  {r.days.every((d) => !d.is_active) && (
+                    <p className="text-center text-sm text-muted-foreground">No days with stock closing yet.</p>
+                  )}
+                </div>
+                <div className="hidden md:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -431,6 +509,7 @@ export default function DailyClosingReportPage() {
                     )}
                   </TableBody>
                 </Table>
+                </div>
                 <p className="mt-3 text-xs text-muted-foreground">Days with no stock closing are skipped.</p>
               </CardContent>
             </Card>
