@@ -80,6 +80,15 @@ export type ClosingSettings = {
   alert_time: string;
 };
 
+/** Valuation of one day (super admin only; null for everyone else). */
+export type ClosingValues = {
+  /** true: cost frozen at submit. false: open report (live cost) or an older report valued at current cost. */
+  frozen: boolean;
+  items: Record<string, { unit_cost: number; value: number }>;
+  stages: Partial<Record<StageKey, number>>;
+  total: number;
+};
+
 export type LineInput = { planning_item_id: string; physical_qty: number | null; remark: string };
 
 const WRITER_ROLES = ["closing_data_poster", "operational_manager", "super_admin"];
@@ -138,6 +147,24 @@ export function useRecentClosingReports(limit = 4) {
   });
 }
 
+/** Stage value totals per day for the latest submitted reports (super admin only). */
+export function useRecentClosingValues(limit = 4) {
+  const { roles } = useAuth();
+  const isSuperAdmin = roles.some((r) => r.role === "super_admin");
+  return useQuery<Record<string, Partial<Record<StageKey, number>>>>({
+    queryKey: [...KEY, "values-recent", limit],
+    enabled: isSuperAdmin,
+    refetchInterval: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await db.rpc("scr_values_recent", { p_limit: limit });
+      if (error) throw error;
+      const out: Record<string, Partial<Record<StageKey, number>>> = {};
+      (data ?? []).forEach((r: { report_date: string; totals: Partial<Record<StageKey, number>> }) => { out[r.report_date] = r.totals; });
+      return out;
+    },
+  });
+}
+
 /** One day's report, figures and history, plus the 30-day status list and settings. */
 export function useStockClosingReport(dateStr: string) {
   const queryClient = useQueryClient();
@@ -172,6 +199,17 @@ export function useStockClosingReport(dateStr: string) {
     },
   });
   const figures: ClosingFigures | null = snap ?? live.data ?? null;
+
+  // Valuation: asked for only by super admins; the database returns nothing to anyone else.
+  const values = useQuery<ClosingValues | null>({
+    queryKey: [...KEY, "values", dateStr, report.data?.status ?? "none"],
+    enabled: isSuperAdmin && !report.isLoading,
+    queryFn: async () => {
+      const { data, error } = await db.rpc("scr_values", { p_date: dateStr });
+      if (error) throw error;
+      return data ?? null;
+    },
+  });
 
   const history = useQuery<ClosingHistory[]>({
     queryKey: [...KEY, "history", dateStr],
@@ -226,6 +264,7 @@ export function useStockClosingReport(dateStr: string) {
     canWrite, isSuperAdmin,
     report: report.data ?? null, reportLoading: report.isLoading,
     figures, figuresLoading: live.isLoading && !figures,
+    values: isSuperAdmin ? values.data ?? null : null,
     history: history.data ?? [],
     settings: settings.data ?? null,
     days: days.data ?? [],

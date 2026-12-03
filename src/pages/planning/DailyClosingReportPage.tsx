@@ -21,6 +21,7 @@ import {
   useStockClosingReport,
   type ClosingFigures,
   type ClosingReport,
+  type ClosingValues,
   type ClosingSettings,
   type DueKind,
   type ReportStatus,
@@ -40,6 +41,7 @@ const STAGE_COLOR: Record<StageKey, string> = {
 };
 
 const num = (n: number | null | undefined) => Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const rs = (n: number | null | undefined) => `Rs. ${Math.round(Number(n || 0)).toLocaleString()}`;
 const errMsg = (e: unknown) => (e as { message?: string })?.message || "Something went wrong";
 const stamp = (iso: string | null | undefined) => (iso ? format(new Date(iso), "dd MMM HH:mm") : "");
 
@@ -56,7 +58,7 @@ export default function DailyClosingReportPage() {
   const setDate = (d: string) => d && setParams({ date: d }, { replace: true });
 
   const r = useStockClosingReport(dateStr);
-  const { report, figures } = r;
+  const { report, figures, values } = r;
   const status: ReportStatus = report?.status ?? "missing";
   const editable = r.canWrite && (status === "missing" || status === "draft" || status === "rejected");
   const locked = status === "submitted" || status === "approved";
@@ -141,7 +143,7 @@ export default function DailyClosingReportPage() {
               <Label className="text-xs">Report date</Label>
               <Input type="date" value={dateStr} max={format(new Date(), "yyyy-MM-dd")} onChange={(e) => setDate(e.target.value)} className="w-44" />
             </div>
-            <Button variant="outline" disabled={!figures || noClosing} onClick={() => figures && printReport(dateStr, figures, report, lines)}>
+            <Button variant="outline" disabled={!figures || noClosing} onClick={() => figures && printReport(dateStr, figures, report, lines, values)}>
               <Printer className="mr-2 h-4 w-4" /> Print A4
             </Button>
           </div>
@@ -180,6 +182,12 @@ export default function DailyClosingReportPage() {
                 {editable && (
                   <span className="text-muted-foreground">{confirmed.length} of {STAGES.length} stages confirmed</span>
                 )}
+                {values && (
+                  <span className="font-medium">
+                    Closing value {rs(values.total)}
+                    {!values.frozen && locked && <span className="font-normal text-muted-foreground"> (at current cost)</span>}
+                  </span>
+                )}
               </CardContent>
             </Card>
 
@@ -194,7 +202,10 @@ export default function DailyClosingReportPage() {
 
             {r.isSuperAdmin && status === "submitted" && (
               <Card className="border-primary/40 bg-primary/5">
-                <CardHeader className="pb-2"><CardTitle className="text-base">Review this report</CardTitle></CardHeader>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Review this report</CardTitle>
+                  {values && <p className="text-sm text-muted-foreground">Closing value {rs(values.total)}: {STAGES.map((s) => `${s.name} ${rs(values.stages[s.key])}`).join(" · ")}</p>}
+                </CardHeader>
                 <CardContent className="space-y-3">
                   <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Reason (required when sending back)" />
                   <div className="flex flex-wrap gap-2">
@@ -236,6 +247,7 @@ export default function DailyClosingReportPage() {
                         <div className="text-xs text-muted-foreground">{s.step}</div>
                         <div className="font-semibold">{s.name}</div>
                         <div className="text-xl font-bold tabular-nums">{num(st?.total)}</div>
+                        {values && <div className="text-xs tabular-nums text-muted-foreground">{rs(values.stages[s.key])}</div>}
                         <div className={cn("text-xs font-medium", done ? "text-green-700" : "text-amber-700")}>
                           {done ? "Confirmed" : "To confirm"}
                         </div>
@@ -262,6 +274,8 @@ export default function DailyClosingReportPage() {
                               <TableHead>Unit</TableHead>
                               <TableHead className="text-right">Opening</TableHead>
                               <TableHead className="text-right">System closing</TableHead>
+                              {values && <TableHead className="text-right">Unit cost</TableHead>}
+                              {values && <TableHead className="text-right">Value</TableHead>}
                               <TableHead className="text-right">Physical count</TableHead>
                               <TableHead className="text-right">Variance</TableHead>
                               <TableHead>Remark</TableHead>
@@ -279,6 +293,8 @@ export default function DailyClosingReportPage() {
                                   <TableCell className="text-muted-foreground">{i.unit ?? ""}</TableCell>
                                   <TableCell className="text-right tabular-nums text-muted-foreground">{num(i.opening)}</TableCell>
                                   <TableCell className="text-right font-semibold tabular-nums">{num(i.closing)}</TableCell>
+                                  {values && <TableCell className="text-right tabular-nums text-muted-foreground">{num(values.items[i.planning_item_id]?.unit_cost)}</TableCell>}
+                                  {values && <TableCell className="text-right tabular-nums">{rs(values.items[i.planning_item_id]?.value)}</TableCell>}
                                   <TableCell className="text-right">
                                     <Input
                                       type="number" step="any" disabled={!editable}
@@ -307,7 +323,7 @@ export default function DailyClosingReportPage() {
                               );
                             })}
                             {visibleItems.length === 0 && (
-                              <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">No items with stock in this stage on this day.</TableCell></TableRow>
+                              <TableRow><TableCell colSpan={values ? 10 : 8} className="text-center text-muted-foreground">No items with stock in this stage on this day.</TableCell></TableRow>
                             )}
                           </TableBody>
                         </Table>
@@ -316,6 +332,7 @@ export default function DailyClosingReportPage() {
                         <span className="text-muted-foreground">
                           Stage total · system {num(current.items.reduce((a, i) => a + i.closing, 0))} · counted{" "}
                           {num(current.items.reduce((a, i) => a + physicalOf(i.planning_item_id, i.closing), 0))}
+                          {values && <> · value {rs(values.stages[current.key])}</>}
                         </span>
                         {editable && (
                           <Button variant={confirmed.includes(stage) ? "secondary" : "outline"} onClick={() => toggleConfirm(stage)}>
@@ -476,7 +493,7 @@ function SettingsForm({ initial, saving, onSave }: { initial: ClosingSettings; s
 // ---------------------------------------------------------------------------
 // A4 print: every stage table, remarks and signature lines. Unapproved reports are marked.
 // ---------------------------------------------------------------------------
-function printReport(dateStr: string, f: ClosingFigures, report: ClosingReport | null, lines: Record<string, { physical: string; remark: string }>) {
+function printReport(dateStr: string, f: ClosingFigures, report: ClosingReport | null, lines: Record<string, { physical: string; remark: string }>, values: ClosingValues | null) {
   const status: ReportStatus = report?.status ?? "missing";
   const approved = status === "approved";
   const locked = status === "submitted" || approved;
@@ -488,10 +505,10 @@ function printReport(dateStr: string, f: ClosingFigures, report: ClosingReport |
       const remark = locked ? i.remark : lines[i.planning_item_id]?.remark ?? i.remark;
       const v = Math.round((phys - i.closing) * 1000) / 1000;
       return `<tr><td>${esc(i.code)}</td><td>${esc(i.name)}</td><td>${esc(i.unit ?? "")}</td><td class="num">${num(i.opening)}</td>` +
-        `<td class="num bold">${num(i.closing)}</td><td class="num">${num(phys)}</td><td class="num${v ? " bold" : ""}">${v > 0 ? "+" : ""}${num(v)}</td><td>${esc(remark)}</td></tr>`;
+        `<td class="num bold">${num(i.closing)}</td>${values ? `<td class="num">${num(values.items[i.planning_item_id]?.unit_cost)}</td><td class="num">${rs(values.items[i.planning_item_id]?.value)}</td>` : ""}<td class="num">${num(phys)}</td><td class="num${v ? " bold" : ""}">${v > 0 ? "+" : ""}${num(v)}</td><td>${esc(remark)}</td></tr>`;
     }).join("");
-    return `<div class="section-title">${esc(s.name)} · total ${num(s.total)}</div>` +
-      `<table><thead><tr><th>Code</th><th>Item</th><th>Unit</th><th class="num">Opening</th><th class="num">System closing</th><th class="num">Physical</th><th class="num">Variance</th><th>Remark</th></tr></thead><tbody>${rows || '<tr><td colspan="8" class="muted">No entries.</td></tr>'}</tbody></table>`;
+    return `<div class="section-title">${esc(s.name)} · total ${num(s.total)}${values ? ` · value ${rs(values.stages[s.key as StageKey])}` : ""}</div>` +
+      `<table><thead><tr><th>Code</th><th>Item</th><th>Unit</th><th class="num">Opening</th><th class="num">System closing</th>${values ? '<th class="num">Unit cost</th><th class="num">Value</th>' : ""}<th class="num">Physical</th><th class="num">Variance</th><th>Remark</th></tr></thead><tbody>${rows || '<tr><td colspan="${values ? 10 : 8}" class="muted">No entries.</td></tr>'}</tbody></table>`;
   }).join("");
 
   const html = `
@@ -502,6 +519,7 @@ function printReport(dateStr: string, f: ClosingFigures, report: ClosingReport |
         <div class="muted xs">Printed ${esc(format(new Date(), "dd MMM yyyy, HH:mm"))}</div></div>
     </div>
     ${stageHtml}
+    ${values ? `<div class="section-title">Closing value</div><div class="bold">${rs(values.total)}${values.frozen || !(report?.status === "submitted" || report?.status === "approved") ? "" : " (at current cost)"}</div>` : ""}
     <div class="section-title">Overall remark</div>
     <div style="white-space:pre-wrap;border:1px solid #ccc;border-radius:4px;padding:8px;min-height:36px">${esc(report?.overall_remark) || '<span class="muted">No remark.</span>'}</div>
     ${report?.review_note && status === "rejected" ? `<div class="section-title">Review note</div><div>${esc(report.review_note)}</div>` : ""}

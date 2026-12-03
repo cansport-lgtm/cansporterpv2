@@ -11,11 +11,13 @@ import {
   STAGES,
   useClosingReportOverview,
   useRecentClosingReports,
+  useRecentClosingValues,
   type ClosingRecent,
   type StageKey,
 } from "@/hooks/useStockClosingReport";
 
 const STAGE_HEX: Record<StageKey, string> = { coly: "#6366f1", jorr: "#d97706", final: "#0d9488", packed: "#16a34a" };
+const rs = (n: number | null | undefined) => `Rs. ${Math.round(Number(n || 0)).toLocaleString()}`;
 const num = (n: number) => Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 function Spark({ values, color }: { values: number[]; color: string }) {
@@ -39,6 +41,7 @@ function Spark({ values, color }: { values: number[]; color: string }) {
 export function ClosingReportCard() {
   const { settings, days } = useClosingReportOverview();
   const recent = useRecentClosingReports(4);
+  const recentValues = useRecentClosingValues(4).data; // super admin only; undefined for everyone else
   if (!settings.data?.enabled) return null;
 
   const rows: ClosingRecent[] = recent.data ?? [];
@@ -85,6 +88,7 @@ export function ClosingReportCard() {
                   </CardHeader>
                   <CardContent className="space-y-2">
                     <div className="text-2xl font-bold tabular-nums">{num(today)}</div>
+                    {recentValues && rows[0] && <div className="text-xs tabular-nums text-muted-foreground">{rs(recentValues[rows[0].report_date]?.[s.key])}</div>}
                     {delta !== null && prev !== null && (
                       <div className={cn("text-xs font-semibold", delta >= 0 ? "text-green-700" : "text-red-600")}>
                         {delta >= 0 ? "▲ +" : "▼ "}{num(delta)}{prev ? ` (${((delta / prev) * 100).toFixed(1)}%)` : ""} vs previous day
@@ -117,6 +121,7 @@ export function ClosingReportCard() {
                     <TableHead>Submitted by</TableHead>
                     <TableHead>Status</TableHead>
                     {STAGES.map((s) => <TableHead key={s.key} className="text-right">{s.name}</TableHead>)}
+                    {recentValues && <TableHead className="text-right">Value</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -134,6 +139,11 @@ export function ClosingReportCard() {
                         </Badge>
                       </TableCell>
                       {STAGES.map((s) => <TableCell key={s.key} className="text-right tabular-nums">{num(Number(r.totals?.[s.key] ?? 0))}</TableCell>)}
+                      {recentValues && (
+                        <TableCell className="text-right font-medium tabular-nums">
+                          {rs(Object.values(recentValues[r.report_date] ?? {}).reduce((a, v) => a + Number(v || 0), 0))}
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>
