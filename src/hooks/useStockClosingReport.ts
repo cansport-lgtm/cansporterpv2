@@ -1,0 +1,234 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { format, subDays } from "date-fns";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+
+// The closing report tables/functions are not in the generated Supabase types yet.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as any;
+
+export type ReportStatus = "missing" | "draft" | "submitted" | "approved" | "rejected";
+export type DueKind = "reminder" | "overdue" | "approval";
+export type StageKey = "coly" | "jorr" | "final" | "packed";
+
+export const STAGES: { key: StageKey; name: string; step: string; hint: string }[] = [
+  { key: "coly", name: "Coly", step: "Step 1", hint: "Item codes starting with P" },
+  { key: "jorr", name: "Jorr", step: "Step 2", hint: "Item codes starting with J" },
+  { key: "final", name: "Final Ball", step: "Step 3", hint: "Item codes starting with F" },
+  { key: "packed", name: "Packed Balls", step: "Step 4", hint: "Standard category items" },
+];
+
+export type ClosingItem = {
+  planning_item_id: string;
+  code: string;
+  name: string;
+  unit: string | null;
+  opening: number;
+  closing: number;
+  physical_qty: number;
+  remark: string;
+};
+
+export type ClosingStage = { key: StageKey; name: string; total: number; physical_total: number; items: ClosingItem[] };
+
+/** One day's figures, as returned by scr_figures (also frozen on submit). */
+export type ClosingFigures = { date: string; stages: ClosingStage[] };
+
+export type ClosingReport = {
+  report_date: string;
+  overall_remark: string;
+  confirmed_stages: string[];
+  status: Exclude<ReportStatus, "missing">;
+  snapshot: ClosingFigures | null;
+  totals: Record<StageKey, number> | null;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  submitter: { full_name: string | null } | null;
+  reviewer: { full_name: string | null } | null;
+};
+
+export type ClosingHistory = {
+  id: string;
+  action: string;
+  status: string;
+  note: string | null;
+  created_at: string;
+  actor: { full_name: string | null } | null;
+};
+
+export type ClosingDay = {
+  report_date: string;
+  is_active: boolean;
+  status: ReportStatus;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  due_kind: DueKind | null;
+  due_at: string | null;
+};
+
+export type ClosingSettings = {
+  enabled: boolean;
+  start_date: string;
+  coly_prefix: string;
+  jorr_prefix: string;
+  final_prefix: string;
+  reminder_time: string;
+  submit_by_time: string;
+  approve_hours: number;
+  resubmit_hours: number;
+  alert_time: string;
+};
+
+export type LineInput = { planning_item_id: string; physical_qty: number | null; remark: string };
+
+const WRITER_ROLES = ["closing_data_poster", "operational_manager", "super_admin"];
+const KEY = ["stock-closing-report"];
+
+/** The 30-day status list and the settings (also used by the dashboard widgets). */
+export function useClosingReportOverview() {
+  const settings = useQuery<ClosingSettings | null>({
+    queryKey: [...KEY, "settings"],
+    queryFn: async () => {
+      const { data } = await db.from("stock_closing_report_settings").select("*").maybeSingle();
+      return data ?? null;
+    },
+  });
+
+  const days = useQuery<ClosingDay[]>({
+    queryKey: [...KEY, "days"],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const today = new Date();
+      const { data, error } = await db.rpc("scr_days", {
+        p_from: format(subDays(today, 29), "yyyy-MM-dd"),
+        p_to: format(today, "yyyy-MM-dd"),
+      });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  return { settings, days };
+}
+
+export type ClosingRecent = {
+  report_date: string;
+  status: "submitted" | "approved";
+  totals: Record<StageKey, number>;
+  submitted_at: string | null;
+  submitter: { full_name: string | null } | null;
+};
+
+/** Latest submitted or approved reports, newest first (4 = today's plus the last three). */
+export function useRecentClosingReports(limit = 4) {
+  return useQuery<ClosingRecent[]>({
+    queryKey: [...KEY, "recent", limit],
+    refetchInterval: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("stock_closing_reports")
+        .select("report_date, status, totals, submitted_at, submitter:app_users!stock_closing_reports_submitted_by_fkey(full_name)")
+        .in("status", ["submitted", "approved"])
+        .order("report_date", { ascending: false })
+        .limit(limit);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+}
+
+/** One day's report, figures and history, plus the 30-day status list and settings. */
+export function useStockClosingReport(dateStr: string) {
+  const queryClient = useQueryClient();
+  const { roles } = useAuth();
+  const isSuperAdmin = roles.some((r) => r.role === "super_admin");
+  const canWrite = roles.some((r) => WRITER_ROLES.includes(r.role));
+
+  const report = useQuery<ClosingReport | null>({
+    queryKey: [...KEY, "one", dateStr],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("stock_closing_reports")
+        .select("report_date, overall_remark, confirmed_stages, status, snapshot, totals, submitted_at, reviewed_at, review_note, submitter:app_users!stock_closing_reports_submitted_by_fkey(full_name), reviewer:app_users!stock_closing_reports_reviewed_by_fkey(full_name)")
+        .eq("report_date", dateStr)
+        .maybeSingle();
+      if (error) throw error;
+      return data ?? null;
+    },
+  });
+
+  const locked = report.data?.status === "submitted" || report.data?.status === "approved";
+  const snap = locked ? report.data?.snapshot ?? null : null;
+
+  // Live figures while the report is open; the frozen snapshot once it is submitted.
+  const live = useQuery<ClosingFigures>({
+    queryKey: [...KEY, "figures", dateStr],
+    enabled: !report.isLoading && !snap,
+    queryFn: async () => {
+      const { data, error } = await db.rpc("scr_figures", { p_date: dateStr });
+      if (error) throw error;
+      return data;
+    },
+  });
+  const figures: ClosingFigures | null = snap ?? live.data ?? null;
+
+  const history = useQuery<ClosingHistory[]>({
+    queryKey: [...KEY, "history", dateStr],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("stock_closing_report_history")
+        .select("id, action, status, note, created_at, actor:app_users!stock_closing_report_history_actor_id_fkey(full_name)")
+        .eq("report_date", dateStr)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const { settings, days } = useClosingReportOverview();
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: KEY });
+  const call = async (fn: string, args: Record<string, unknown>) => {
+    const { error } = await db.rpc(fn, args);
+    if (error) throw error;
+  };
+
+  const save = useMutation({
+    mutationFn: (v: { overall: string; lines: LineInput[]; confirmed: StageKey[]; submit: boolean }) =>
+      call("scr_save", {
+        p_date: dateStr, p_overall: v.overall, p_lines: v.lines, p_confirmed: v.confirmed, p_submit: v.submit,
+      }),
+    onSuccess: refresh,
+  });
+  const review = useMutation({
+    mutationFn: (v: { approve: boolean; note?: string }) =>
+      call("scr_review", { p_date: dateStr, p_approve: v.approve, p_note: v.note ?? null }),
+    onSuccess: refresh,
+  });
+  const reopen = useMutation({
+    mutationFn: (note: string) => call("scr_reopen", { p_date: dateStr, p_note: note }),
+    onSuccess: refresh,
+  });
+  const saveSettings = useMutation({
+    mutationFn: (s: ClosingSettings) =>
+      call("scr_settings_save", {
+        p_enabled: s.enabled, p_start_date: s.start_date,
+        p_coly_prefix: s.coly_prefix, p_jorr_prefix: s.jorr_prefix, p_final_prefix: s.final_prefix,
+        p_reminder_time: s.reminder_time, p_submit_by_time: s.submit_by_time,
+        p_approve_hours: s.approve_hours, p_resubmit_hours: s.resubmit_hours, p_alert_time: s.alert_time,
+      }),
+    onSuccess: refresh,
+  });
+
+  return {
+    canWrite, isSuperAdmin,
+    report: report.data ?? null, reportLoading: report.isLoading,
+    figures, figuresLoading: live.isLoading && !figures,
+    history: history.data ?? [],
+    settings: settings.data ?? null,
+    days: days.data ?? [],
+    save, review, reopen, saveSettings,
+  };
+}
