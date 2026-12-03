@@ -122,6 +122,11 @@ export default function DailyClosingReportPage() {
   const allConfirmed = STAGES.every((s) => confirmed.includes(s.key));
   const canSubmit = allConfirmed && missingRemarks === 0 && !noClosing;
   const current = figures?.stages.find((s) => s.key === stage);
+  // Items with nothing in stock stay off the screen, unless the user has already typed a count or remark for them.
+  const visibleItems = (current?.items ?? []).filter((i) => {
+    const l = lines[i.planning_item_id];
+    return i.closing !== 0 || physicalOf(i.planning_item_id, i.closing) !== 0 || !!l?.remark.trim();
+  });
 
   return (
     <ERPLayout>
@@ -263,7 +268,7 @@ export default function DailyClosingReportPage() {
                             </TableRow>
                           </TableHeader>
                           <TableBody>
-                            {current.items.map((i) => {
+                            {visibleItems.map((i) => {
                               const line = lines[i.planning_item_id] ?? { physical: String(i.closing), remark: "" };
                               const phys = physicalOf(i.planning_item_id, i.closing);
                               const variance = Math.round((phys - i.closing) * 1000) / 1000;
@@ -301,8 +306,8 @@ export default function DailyClosingReportPage() {
                                 </TableRow>
                               );
                             })}
-                            {current.items.length === 0 && (
-                              <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">No closing entries for this stage on this day.</TableCell></TableRow>
+                            {visibleItems.length === 0 && (
+                              <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">No items with stock in this stage on this day.</TableCell></TableRow>
                             )}
                           </TableBody>
                         </Table>
