@@ -34,7 +34,7 @@ const fmtDate = (d: string | null | undefined) => (d ? format(new Date(d), "dd M
 /**
  * HR manager's overtime page: submit overtime for a worker on a Sunday or public
  * holiday and follow it through approval. The amount is calculated by the
- * database (hours × daily rate / 12 × 1.5); the form only previews it.
+ * database (hours × daily rate / 11 × 1.5); the form only previews it.
  */
 export default function LabourOvertimePage() {
   const queryClient = useQueryClient();
@@ -180,7 +180,7 @@ export default function LabourOvertimePage() {
                 {quote.data && (
                   <div className="rounded-md bg-muted p-3 text-sm">
                     <div className="flex justify-between text-muted-foreground">
-                      <span>Hourly rate (daily {fmtRs(quote.data.daily_rate)} ÷ 12)</span>
+                      <span>Hourly rate (daily {fmtRs(quote.data.daily_rate)} ÷ 11)</span>
                       <span>{fmtRs(quote.data.hourly_rate)}</span>
                     </div>
                     <div className="flex justify-between text-muted-foreground">

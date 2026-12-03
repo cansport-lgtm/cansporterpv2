@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { InvoiceViewDialog } from "@/components/sales/InvoiceViewDialog";
 import { InvoiceEditDialog } from "@/components/sales/InvoiceEditDialog";
+import { syncInvoiceToLedger } from "@/lib/accounting/syncInvoiceToLedger";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
@@ -262,10 +263,19 @@ export default function DomesticInvoicesPage() {
     mutationFn: async ({ id, status }: { id: string; status: string }) => {
       const { error } = await sb.from("domestic_invoices").update({ status }).eq("id", id);
       if (error) throw error;
+      // Finalizing an invoice recognizes the sale — post/refresh the AR/Sales
+      // voucher so it reaches the customer's account (drafts are skipped by the sync).
+      return await syncInvoiceToLedger(id);
     },
-    onSuccess: () => {
+    onSuccess: (sync: any) => {
       queryClient.invalidateQueries({ queryKey: ["domestic-invoices"] });
-      toast({ title: "Status updated" });
+      if (sync?.created) {
+        toast({ title: "Status updated", description: `Sale posted to ledger: Rs. ${Number(sync.created.amount).toLocaleString()}` });
+      } else if (sync && !sync.ok) {
+        toast({ title: "Status updated, but ledger sync failed", description: sync.error, variant: "destructive" });
+      } else {
+        toast({ title: "Status updated" });
+      }
     },
     onError: (e: any) => toast({ title: "Failed", description: e.message, variant: "destructive" }),
   });
