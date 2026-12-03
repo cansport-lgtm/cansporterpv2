@@ -1,0 +1,509 @@
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { format, parseISO, subDays } from "date-fns";
+import { CheckCircle2, ClipboardCheck, Lock, Printer, RotateCcw, XCircle } from "lucide-react";
+import { toast } from "sonner";
+
+import { ERPLayout } from "@/components/layout/ERPLayout";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+import { DISPATCH_PRINT_CSS, esc, printDocument } from "@/lib/printDocument";
+import {
+  STAGES,
+  useStockClosingReport,
+  type ClosingFigures,
+  type ClosingReport,
+  type ClosingSettings,
+  type DueKind,
+  type ReportStatus,
+  type StageKey,
+} from "@/hooks/useStockClosingReport";
+
+const STATUS_META: Record<ReportStatus, { label: string; className: string }> = {
+  missing: { label: "Not started", className: "bg-muted text-muted-foreground" },
+  draft: { label: "Draft", className: "bg-slate-100 text-slate-700" },
+  submitted: { label: "Awaiting approval", className: "bg-amber-100 text-amber-800" },
+  approved: { label: "Approved", className: "bg-green-100 text-green-800" },
+  rejected: { label: "Sent back", className: "bg-red-100 text-red-800" },
+};
+const DUE_LABEL: Record<DueKind, string> = { reminder: "Due", overdue: "Overdue", approval: "Approval overdue" };
+const STAGE_COLOR: Record<StageKey, string> = {
+  coly: "border-indigo-500", jorr: "border-amber-500", final: "border-teal-500", packed: "border-green-500",
+};
+
+const num = (n: number | null | undefined) => Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const errMsg = (e: unknown) => (e as { message?: string })?.message || "Something went wrong";
+const stamp = (iso: string | null | undefined) => (iso ? format(new Date(iso), "dd MMM HH:mm") : "");
+
+function StatusBadge({ status, className }: { status: ReportStatus; className?: string }) {
+  const m = STATUS_META[status];
+  return <Badge variant="outline" className={cn("border-transparent", m.className, className)}>{m.label}</Badge>;
+}
+
+type Line = { physical: string; remark: string };
+
+export default function DailyClosingReportPage() {
+  const [params, setParams] = useSearchParams();
+  const dateStr = params.get("date") || format(subDays(new Date(), 1), "yyyy-MM-dd");
+  const setDate = (d: string) => d && setParams({ date: d }, { replace: true });
+
+  const r = useStockClosingReport(dateStr);
+  const { report, figures } = r;
+  const status: ReportStatus = report?.status ?? "missing";
+  const editable = r.canWrite && (status === "missing" || status === "draft" || status === "rejected");
+  const locked = status === "submitted" || status === "approved";
+  const busy = r.save.isPending || r.review.isPending || r.reopen.isPending;
+  const dayRow = r.days.find((d) => d.report_date === dateStr);
+  const noClosing = !!figures && figures.stages.every((s) => s.items.length === 0);
+
+  const [stage, setStage] = useState<StageKey>("coly");
+  const [lines, setLines] = useState<Record<string, Line>>({});
+  const [confirmed, setConfirmed] = useState<StageKey[]>([]);
+  const [overall, setOverall] = useState("");
+  const [note, setNote] = useState("");
+
+  // Reload the boxes whenever the day, the figures or the saved report change.
+  const confirmedKey = (report?.confirmed_stages ?? []).join(",");
+  useEffect(() => {
+    const next: Record<string, Line> = {};
+    figures?.stages.forEach((s) =>
+      s.items.forEach((i) => { next[i.planning_item_id] = { physical: String(i.physical_qty), remark: i.remark }; }),
+    );
+    setLines(next);
+    setConfirmed(locked ? STAGES.map((s) => s.key) : ((report?.confirmed_stages ?? []) as StageKey[]));
+    setOverall(report?.overall_remark ?? "");
+    setNote("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dateStr, figures, report?.status, report?.overall_remark, confirmedKey]);
+
+  const run = async (p: Promise<unknown>, ok: string) => {
+    try { await p; toast.success(ok); } catch (e) { toast.error(errMsg(e)); }
+  };
+
+  const physicalOf = (id: string, closing: number) => {
+    const v = lines[id]?.physical;
+    return v === undefined || v === "" ? closing : Number(v);
+  };
+  // Items where the physical count differs from the system closing and no remark was given.
+  const missingRemarks = useMemo(() => {
+    let n = 0;
+    figures?.stages.forEach((s) => s.items.forEach((i) => {
+      if (physicalOf(i.planning_item_id, i.closing) !== i.closing && !(lines[i.planning_item_id]?.remark ?? "").trim()) n += 1;
+    }));
+    return n;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [figures, lines]);
+
+  const submit = async (doSubmit: boolean) => {
+    const payload = {
+      overall,
+      confirmed,
+      submit: doSubmit,
+      lines: Object.entries(lines).map(([id, l]) => ({
+        planning_item_id: id,
+        physical_qty: l.physical === "" ? null : Number(l.physical),
+        remark: l.remark,
+      })),
+    };
+    await run(r.save.mutateAsync(payload), doSubmit ? "Submitted for approval" : "Draft saved");
+  };
+
+  const toggleConfirm = (k: StageKey) =>
+    setConfirmed((c) => (c.includes(k) ? c.filter((x) => x !== k) : [...c, k]));
+
+  const allConfirmed = STAGES.every((s) => confirmed.includes(s.key));
+  const canSubmit = allConfirmed && missingRemarks === 0 && !noClosing;
+  const current = figures?.stages.find((s) => s.key === stage);
+
+  return (
+    <ERPLayout>
+      <div className="space-y-4">
+        <PageHeader
+          title="Daily Closing Report"
+          description="Confirm the day's closing for Coly, Jorr, Final Ball and Packed Balls, then submit for approval"
+          icon={ClipboardCheck}
+        >
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <Label className="text-xs">Report date</Label>
+              <Input type="date" value={dateStr} max={format(new Date(), "yyyy-MM-dd")} onChange={(e) => setDate(e.target.value)} className="w-44" />
+            </div>
+            <Button variant="outline" disabled={!figures || noClosing} onClick={() => figures && printReport(dateStr, figures, report, lines)}>
+              <Printer className="mr-2 h-4 w-4" /> Print A4
+            </Button>
+          </div>
+        </PageHeader>
+
+        <Tabs defaultValue="report">
+          <TabsList>
+            <TabsTrigger value="report">Report</TabsTrigger>
+            <TabsTrigger value="status">Last 30 days</TabsTrigger>
+            {r.isSuperAdmin && <TabsTrigger value="settings">Settings</TabsTrigger>}
+          </TabsList>
+
+          {/* ---------------- REPORT ---------------- */}
+          <TabsContent value="report" className="space-y-4">
+            <Card>
+              <CardContent className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-4 text-sm">
+                <span className="font-semibold">{format(parseISO(dateStr), "EEEE, dd MMM yyyy")}</span>
+                <StatusBadge status={status} />
+                {dayRow?.due_at && status !== "approved" && (
+                  <span className={cn("text-muted-foreground", dayRow.due_kind === "overdue" || dayRow.due_kind === "approval" ? "font-medium text-red-700" : "")}>
+                    {status === "submitted" ? "Approve by" : "Submit by"} {stamp(dayRow.due_at)}
+                    {dayRow.due_kind && ` · ${DUE_LABEL[dayRow.due_kind]}`}
+                  </span>
+                )}
+                {report && locked && (
+                  <span className="text-muted-foreground">
+                    {report.submitter?.full_name ? `Submitted by ${report.submitter.full_name}` : "Submitted"} {stamp(report.submitted_at)}
+                    {status === "approved" && ` · Approved${report.reviewer?.full_name ? ` by ${report.reviewer.full_name}` : ""} ${stamp(report.reviewed_at)}`}
+                  </span>
+                )}
+                {locked && (
+                  <span className="flex items-center gap-1 text-muted-foreground">
+                    <Lock className="h-3.5 w-3.5" /> Stock closing for this day is locked
+                  </span>
+                )}
+                {editable && (
+                  <span className="text-muted-foreground">{confirmed.length} of {STAGES.length} stages confirmed</span>
+                )}
+              </CardContent>
+            </Card>
+
+            {status === "rejected" && report?.review_note && (
+              <p className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                Sent back{report.reviewer?.full_name ? ` by ${report.reviewer.full_name}` : ""}: {report.review_note}
+              </p>
+            )}
+            {status === "draft" && report?.review_note?.startsWith("Reopened") && (
+              <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{report.review_note}</p>
+            )}
+
+            {r.isSuperAdmin && status === "submitted" && (
+              <Card className="border-primary/40 bg-primary/5">
+                <CardHeader className="pb-2"><CardTitle className="text-base">Review this report</CardTitle></CardHeader>
+                <CardContent className="space-y-3">
+                  <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Reason (required when sending back)" />
+                  <div className="flex flex-wrap gap-2">
+                    <Button disabled={busy} onClick={() => run(r.review.mutateAsync({ approve: true }), "Report approved")}>
+                      <CheckCircle2 className="mr-1.5 h-4 w-4" /> Approve
+                    </Button>
+                    <Button
+                      variant="outline" className="text-destructive" disabled={busy || !note.trim()}
+                      onClick={() => run(r.review.mutateAsync({ approve: false, note }), "Report sent back")}
+                    >
+                      <XCircle className="mr-1.5 h-4 w-4" /> Reject and send back
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {!figures && <p className="text-sm text-muted-foreground">Loading figures…</p>}
+            {noClosing && (
+              <p className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
+                There is no stock closing for this day yet. Post the Daily Stock Closing first.
+              </p>
+            )}
+
+            {figures && !noClosing && (
+              <>
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  {STAGES.map((s) => {
+                    const st = figures.stages.find((x) => x.key === s.key);
+                    const done = confirmed.includes(s.key);
+                    return (
+                      <button
+                        key={s.key} type="button" onClick={() => setStage(s.key)}
+                        className={cn(
+                          "rounded-lg border-2 bg-card p-3 text-left transition",
+                          stage === s.key ? STAGE_COLOR[s.key] : "border-border hover:border-muted-foreground/40",
+                        )}
+                      >
+                        <div className="text-xs text-muted-foreground">{s.step}</div>
+                        <div className="font-semibold">{s.name}</div>
+                        <div className="text-xl font-bold tabular-nums">{num(st?.total)}</div>
+                        <div className={cn("text-xs font-medium", done ? "text-green-700" : "text-amber-700")}>
+                          {done ? "Confirmed" : "To confirm"}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {current && (
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                        {STAGES.find((s) => s.key === stage)?.step} · {current.name}
+                        <Badge variant="outline" className="font-normal">{STAGES.find((s) => s.key === stage)?.hint}</Badge>
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <div className="overflow-x-auto">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Item code</TableHead>
+                              <TableHead>Item name</TableHead>
+                              <TableHead>Unit</TableHead>
+                              <TableHead className="text-right">Opening</TableHead>
+                              <TableHead className="text-right">System closing</TableHead>
+                              <TableHead className="text-right">Physical count</TableHead>
+                              <TableHead className="text-right">Variance</TableHead>
+                              <TableHead>Remark</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {current.items.map((i) => {
+                              const line = lines[i.planning_item_id] ?? { physical: String(i.closing), remark: "" };
+                              const phys = physicalOf(i.planning_item_id, i.closing);
+                              const variance = Math.round((phys - i.closing) * 1000) / 1000;
+                              return (
+                                <TableRow key={i.planning_item_id}>
+                                  <TableCell className="font-medium">{i.code}</TableCell>
+                                  <TableCell>{i.name}</TableCell>
+                                  <TableCell className="text-muted-foreground">{i.unit ?? ""}</TableCell>
+                                  <TableCell className="text-right tabular-nums text-muted-foreground">{num(i.opening)}</TableCell>
+                                  <TableCell className="text-right font-semibold tabular-nums">{num(i.closing)}</TableCell>
+                                  <TableCell className="text-right">
+                                    <Input
+                                      type="number" step="any" disabled={!editable}
+                                      aria-label={`Physical count for ${i.code}`}
+                                      className="ml-auto h-8 w-24 text-right tabular-nums"
+                                      value={line.physical}
+                                      onChange={(e) => {
+                                        setLines((m) => ({ ...m, [i.planning_item_id]: { ...line, physical: e.target.value } }));
+                                        setConfirmed((c) => c.filter((x) => x !== stage));
+                                      }}
+                                    />
+                                  </TableCell>
+                                  <TableCell className={cn("text-right tabular-nums", variance !== 0 ? "font-semibold text-red-600" : "text-muted-foreground")}>
+                                    {variance > 0 ? "+" : ""}{num(variance)}
+                                  </TableCell>
+                                  <TableCell>
+                                    <Input
+                                      disabled={!editable} className="h-8 min-w-[10rem]"
+                                      aria-label={`Remark for ${i.code}`}
+                                      placeholder={variance !== 0 ? "Reason for variance (required)" : "Optional"}
+                                      value={line.remark}
+                                      onChange={(e) => setLines((m) => ({ ...m, [i.planning_item_id]: { ...line, remark: e.target.value } }))}
+                                    />
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                            {current.items.length === 0 && (
+                              <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">No closing entries for this stage on this day.</TableCell></TableRow>
+                            )}
+                          </TableBody>
+                        </Table>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                        <span className="text-muted-foreground">
+                          Stage total · system {num(current.items.reduce((a, i) => a + i.closing, 0))} · counted{" "}
+                          {num(current.items.reduce((a, i) => a + physicalOf(i.planning_item_id, i.closing), 0))}
+                        </span>
+                        {editable && (
+                          <Button variant={confirmed.includes(stage) ? "secondary" : "outline"} onClick={() => toggleConfirm(stage)}>
+                            {confirmed.includes(stage) ? "Confirmed ✓ (click to undo)" : `Confirm ${current.name}`}
+                          </Button>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base">Overall remark</CardTitle></CardHeader>
+                  <CardContent className="space-y-3">
+                    <Textarea
+                      id="scr-overall" rows={2} disabled={!editable} value={overall} onChange={(e) => setOverall(e.target.value)}
+                      placeholder={editable ? "Anything the approver should know about today's closing (optional)" : "No remark."}
+                    />
+                    {editable && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button variant="outline" disabled={busy} onClick={() => submit(false)}>Save Draft</Button>
+                        <Button disabled={busy || !canSubmit} onClick={() => submit(true)}>Submit for Approval</Button>
+                        {!allConfirmed && <span className="text-xs text-muted-foreground">Confirm all four stages to submit.</span>}
+                        {allConfirmed && missingRemarks > 0 && (
+                          <span className="text-xs text-red-700">{missingRemarks} item(s) have a variance but no remark.</span>
+                        )}
+                      </div>
+                    )}
+                    {!editable && !locked && !r.canWrite && (
+                      <p className="text-xs text-muted-foreground">You can view this report but not submit it.</p>
+                    )}
+                    {r.isSuperAdmin && status === "approved" && (
+                      <div className="space-y-2 border-t pt-3">
+                        <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Reason for reopening (required)" />
+                        <Button variant="outline" disabled={busy || !note.trim()} onClick={() => run(r.reopen.mutateAsync(note), "Report reopened")}>
+                          <RotateCcw className="mr-1.5 h-4 w-4" /> Reopen report
+                        </Button>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base">History</CardTitle></CardHeader>
+                  <CardContent className="space-y-1.5 text-sm">
+                    {r.history.length === 0 && <p className="text-muted-foreground">Nothing recorded for this day yet.</p>}
+                    {r.history.map((h) => (
+                      <div key={h.id} className="border-b pb-1.5 last:border-0 last:pb-0">
+                        <span className="font-medium capitalize">{h.action}</span>
+                        <span className="text-muted-foreground"> · {h.actor?.full_name ?? "—"} · {stamp(h.created_at)}</span>
+                        {h.note && <p className="text-muted-foreground">Note: {h.note}</p>}
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+              </>
+            )}
+          </TabsContent>
+
+          {/* ---------------- STATUS LIST ---------------- */}
+          <TabsContent value="status">
+            <Card>
+              <CardContent className="pt-4">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Report date</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Submitted</TableHead>
+                      <TableHead>Approved</TableHead>
+                      <TableHead>Next deadline</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {r.days.filter((d) => d.is_active).map((d) => (
+                      <TableRow key={d.report_date} className="cursor-pointer" onClick={() => setDate(d.report_date)}>
+                        <TableCell className="font-medium">{format(parseISO(d.report_date), "EEE dd MMM")}</TableCell>
+                        <TableCell>
+                          <StatusBadge status={d.status} />
+                          {d.due_kind && <span className="ml-2 text-xs font-medium text-red-700">{DUE_LABEL[d.due_kind]}</span>}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">{stamp(d.submitted_at) || "—"}</TableCell>
+                        <TableCell className="text-muted-foreground">{stamp(d.reviewed_at) || "—"}</TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {d.status === "approved" ? "—" : d.due_at ? `${d.status === "submitted" ? "Approve by" : "Submit by"} ${stamp(d.due_at)}` : "—"}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    {r.days.every((d) => !d.is_active) && (
+                      <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">No days with stock closing yet.</TableCell></TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+                <p className="mt-3 text-xs text-muted-foreground">Days with no stock closing are skipped.</p>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* ---------------- SETTINGS ---------------- */}
+          {r.isSuperAdmin && (
+            <TabsContent value="settings">
+              {r.settings && (
+                <SettingsForm
+                  initial={r.settings}
+                  saving={r.saveSettings.isPending}
+                  onSave={(s) => run(r.saveSettings.mutateAsync(s), "Settings saved")}
+                />
+              )}
+            </TabsContent>
+          )}
+        </Tabs>
+      </div>
+    </ERPLayout>
+  );
+}
+
+function SettingsForm({ initial, saving, onSave }: { initial: ClosingSettings; saving: boolean; onSave: (s: ClosingSettings) => void }) {
+  const [s, setS] = useState(initial);
+  useEffect(() => setS(initial), [initial]);
+  const hhmm = (t: string) => t.slice(0, 5);
+  return (
+    <Card>
+      <CardHeader className="pb-2"><CardTitle className="text-base">Report settings (super admin)</CardTitle></CardHeader>
+      <CardContent className="space-y-3">
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={s.enabled} onChange={(e) => setS({ ...s, enabled: e.target.checked })} />
+          Send reminders and alerts
+        </label>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div><Label className="text-xs">Coly item code prefix</Label>
+            <Input value={s.coly_prefix} maxLength={6} onChange={(e) => setS({ ...s, coly_prefix: e.target.value })} /></div>
+          <div><Label className="text-xs">Jorr item code prefix</Label>
+            <Input value={s.jorr_prefix} maxLength={6} onChange={(e) => setS({ ...s, jorr_prefix: e.target.value })} /></div>
+          <div><Label className="text-xs">Final Ball item code prefix</Label>
+            <Input value={s.final_prefix} maxLength={6} onChange={(e) => setS({ ...s, final_prefix: e.target.value })} /></div>
+          <div><Label className="text-xs">Remind next morning at</Label>
+            <Input type="time" value={hhmm(s.reminder_time)} onChange={(e) => setS({ ...s, reminder_time: e.target.value })} /></div>
+          <div><Label className="text-xs">Submit deadline next morning (Pakistan time)</Label>
+            <Input type="time" value={hhmm(s.submit_by_time)} onChange={(e) => setS({ ...s, submit_by_time: e.target.value })} /></div>
+          <div><Label className="text-xs">Daily repeat alert time</Label>
+            <Input type="time" value={hhmm(s.alert_time)} onChange={(e) => setS({ ...s, alert_time: e.target.value })} /></div>
+          <div><Label className="text-xs">Approve within (hours of submission)</Label>
+            <Input type="number" min={1} max={336} value={s.approve_hours} onChange={(e) => setS({ ...s, approve_hours: Number(e.target.value) })} /></div>
+          <div><Label className="text-xs">Re-submit within (hours of a send-back or reopen)</Label>
+            <Input type="number" min={1} max={336} value={s.resubmit_hours} onChange={(e) => setS({ ...s, resubmit_hours: Number(e.target.value) })} /></div>
+          <div><Label className="text-xs">Track from date</Label>
+            <Input type="date" value={s.start_date} onChange={(e) => setS({ ...s, start_date: e.target.value })} /></div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          A prefix matches item codes like P-01 or P01. Packed Balls are the Standard category items not matched by a prefix.
+        </p>
+        <Button size="sm" disabled={saving} onClick={() => onSave(s)}>{saving ? "Saving…" : "Save Settings"}</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// A4 print: every stage table, remarks and signature lines. Unapproved reports are marked.
+// ---------------------------------------------------------------------------
+function printReport(dateStr: string, f: ClosingFigures, report: ClosingReport | null, lines: Record<string, { physical: string; remark: string }>) {
+  const status: ReportStatus = report?.status ?? "missing";
+  const approved = status === "approved";
+  const locked = status === "submitted" || approved;
+  const label = format(parseISO(dateStr), "EEEE, dd MMM yyyy");
+
+  const stageHtml = f.stages.map((s) => {
+    const rows = s.items.map((i) => {
+      const phys = locked ? i.physical_qty : lines[i.planning_item_id]?.physical === undefined || lines[i.planning_item_id]?.physical === "" ? i.closing : Number(lines[i.planning_item_id].physical);
+      const remark = locked ? i.remark : lines[i.planning_item_id]?.remark ?? i.remark;
+      const v = Math.round((phys - i.closing) * 1000) / 1000;
+      return `<tr><td>${esc(i.code)}</td><td>${esc(i.name)}</td><td>${esc(i.unit ?? "")}</td><td class="num">${num(i.opening)}</td>` +
+        `<td class="num bold">${num(i.closing)}</td><td class="num">${num(phys)}</td><td class="num${v ? " bold" : ""}">${v > 0 ? "+" : ""}${num(v)}</td><td>${esc(remark)}</td></tr>`;
+    }).join("");
+    return `<div class="section-title">${esc(s.name)} · total ${num(s.total)}</div>` +
+      `<table><thead><tr><th>Code</th><th>Item</th><th>Unit</th><th class="num">Opening</th><th class="num">System closing</th><th class="num">Physical</th><th class="num">Variance</th><th>Remark</th></tr></thead><tbody>${rows || '<tr><td colspan="8" class="muted">No entries.</td></tr>'}</tbody></table>`;
+  }).join("");
+
+  const html = `
+  <div class="wrap">
+    <div class="head">
+      <div><h1>Daily Closing Report</h1><div class="muted">${esc(label)}</div></div>
+      <div class="right"><div class="status">${approved ? "Approved" : status === "submitted" ? "Awaiting approval" : "Not approved"}</div>
+        <div class="muted xs">Printed ${esc(format(new Date(), "dd MMM yyyy, HH:mm"))}</div></div>
+    </div>
+    ${stageHtml}
+    <div class="section-title">Overall remark</div>
+    <div style="white-space:pre-wrap;border:1px solid #ccc;border-radius:4px;padding:8px;min-height:36px">${esc(report?.overall_remark) || '<span class="muted">No remark.</span>'}</div>
+    ${report?.review_note && status === "rejected" ? `<div class="section-title">Review note</div><div>${esc(report.review_note)}</div>` : ""}
+    <div class="sign">
+      <div>Prepared by<br><b>${esc(report?.submitter?.full_name ?? "")}</b> ${report?.submitted_at ? esc(stamp(report.submitted_at)) : ""}</div>
+      <div>Approved by (Super Admin)<br><b>${approved ? esc(report?.reviewer?.full_name ?? "") : ""}</b> ${approved && report?.reviewed_at ? esc(stamp(report.reviewed_at)) : ""}</div>
+    </div>
+  </div>`;
+  printDocument(`Daily Closing Report ${dateStr}`, `<style>@page{size:A4;margin:14mm}${DISPATCH_PRINT_CSS}</style>${html}`);
+}

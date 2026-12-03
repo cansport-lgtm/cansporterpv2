@@ -1,0 +1,290 @@
+<title>Daily Closing Report Mockup</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: app-style page with 3 mockup screens switched by tabs; matches the Production Planning look (light cards, green primary, status badges). */
+:root{
+  --bg:#f6f7f9; --card:#ffffff; --fg:#0f172a; --muted:#64748b; --line:#e5e8ee; --soft:#f1f4f8;
+  --primary:#16a34a; --primary-soft:#e8f6ee; --primary-fg:#ffffff;
+  --warn:#b45309; --warn-soft:#fef3c7; --bad:#dc2626; --bad-soft:#fde8e8; --info:#0f766e; --info-soft:#dff4f1;
+  --s-coly:#6366f1; --s-jorr:#d97706; --s-final:#0d9488; --s-packed:#16a34a;
+  --font:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0d1117; --card:#161b22; --fg:#e6edf3; --muted:#8b98a8; --line:#2a313c; --soft:#1d242e;
+  --primary:#3fb968; --primary-soft:#12301f; --primary-fg:#06140b;
+  --warn:#f0b24a; --warn-soft:#3a2c0e; --bad:#f47171; --bad-soft:#3b1717; --info:#4fd1c5; --info-soft:#0f2f2c;
+  --s-coly:#8b8ff5; --s-jorr:#f0a53a; --s-final:#3cc9bb; --s-packed:#3fb968; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1117; --card:#161b22; --fg:#e6edf3; --muted:#8b98a8; --line:#2a313c; --soft:#1d242e;
+  --primary:#3fb968; --primary-soft:#12301f; --primary-fg:#06140b;
+  --warn:#f0b24a; --warn-soft:#3a2c0e; --bad:#f47171; --bad-soft:#3b1717; --info:#4fd1c5; --info-soft:#0f2f2c;
+  --s-coly:#8b8ff5; --s-jorr:#f0a53a; --s-final:#3cc9bb; --s-packed:#3fb968; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:14px;line-height:1.45;
+  padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1{font-size:22px;margin:0;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:16px;margin:0}
+.sub{color:var(--muted);margin:2px 0 0}
+.note{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--muted);font-size:13px}
+.note b{color:var(--fg)}
+.tabs{display:inline-flex;gap:4px;background:var(--soft);padding:4px;border-radius:10px;flex-wrap:wrap}
+.tabs button{font:inherit;font-weight:500;border:0;background:transparent;color:var(--muted);padding:7px 14px;border-radius:7px;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--card);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px}
+.pad{padding:16px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.pill.draft{color:var(--warn);background:var(--warn-soft);border-color:transparent}
+.pill.ok{color:var(--primary);background:var(--primary-soft);border-color:transparent}
+.pill.bad{color:var(--bad);background:var(--bad-soft);border-color:transparent}
+.pill.info{color:var(--info);background:var(--info-soft);border-color:transparent}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.btn{font:inherit;font-weight:600;border-radius:8px;padding:8px 14px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+.btn.primary{background:var(--primary);color:var(--primary-fg);border-color:var(--primary)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.field{display:flex;flex-direction:column;gap:3px}
+.field label,.lbl{font-size:12px;color:var(--muted);font-weight:500}
+.inp{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:7px;padding:6px 9px;min-width:0}
+.inp.num{width:96px;text-align:right;font-variant-numeric:tabular-nums}
+.inp.rem{width:100%;min-width:140px}
+/* stage stepper */
+.stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.stg{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 12px;cursor:pointer;text-align:left;font:inherit;color:var(--fg);display:flex;flex-direction:column;gap:2px}
+.stg[aria-selected="true"]{border-color:var(--c);box-shadow:inset 0 -3px 0 var(--c)}
+.stg .n{font-size:12px;color:var(--muted)}
+.stg .t{font-weight:600;display:flex;align-items:center;gap:6px}
+.stg .v{font-variant-numeric:tabular-nums;font-weight:700;font-size:18px}
+.stg .done{font-size:12px;color:var(--primary);font-weight:600}
+.stg .todo{font-size:12px;color:var(--warn);font-weight:600}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:760px}
+th{font-size:12px;color:var(--muted);font-weight:500;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+th.r,td.r{text-align:right}
+td.r{font-variant-numeric:tabular-nums}
+td.auto{color:var(--muted)}
+td.sys{font-weight:700}
+tr:last-child td{border-bottom:0}
+.var-ok{color:var(--muted)} .var-bad{color:var(--bad);font-weight:600}
+.lockbar{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:12px}
+/* dashboard */
+.kgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.k{padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.k .top{display:flex;align-items:center;gap:8px;font-weight:600}
+.k .big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.k .big small{font-size:12px;color:var(--muted);font-weight:500;margin-left:4px}
+.k .delta{font-size:12px;font-weight:600}
+.up{color:var(--primary)} .dn{color:var(--bad)}
+.days{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.days div{display:flex;flex-direction:column;gap:1px}
+.days b{color:var(--fg);font-size:12px}
+.days .today b{color:var(--c)}
+.k svg{width:100%;height:42px;display:block}
+.st{padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+@media (max-width:900px){.kgrid,.stages{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.kgrid,.stages{grid-template-columns:minmax(0,1fr)}}
+</style>
+
+<div class="wrap">
+  <div>
+    <h1>Daily Closing Report</h1>
+    <p class="sub">Mockup only. Nothing is built. Sample items and quantities, not real stock.</p>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Mockup screens">
+    <button role="tab" id="t-entry" aria-selected="true" data-v="entry">1. Submit report</button>
+    <button role="tab" id="t-dash" aria-selected="false" data-v="dash">2. Dashboard widget</button>
+    <button role="tab" id="t-hist" aria-selected="false" data-v="hist">3. Report history</button>
+  </div>
+
+  <!-- SCREEN 1 -->
+  <section id="v-entry" class="wrap" style="gap:12px">
+    <div class="note"><b>Screen 1.</b> New page in Production Planning, next to Weekly Planning and Daily Stock View. Closing is pulled from the stock report, so the user only confirms it, adds remarks and submits. Click the stage cards to move between steps.</div>
+
+    <div class="card pad">
+      <div class="row">
+        <div class="field"><label for="d">Report date</label><input class="inp" id="d" type="text" value="02 Dec 2026" readonly></div>
+        <div class="field"><label for="dp">Department</label><select class="inp" id="dp"><option>All Departments</option></select></div>
+        <div class="sp"></div>
+        <span class="pill draft" id="status">Draft · 0 of 4 stages confirmed</span>
+      </div>
+    </div>
+
+    <div class="stages" id="stages" role="tablist" aria-label="Stages"></div>
+
+    <div class="card">
+      <div class="pad row" style="border-bottom:1px solid var(--line)">
+        <h2 id="stTitle"></h2>
+        <span class="pill info" id="stHint"></span>
+        <div class="sp"></div>
+        <span class="lockbar">Grey columns are filled from the system and cannot be edited</span>
+      </div>
+      <div class="tw"><table>
+        <thead><tr>
+          <th>Item code</th><th>Item name</th><th>Unit</th>
+          <th class="r">Opening</th><th class="r">In</th><th class="r">Out</th>
+          <th class="r">System closing</th><th class="r">Physical count</th><th class="r">Variance</th><th>Remark</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+      <div class="pad row" style="border-top:1px solid var(--line)">
+        <span class="lbl" id="tot"></span>
+        <div class="sp"></div>
+        <button class="btn" id="confirm">Confirm this stage</button>
+      </div>
+    </div>
+
+    <div class="card pad">
+      <div class="field"><label for="ov">Overall remark for the day (optional)</label>
+        <textarea class="inp" id="ov" rows="2" placeholder="Anything the owner should know about today's closing"></textarea></div>
+      <div class="row" style="margin-top:12px">
+        <span class="lbl">Due by 10:00 next morning. After submit the figures are frozen and the super admin approves within 48 h.</span>
+        <div class="sp"></div>
+        <button class="btn">Save draft</button>
+        <button class="btn primary" id="submit" disabled>Submit closing report</button>
+      </div>
+    </div>
+    <div class="card pad" id="appr" hidden style="border-color:var(--info)">
+      <div class="row">
+        <div><h2>Super admin review</h2><span class="lbl">Shown only to super admin. Try both buttons to see the status change above.</span></div>
+        <div class="sp"></div>
+        <input class="inp" id="rr" type="text" placeholder="Reason (required to reject)" aria-label="Rejection reason" style="min-width:200px">
+        <button class="btn" id="reject">Reject</button>
+        <button class="btn primary" id="approve">Approve</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 2 -->
+  <section id="v-dash" class="wrap" hidden style="gap:12px">
+    <div class="note"><b>Screen 2.</b> New block on the main dashboard. Shows the latest submitted closing for each stage with the last three days beside it, and whether today's report is in.</div>
+    <div class="card st">
+      <span class="pill draft">Today 03 Dec · not submitted</span>
+      <span class="lbl">Yesterday's report (02 Dec) submitted by Ahmed at 09:12 · </span><span class="pill info">Awaiting approval</span>
+      <div class="sp"></div>
+      <button class="btn primary">Open report</button>
+    </div>
+    <div class="kgrid" id="kgrid"></div>
+    <div class="card">
+      <div class="pad"><h2>Last 3 submitted days</h2></div>
+      <div class="tw"><table style="min-width:680px">
+        <thead><tr><th>Date</th><th>Submitted by</th><th>Status</th><th class="r">Coly</th><th class="r">Jorr</th><th class="r">Final Ball</th><th class="r">Packed</th></tr></thead>
+        <tbody id="last3"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- SCREEN 3 -->
+  <section id="v-hist" class="wrap" hidden style="gap:12px">
+    <div class="note"><b>Screen 3.</b> Every day in one list. Missing days show as overdue, so nobody has to ask who forgot.</div>
+    <div class="card">
+      <div class="pad row">
+        <div class="field"><label for="f">Status</label><select class="inp" id="f"><option>All</option><option>Awaiting approval</option><option>Approved</option><option>Rejected</option><option>Overdue</option></select></div>
+        <div class="field"><label for="m">Month</label><select class="inp" id="m"><option>December 2026</option></select></div>
+      </div>
+      <div class="tw"><table style="min-width:720px">
+        <thead><tr><th>Date</th><th>Status</th><th>Submitted by</th><th>Submitted at</th><th>Approved by</th><th class="r">Stages confirmed</th><th class="r">Items with variance</th><th></th></tr></thead>
+        <tbody id="hist"></tbody>
+      </table></div>
+    </div>
+  </section>
+</div>
+
+<script>
+/* All figures below are invented sample data for the mockup. */
+var STAGES=[
+ {k:'coly',name:'Coly',n:'Step 1',c:'var(--s-coly)',hint:'Item codes starting with P',items:[
+  ['P-01','Coly Yellow','dzns',120,300,260],['P-02','Coly Peach','dzns',85,200,240],['P-03','Coly White','dzns',40,150,90],['P-04','Coly Green','dzns',0,60,20]]},
+ {k:'jorr',name:'Jorr',n:'Step 2',c:'var(--s-jorr)',hint:'Item codes starting with J',items:[
+  ['J-01','Jorr T70','dzns',60,180,150],['J-02','Jorr T72','dzns',32,140,120],['J-03','Jorr FB72','dzns',210,260,300],['J-04','Jorr KB70','dzns',18,90,70]]},
+ {k:'final',name:'Final Ball',n:'Step 3',c:'var(--s-final)',hint:'Item codes starting with F (Final Ball category)',items:[
+  ['F-01','T70 Yellow Final','bags',5,12,12],['F-02','T72 Peach Final','bags',18,30,30],['F-04','FB72 Final','bags',112,40,40],['F-05','KB 70 Yellow Final','bags',0,10,10]]},
+ {k:'packed',name:'Packed Balls',n:'Step 4',c:'var(--s-packed)',hint:'Assumed: Standard category items (to confirm)',items:[
+  ['A BALL','A BALL','bags',24,40,32],['CANCON GOLD','CANCON GOLD','bags',30,36,38],['CANCON XTRA','CANCON XTRA','bags',66,60,52],['DOLPHIN','DOLPHIN','bags',9,20,22]]}
+];
+var cur=0, confirmed=[false,false,false,false];
+var phys={};  // key -> physical count
+var DAYS=[ // today (02 Dec), 01 Dec, 30 Nov, 29 Nov : closing totals per stage
+ {d:'02 Dec',v:[345,456,135,168]},{d:'01 Dec',v:[320,430,142,140]},{d:'30 Nov',v:[298,401,120,151]},{d:'29 Nov',v:[310,380,128,133]}];
+function sys(it){return it[3]+it[4]-it[5]}
+function tot(s){return STAGES[s].items.reduce(function(a,i){return a+sys(i)},0)}
+function key(s,i){return s+'-'+i}
+function physOf(s,i){var k=key(s,i);return (k in phys)?phys[k]:sys(STAGES[s].items[i])}
+function $(id){return document.getElementById(id)}
+
+function renderStages(){
+  $('stages').innerHTML=STAGES.map(function(s,i){
+    return '<button class="stg" role="tab" aria-selected="'+(i===cur)+'" data-i="'+i+'" style="--c:'+s.c+'">'+
+      '<span class="n">'+s.n+'</span><span class="t"><span class="dot" style="background:'+s.c+'"></span>'+s.name+'</span>'+
+      '<span class="v">'+tot(i)+'</span>'+
+      (confirmed[i]?'<span class="done">Confirmed</span>':'<span class="todo">To confirm</span>')+'</button>';
+  }).join('');
+  var n=confirmed.filter(Boolean).length;
+  $('status').className='pill '+(n===4?'ok':'draft');
+  $('status').textContent=n===4?'Ready to submit · 4 of 4 stages confirmed':'Draft · '+n+' of 4 stages confirmed';
+  $('submit').disabled=n!==4;
+}
+function renderRows(){
+  var s=STAGES[cur]; $('stTitle').textContent=s.n+' · '+s.name; $('stHint').textContent=s.hint;
+  $('rows').innerHTML=s.items.map(function(it,i){
+    var sc=sys(it), p=physOf(cur,i), v=p-sc;
+    return '<tr><td>'+it[0]+'</td><td>'+it[1]+'</td><td class="auto">'+it[2]+'</td>'+
+      '<td class="r auto">'+it[3]+'</td><td class="r auto">'+it[4]+'</td><td class="r auto">'+it[5]+'</td>'+
+      '<td class="r sys">'+sc+'</td>'+
+      '<td class="r"><input class="inp num" type="number" data-i="'+i+'" value="'+p+'" aria-label="Physical count '+it[0]+'"></td>'+
+      '<td class="r '+(v?'var-bad':'var-ok')+'">'+(v>0?'+':'')+v+'</td>'+
+      '<td><input class="inp rem" type="text" placeholder="'+(v?'Reason for variance':'Optional')+'" aria-label="Remark '+it[0]+'"></td></tr>';
+  }).join('');
+  var t=tot(cur), pv=STAGES[cur].items.reduce(function(a,_,i){return a+physOf(cur,i)},0);
+  $('tot').textContent='Stage total · system '+t+' · counted '+pv+' · variance '+(pv-t);
+  $('confirm').textContent=confirmed[cur]?'Confirmed ✓ (click to undo)':'Confirm '+STAGES[cur].name;
+}
+$('stages').addEventListener('click',function(e){var b=e.target.closest('.stg');if(b){cur=+b.dataset.i;renderStages();renderRows()}});
+$('rows').addEventListener('input',function(e){var i=e.target.dataset.i;if(i!==undefined){phys[key(cur,+i)]=+e.target.value||0;
+  var tr=e.target.closest('tr'),sc=sys(STAGES[cur].items[+i]),v=(+e.target.value||0)-sc,c=tr.children[8];
+  c.textContent=(v>0?'+':'')+v;c.className='r '+(v?'var-bad':'var-ok');
+  var pv=STAGES[cur].items.reduce(function(a,_,j){return a+physOf(cur,j)},0);
+  $('tot').textContent='Stage total · system '+tot(cur)+' · counted '+pv+' · variance '+(pv-tot(cur));}});
+$('confirm').addEventListener('click',function(){confirmed[cur]=!confirmed[cur];renderStages();renderRows()});
+$('submit').addEventListener('click',function(){$('status').className='pill info';$('status').textContent='Submitted · awaiting super admin approval (within 48 h)';$('submit').disabled=true;$('submit').textContent='Submitted';$('appr').hidden=false});
+$('approve').addEventListener('click',function(){$('status').className='pill ok';$('status').textContent='Approved by super admin · locked';$('appr').hidden=true});
+$('reject').addEventListener('click',function(){$('status').className='pill bad';$('status').textContent='Rejected · user must correct and resubmit';$('appr').hidden=true;$('submit').disabled=false;$('submit').textContent='Resubmit'});
+
+function spark(vals,c){
+  var w=200,h=42,p=4,mn=Math.min.apply(0,vals),mx=Math.max.apply(0,vals),r=(mx-mn)||1;
+  var pts=vals.map(function(v,i){return [p+i*(w-2*p)/(vals.length-1),h-p-(v-mn)/r*(h-2*p)]});
+  var d=pts.map(function(q,i){return (i?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)}).join(' ');
+  var last=pts[pts.length-1];
+  return '<svg viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none" aria-hidden="true"><path d="'+d+' L'+last[0]+' '+h+' L'+pts[0][0]+' '+h+'Z" fill="'+c+'" opacity=".12"/><path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="'+last[0]+'" cy="'+last[1]+'" r="3.5" fill="'+c+'"/></svg>';
+}
+function renderDash(){
+  $('kgrid').innerHTML=STAGES.map(function(s,i){
+    var t=DAYS[0].v[i],y=DAYS[1].v[i],dl=t-y,pc=(dl/y*100).toFixed(1);
+    var series=DAYS.map(function(x){return x.v[i]}).reverse();
+    return '<div class="card k" style="--c:'+s.c+'"><div class="top"><span class="dot" style="background:'+s.c+'"></span>'+s.name+'</div>'+
+      '<div class="big">'+t+'<small>'+s.items[0][2]+'</small></div>'+
+      '<div class="delta '+(dl>=0?'up':'dn')+'">'+(dl>=0?'▲ +':'▼ ')+dl+' ('+pc+'%) vs 01 Dec</div>'+
+      spark(series,s.c)+
+      '<div class="days">'+DAYS.slice().reverse().map(function(x,j){return '<div class="'+(j===3?'today':'')+'"><span>'+x.d.slice(0,6)+'</span><b>'+x.v[i]+'</b></div>'}).join('')+'</div></div>';
+  }).join('');
+  var who=['Ahmed','Ahmed','Bilal'];
+  $('last3').innerHTML=DAYS.slice(0,3).map(function(x,j){
+    return '<tr><td>'+x.d+' 2026</td><td>'+who[j]+'</td><td><span class="pill '+(j===0?'info':'ok')+'">'+(j===0?'Awaiting approval':'Approved')+'</span></td>'+
+      x.v.map(function(v){return '<td class="r">'+v+'</td>'}).join('')+'</tr>';}).join('');
+}
+function renderHist(){
+  var rows=[['03 Dec','Due 10:00 tomorrow','draft','-','-','-','0 of 4','-'],['02 Dec','Awaiting approval','info','Ahmed','03 Dec 09:12','-','4 of 4','3'],['01 Dec','Approved','ok','Ahmed','02 Dec 08:47','Super admin','4 of 4','1'],
+    ['30 Nov','Rejected','bad','Bilal','01 Dec 09:55','Super admin','4 of 4','0'],['29 Nov','Overdue','bad','-','-','-','0 of 4','-'],['28 Nov','Approved','ok','Ahmed','29 Nov 09:30','Super admin','4 of 4','2']];
+  $('hist').innerHTML=rows.map(function(r){
+    return '<tr><td>'+r[0]+' 2026</td><td><span class="pill '+r[2]+'">'+r[1]+'</span></td><td>'+r[3]+'</td><td class="auto">'+r[4]+'</td><td>'+r[5]+'</td><td class="r">'+r[6]+'</td><td class="r">'+r[7]+'</td><td class="r"><button class="btn">'+(r[2]==='ok'?'View':r[2]==='info'?'Review':'Open')+'</button></td></tr>';}).join('');
+}
+document.querySelector('.tabs').addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;
+  ['entry','dash','hist'].forEach(function(v){$('v-'+v).hidden=v!==b.dataset.v;$('t-'+v).setAttribute('aria-selected',v===b.dataset.v)});
+});
+renderStages();renderRows();renderDash();renderHist();
+</script>

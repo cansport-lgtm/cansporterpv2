@@ -187,6 +187,7 @@ import FloorInventoryLocationsPage from "./pages/floor-inventory/FloorInventoryL
 
 // Production Planning pages
 import ProductionPlanningDashboard from "./pages/planning/ProductionPlanningDashboard";
+import DailyClosingReportPage from "./pages/planning/DailyClosingReportPage";
 import CapacityMasterPage from "./pages/planning/CapacityMasterPage";
 import WeeklyPlanningPage from "./pages/planning/WeeklyPlanningPage";
 import PlanningItemMasterPage from "./pages/planning/PlanningItemMasterPage";
@@ -910,6 +911,7 @@ const App = () => (
             <Route path="/planning/items" element={<ProtectedRoute><PlanningItemMasterPage /></ProtectedRoute>} />
             <Route path="/planning/stock-closing" element={<ProtectedRoute><DailyStockClosingPage /></ProtectedRoute>} />
             <Route path="/planning/closing-dashboard" element={<ProtectedRoute><DailyClosingDashboard /></ProtectedRoute>} />
+            <Route path="/planning/closing-report" element={<ProtectedRoute><DailyClosingReportPage /></ProtectedRoute>} />
             <Route path="/planning/monthly-production" element={<ProtectedRoute><MonthlyProductionPage /></ProtectedRoute>} />
             <Route path="/planning/skilled-labour" element={<ProtectedRoute><SkilledLabourPlanningPage /></ProtectedRoute>} />
             <Route path="/planning/job-orders" element={<ProtectedRoute><JobOrdersPage /></ProtectedRoute>} />

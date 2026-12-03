@@ -223,6 +223,7 @@ export function ProtectedRoute({
     if (roles.some((r) => (r.role as string) === 'closing_data_poster')) {
       const allowed = [
         '/planning/stock-closing',
+        '/planning/closing-report',
         '/planning/company-job-orders',
         '/consumption/stock-closing',
         '/consumption/reorder-requirement',

@@ -39,6 +39,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { KeyRmRemarkAlerts } from "@/components/consumption/KeyRmRemarkAlerts";
 import { RwReportAlerts } from "@/components/rejections/RwReportAlerts";
+import { ClosingReportCard } from "@/components/planning/ClosingReportCard";
 import { SubmissionStatusCard } from "@/components/dashboard/SubmissionStatusCard";
 import { DailyEmployeeProgress } from "@/components/dashboard/DailyEmployeeProgress";
 import { EmployeeComparisonChart } from "@/components/dashboard/EmployeeComparisonChart";
@@ -2222,6 +2223,8 @@ export default function Dashboard() {
             )}
           </CardContent>
         </Card>
+
+        <ClosingReportCard />
 
         {/* Stock Closing Snapshot (Yesterday) */}
         {(() => {
