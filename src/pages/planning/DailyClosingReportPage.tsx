@@ -125,10 +125,15 @@ export default function DailyClosingReportPage() {
   const canSubmit = allConfirmed && missingRemarks === 0 && !noClosing;
   const current = figures?.stages.find((s) => s.key === stage);
   // Items with nothing in stock stay off the screen, unless the user has already typed a count or remark for them.
-  const visibleItems = (current?.items ?? []).filter((i) => {
+  const visibleItems = [...(current?.items ?? [])].filter((i) => {
     const l = lines[i.planning_item_id];
     return i.closing !== 0 || physicalOf(i.planning_item_id, i.closing) !== 0 || !!l?.remark.trim();
   });
+  // Super admins see the highest-value items first; everyone else keeps item code order.
+  if (values) {
+    const v = (id: string) => values.items[id]?.value ?? 0;
+    visibleItems.sort((x, y) => v(y.planning_item_id) - v(x.planning_item_id) || x.code.localeCompare(y.code));
+  }
 
   return (
     <ERPLayout>
@@ -500,7 +505,8 @@ function printReport(dateStr: string, f: ClosingFigures, report: ClosingReport |
   const label = format(parseISO(dateStr), "EEEE, dd MMM yyyy");
 
   const stageHtml = f.stages.map((s) => {
-    const rows = s.items.map((i) => {
+    const ordered = values ? [...s.items].sort((x, y) => (values.items[y.planning_item_id]?.value ?? 0) - (values.items[x.planning_item_id]?.value ?? 0) || x.code.localeCompare(y.code)) : s.items;
+    const rows = ordered.map((i) => {
       const phys = locked ? i.physical_qty : lines[i.planning_item_id]?.physical === undefined || lines[i.planning_item_id]?.physical === "" ? i.closing : Number(lines[i.planning_item_id].physical);
       const remark = locked ? i.remark : lines[i.planning_item_id]?.remark ?? i.remark;
       const v = Math.round((phys - i.closing) * 1000) / 1000;
