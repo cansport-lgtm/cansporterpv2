@@ -64,7 +64,6 @@ export default function DailyClosingReportPage() {
   const dayRow = r.days.find((d) => d.report_date === dateStr);
   const noClosing = !!figures && figures.stages.every((s) => s.items.length === 0);
 
-  const [stage, setStage] = useState<StageKey>("coly");
   const [lines, setLines] = useState<Record<string, Line>>({});
   const [confirmed, setConfirmed] = useState<StageKey[]>([]);
   const [overall, setOverall] = useState("");
@@ -121,7 +120,6 @@ export default function DailyClosingReportPage() {
 
   const allConfirmed = STAGES.every((s) => confirmed.includes(s.key));
   const canSubmit = allConfirmed && missingRemarks === 0 && !noClosing;
-  const current = figures?.stages.find((s) => s.key === stage);
 
   return (
     <ERPLayout>
@@ -222,10 +220,10 @@ export default function DailyClosingReportPage() {
                     const done = confirmed.includes(s.key);
                     return (
                       <button
-                        key={s.key} type="button" onClick={() => setStage(s.key)}
+                        key={s.key} type="button" onClick={() => document.getElementById(`scr-stage-${s.key}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
                         className={cn(
                           "rounded-lg border-2 bg-card p-3 text-left transition",
-                          stage === s.key ? STAGE_COLOR[s.key] : "border-border hover:border-muted-foreground/40",
+                          done ? STAGE_COLOR[s.key] : "border-border hover:border-muted-foreground/40",
                         )}
                       >
                         <div className="text-xs text-muted-foreground">{s.step}</div>
@@ -239,8 +237,10 @@ export default function DailyClosingReportPage() {
                   })}
                 </div>
 
-                {current && (
-                  <Card>
+                {figures.stages.map((current) => {
+                  const stage = current.key;
+                  return (
+                  <Card key={stage} id={`scr-stage-${stage}`} className="scroll-mt-4">
                     <CardHeader className="pb-2">
                       <CardTitle className="flex flex-wrap items-center gap-2 text-base">
                         {STAGES.find((s) => s.key === stage)?.step} · {current.name}
@@ -320,7 +320,8 @@ export default function DailyClosingReportPage() {
                       </div>
                     </CardContent>
                   </Card>
-                )}
+                  );
+                })}
 
                 <Card>
                   <CardHeader className="pb-2"><CardTitle className="text-base">Overall remark</CardTitle></CardHeader>
