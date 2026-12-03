@@ -20,15 +20,16 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
 
-type ReportKey = "loss" | "rw" | "key";
+type ReportKey = "loss" | "rw" | "key" | "closing";
 
-// Submissions are tracked from this day for all three reports.
+// Submissions are tracked from this day (the closing report uses its own start date setting).
 const TRACKING_START = "2026-11-27";
 
 const REPORTS: { key: ReportKey; title: string; link: string }[] = [
   { key: "loss", title: "Loss reason report", link: "/labour/mph-loss-reasons" },
   { key: "rw", title: "Rejection and wastage daily report", link: "/rejections/daily-report" },
   { key: "key", title: "Key material usage submission", link: "/consumption/key-raw-materials" },
+  { key: "closing", title: "Daily closing report", link: "/planning/closing-report" },
 ];
 
 const HEALTH: Record<SubmissionHealth, { label: string; cls: string }> = {
@@ -85,15 +86,17 @@ function useSubmissionSources(today: string) {
     queryKey: ["ceo-submission-status", from],
     refetchInterval: 5 * 60_000,
     queryFn: async () => {
-      const [holidayRes, lossRes, rwSetRes, keySetRes, rwDays, keyDays] = await Promise.all([
+      const [holidayRes, lossRes, rwSetRes, keySetRes, rwDays, keyDays, scrSetRes, scrDays] = await Promise.all([
         db.from("public_holidays").select("holiday_date").eq("is_active", true).gte("holiday_date", from).lte("holiday_date", to),
         db.from("mph_loss_reports").select("report_date, status, submitted_at").gte("report_date", from).lte("report_date", to),
         db.from("rw_daily_report_settings").select("enabled").maybeSingle(),
         db.from("consumption_key_rm_remark_settings").select("enabled").maybeSingle(),
         db.rpc("rw_daily_report_days", { p_from: from, p_to: today }),
         db.rpc("key_rm_remark_days", { p_from: from, p_to: today }),
+        db.from("stock_closing_report_settings").select("enabled, start_date").maybeSingle(),
+        db.rpc("scr_days", { p_from: from, p_to: today }),
       ]);
-      for (const r of [holidayRes, lossRes, rwDays, keyDays]) if (r.error) throw r.error;
+      for (const r of [holidayRes, lossRes, rwDays, keyDays, scrDays]) if (r.error) throw r.error;
 
       const holidays = new Set<string>((holidayRes.data ?? []).map((h: { holiday_date: string }) => h.holiday_date));
 
@@ -112,6 +115,7 @@ function useSubmissionSources(today: string) {
         loss: { startDate: TRACKING_START, records: loss },
         rw: { startDate: rwSetRes.data?.enabled ? TRACKING_START : NEVER, records: fromDayRows(rwDays.data ?? []) },
         key: { startDate: keySetRes.data?.enabled ? TRACKING_START : NEVER, records: fromDayRows(keyDays.data ?? []) },
+        closing: { startDate: scrSetRes.data?.enabled ? scrSetRes.data.start_date : NEVER, records: fromDayRows(scrDays.data ?? []) },
       };
       return { holidays, sources };
     },
@@ -183,7 +187,7 @@ const LEGEND: [DayState, string][] = [
   ["draft", "Draft, not submitted"], ["pending", "Due today"], ["not_required", "Not required"],
 ];
 
-/** CEO dashboard: are the three daily reports being submitted over the last 30 days? */
+/** CEO dashboard: are the daily reports being submitted over the last 30 days? */
 export function SubmissionStatusCard() {
   const today = karachiDate(new Date());
   const { data, isLoading, error } = useSubmissionSources(today);
@@ -223,7 +227,7 @@ export function SubmissionStatusCard() {
 
       {data && (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {summaries.map((s) => (
               <ReportCard key={s.key} title={s.title} link={s.link} summary={s.summary} startDate={s.startDate} />
             ))}
