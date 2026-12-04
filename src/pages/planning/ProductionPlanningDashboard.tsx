@@ -554,7 +554,7 @@ export default function ProductionPlanningDashboard() {
                                   </Badge>
                                 </td>
                                 <td className="py-2 px-2 text-muted-foreground">{entry.planning_items?.unit || "pcs"}</td>
-                                <td className={cn("py-2 px-2 text-right font-semibold", isBelowThreshold && "text-destructive")}>{entry.closing_quantity}</td>
+                                <td className={cn("py-2 px-2 text-right font-semibold", isBelowThreshold && "text-destructive")}>{Number(Number(entry.closing_quantity).toFixed(2))}</td>
                                 {isSuperAdmin && (
                                   <td className="py-2 px-2 text-right font-medium">
                                     {((Number(entry.closing_quantity) || 0) * (entry.planning_items?.costing_value || 0)).toFixed(2)}
@@ -570,7 +570,7 @@ export default function ProductionPlanningDashboard() {
                           <tr className="border-t-2 font-semibold bg-muted/50">
                             <td className="py-2 px-2" colSpan={5}>Total</td>
                             <td className="py-2 px-2 text-right">
-                              {items.reduce((sum: number, e: any) => sum + (Number(e.closing_quantity) || 0), 0)}
+                              {Number(items.reduce((sum: number, e: any) => sum + (Number(e.closing_quantity) || 0), 0).toFixed(2))}
                             </td>
                             {isSuperAdmin && (
                               <td className="py-2 px-2 text-right">
@@ -613,7 +613,7 @@ export default function ProductionPlanningDashboard() {
                             </div>
                             <div className="flex justify-between items-center">
                               <span className="text-sm text-muted-foreground">Closing Qty:</span>
-                              <span className={cn("font-semibold", isBelowThreshold && "text-destructive")}>{entry.closing_quantity}</span>
+                              <span className={cn("font-semibold", isBelowThreshold && "text-destructive")}>{Number(Number(entry.closing_quantity).toFixed(2))}</span>
                             </div>
                             {isSuperAdmin && (
                               <div className="flex justify-between items-center">
