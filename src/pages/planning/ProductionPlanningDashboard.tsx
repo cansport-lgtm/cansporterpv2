@@ -484,6 +484,42 @@ export default function ProductionPlanningDashboard() {
                 <Card key={deptId}>
                   <CardHeader className="pb-3">
                     <CardTitle className="text-lg">{departmentName}</CardTitle>
+                    {(() => {
+                      const qtyByUnit: Record<string, number> = {};
+                      let totalValue = 0;
+                      let belowCount = 0;
+                      items.forEach((e: any) => {
+                        const unit = e.planning_items?.unit || "pcs";
+                        const qty = Number(e.closing_quantity) || 0;
+                        qtyByUnit[unit] = (qtyByUnit[unit] || 0) + qty;
+                        totalValue += qty * (e.planning_items?.costing_value || 0);
+                        if (qty < (e.planning_items?.threshold_inventory || 0)) belowCount++;
+                      });
+                      return (
+                        <div className="mt-3 flex flex-wrap gap-3 text-sm">
+                          <div className="rounded-md border bg-muted/50 px-3 py-2">
+                            <div className="text-xs text-muted-foreground">Items</div>
+                            <div className="font-semibold">{items.length}</div>
+                          </div>
+                          {Object.entries(qtyByUnit).map(([unit, qty]) => (
+                            <div key={unit} className="rounded-md border bg-muted/50 px-3 py-2">
+                              <div className="text-xs text-muted-foreground">Total Qty ({unit})</div>
+                              <div className="font-semibold">{Number(qty.toFixed(2))}</div>
+                            </div>
+                          ))}
+                          {isSuperAdmin && (
+                            <div className="rounded-md border bg-muted/50 px-3 py-2">
+                              <div className="text-xs text-muted-foreground">Total Stock Value</div>
+                              <div className="font-semibold">{totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                            </div>
+                          )}
+                          <div className="rounded-md border bg-muted/50 px-3 py-2">
+                            <div className="text-xs text-muted-foreground">Below Threshold</div>
+                            <div className={cn("font-semibold", belowCount > 0 && "text-destructive")}>{belowCount}</div>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </CardHeader>
                   <CardContent>
                     {/* Desktop Table */}
@@ -518,7 +554,7 @@ export default function ProductionPlanningDashboard() {
                                   </Badge>
                                 </td>
                                 <td className="py-2 px-2 text-muted-foreground">{entry.planning_items?.unit || "pcs"}</td>
-                                <td className={cn("py-2 px-2 text-right font-semibold", isBelowThreshold && "text-destructive")}>{entry.closing_quantity}</td>
+                                <td className={cn("py-2 px-2 text-right font-semibold", isBelowThreshold && "text-destructive")}>{Number(Number(entry.closing_quantity).toFixed(2))}</td>
                                 {isSuperAdmin && (
                                   <td className="py-2 px-2 text-right font-medium">
                                     {((Number(entry.closing_quantity) || 0) * (entry.planning_items?.costing_value || 0)).toFixed(2)}
@@ -534,7 +570,7 @@ export default function ProductionPlanningDashboard() {
                           <tr className="border-t-2 font-semibold bg-muted/50">
                             <td className="py-2 px-2" colSpan={5}>Total</td>
                             <td className="py-2 px-2 text-right">
-                              {items.reduce((sum: number, e: any) => sum + (Number(e.closing_quantity) || 0), 0)}
+                              {Number(items.reduce((sum: number, e: any) => sum + (Number(e.closing_quantity) || 0), 0).toFixed(2))}
                             </td>
                             {isSuperAdmin && (
                               <td className="py-2 px-2 text-right">
@@ -577,7 +613,7 @@ export default function ProductionPlanningDashboard() {
                             </div>
                             <div className="flex justify-between items-center">
                               <span className="text-sm text-muted-foreground">Closing Qty:</span>
-                              <span className={cn("font-semibold", isBelowThreshold && "text-destructive")}>{entry.closing_quantity}</span>
+                              <span className={cn("font-semibold", isBelowThreshold && "text-destructive")}>{Number(Number(entry.closing_quantity).toFixed(2))}</span>
                             </div>
                             {isSuperAdmin && (
                               <div className="flex justify-between items-center">
