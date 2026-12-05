@@ -42,6 +42,12 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
 .saved{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .saved p{margin:0 0 4px}.saved small{color:var(--muted)}
 .req{color:var(--bad)}
+.sbar{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;padding:12px 16px}
+.sbar .k{display:block;font-size:12px;color:var(--muted)}.sbar .v{font-weight:600}
+.st{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--soft);color:var(--muted)}
+.st.sub{background:#e0f2fe;color:#075985;border-color:#bae6fd}.st.ok{background:#e8f6ee;color:#15803d;border-color:#a7e3bc}
+.sl{font-size:12px;color:var(--muted);margin:0 0 6px}
+
 .ur{direction:rtl;text-align:right;font-family:'Noto Nastaliq Urdu','Noto Naskh Arabic',serif;line-height:2.1}
 .ur textarea{font-family:inherit;line-height:2}
 .ur .bar{flex-direction:row}
@@ -54,6 +60,32 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
 </style></head><body><div class="wrap">
 <div><h1>DAILY CLOSING REPORT</h1>
 <p class="sub">Real figures for 03 Dec 2026. COLY is checked against Step 1 · Coly. JORR BALLS is checked against Step 2 · Jorr. FINAL BALLS is checked against Step 3 + Step 4.</p></div>
+<div class="card">
+  <div class="sbar">
+    <div><span class="k">Report date</span><span class="v">Thursday, 03 Dec 2026</span></div>
+    <div><span class="k">Status</span><span class="st">Not started</span></div>
+    <div><span class="k">Submitted by</span><span class="v">—</span></div>
+    <div><span class="k">Approved by</span><span class="v">—</span></div>
+  </div>
+</div>
+<div class="note"><b>Header states.</b> The strip above is the real state for 03 Dec 2026 (nothing submitted yet). The two strips below show how it looks after submit and after approval; names, dates and times in them are sample values.</div>
+<div>
+  <p class="sl">After submit (sample)</p>
+  <div class="card"><div class="sbar">
+    <div><span class="k">Report date</span><span class="v">Thursday, 03 Dec 2026</span></div>
+    <div><span class="k">Status</span><span class="st sub">Submitted</span></div>
+    <div><span class="k">Submitted by</span><span class="v">Store Incharge <span class="hint" style="font-weight:400">· 04 Dec 2026, 09:40</span></span></div>
+    <div><span class="k">Approved by</span><span class="v">Waiting for approval</span></div>
+  </div></div>
+  <p class="sl" style="margin-top:12px">After approval (sample)</p>
+  <div class="card"><div class="sbar">
+    <div><span class="k">Report date</span><span class="v">Thursday, 03 Dec 2026</span></div>
+    <div><span class="k">Status</span><span class="st ok">Approved</span></div>
+    <div><span class="k">Submitted by</span><span class="v">Store Incharge <span class="hint" style="font-weight:400">· 04 Dec 2026, 09:40</span></span></div>
+    <div><span class="k">Approved by</span><span class="v">Manager <span class="hint" style="font-weight:400">· 04 Dec 2026, 11:05</span></span></div>
+  </div></div>
+</div>
+
 <div class="note"><b>How it works:</b> variance = Daily Closing Report (COLY: Step 1; JORR BALLS: Step 2; FINAL BALLS: Step 3 + Step 4, in bags) − WIP ledger closing of that level at the ledger's <b>To date</b>. The box shows only when a closing report figure exists for that date. A remark explains the variance and is stored per ledger (COLY, JORR BALLS, FINAL BALLS) and date. The ledger date range does not change it.</div>
 
 <div class="crumbs"><span>Press</span>→<span class="on">COLY</span>→<span class="on">JORR BALLS</span>→<span class="on">FINAL BALLS</span>→<span class="s">Sales</span></div>
