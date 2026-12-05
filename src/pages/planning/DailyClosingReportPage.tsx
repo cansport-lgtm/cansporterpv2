@@ -27,6 +27,7 @@ import {
   type DueKind,
   type ReportStatus,
   type StageKey,
+  type WipTrendDay,
   type WipLevelKey,
   type WipRemarkHistory,
   WIP_TOLERANCE,
@@ -124,6 +125,61 @@ function WipRemarkBox({ levelKey, label, over, editable, dateStr, text, onText, 
         </Button>
         <span className="text-xs text-muted-foreground">{label} کے لیے محفوظ · {urDate(dateStr)}</span>
       </div>
+    </div>
+  );
+}
+
+/** Variance (report - ledger) for the last 3 days, with the change from the day before, to see when a gap started or grew. */
+function WipTrend({ days, levelKey, reportDate }: { days: WipTrendDay[]; levelKey: WipLevelKey; reportDate: string }) {
+  if (days.length < 2) return null;
+  const sgn = (n: number) => `${n > 0 ? "+" : ""}${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  const val = (n: number) => Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const shown = days.slice(1);
+  const rows = shown.map((d, i) => {
+    const cur = d.levels[levelKey];
+    const prev = days[i].levels[levelKey];
+    const ok = d.hasClosing && !!cur;
+    const change = ok && days[i].hasClosing && cur && prev ? cur.variance - prev.variance : null;
+    return { d, cur, ok, change, over: ok && !!cur && Math.abs(cur.variance) > WIP_TOLERANCE };
+  });
+  const firstOver = rows.find((x) => x.over);
+  const startedHere = firstOver && rows[0] !== firstOver ? firstOver : null;
+  return (
+    <div className="mt-3 overflow-x-auto rounded-md border bg-background">
+      <div className="flex flex-wrap items-center gap-2 border-b px-3 py-1.5 text-xs font-medium">
+        <span>Variance, last 3 days</span>
+        {rows.every((x) => !x.over) && rows.some((x) => x.ok) && <span className="font-normal text-green-700">within {WIP_TOLERANCE} bags on all days</span>}
+        {rows[0]?.over && <span className="font-normal text-amber-700">already over {WIP_TOLERANCE} bags on {format(parseISO(rows[0].d.date), "dd MMM")} - started earlier</span>}
+        {startedHere && <span className="font-normal text-amber-700">went over {WIP_TOLERANCE} bags on {format(parseISO(startedHere.d.date), "dd MMM")}</span>}
+      </div>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-xs text-muted-foreground">
+            <th className="px-3 py-1 text-left font-medium">Date</th>
+            <th className="px-3 py-1 text-right font-medium">Ledger closing</th>
+            <th className="px-3 py-1 text-right font-medium">Report total</th>
+            <th className="px-3 py-1 text-right font-medium">Variance</th>
+            <th className="px-3 py-1 text-right font-medium">Change vs previous day</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ d, cur, ok, change, over }) => (
+            <tr key={d.date} className={cn("border-t", d.date === reportDate && "bg-muted/40")}>
+              <td className="px-3 py-1">{format(parseISO(d.date), "dd MMM yyyy")}{d.date === reportDate && <span className="ml-1 text-xs text-muted-foreground">(this report)</span>}</td>
+              {ok && cur ? (
+                <>
+                  <td className="px-3 py-1 text-right tabular-nums">{val(cur.ledger_closing)}</td>
+                  <td className="px-3 py-1 text-right tabular-nums">{val(cur.report_total)}</td>
+                  <td className={cn("px-3 py-1 text-right font-semibold tabular-nums", over && "text-amber-700")}>{sgn(cur.variance)}</td>
+                  <td className={cn("px-3 py-1 text-right tabular-nums", change !== null && Math.abs(change) > WIP_TOLERANCE && "font-semibold text-amber-700")}>{change === null ? "-" : sgn(change)}</td>
+                </>
+              ) : (
+                <td colSpan={4} className="px-3 py-1 text-right text-muted-foreground">No stock closing entered</td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -599,6 +655,7 @@ export default function DailyClosingReportPage() {
                                 {num(l.report_total)} − {num(l.ledger_closing)} = {sgn(l.variance)} bags ({pct.toFixed(1)}%).{" "}
                                 {l.variance > 0 ? "Positive = the report closing is higher than the ledger shows." : l.variance < 0 ? "Negative = the ledger shows more WIP than the closing report counted." : ""}
                               </p>
+                              <WipTrend days={r.wipTrend} levelKey={l.key as WipLevelKey} reportDate={dateStr} />
                               <WipRemarkBox
                                 levelKey={l.key as WipLevelKey} label={l.label} over={over} editable={editable} dateStr={dateStr}
                                 text={wipText[l.key] ?? ""} onText={(v) => setWipText((m) => ({ ...m, [l.key]: v }))}
