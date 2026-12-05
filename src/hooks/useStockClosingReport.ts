@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { format, subDays } from "date-fns";
+import { format, parseISO, subDays } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -53,6 +53,13 @@ export type WipLevel = {
   ledger?: { opening: number; rows: WipLedgerRow[] } | null;
 };
 export type WipCheck = { date: string; from_date?: string; levels: WipLevel[] };
+/** One day of the variance trend: report total vs WIP ledger for each level, as calculated live for that date. */
+export type WipTrendDay = {
+  date: string;
+  /** false when no stock closing was entered that day, so the variance is not meaningful. */
+  hasClosing: boolean;
+  levels: Partial<Record<WipLevelKey, { ledger_closing: number; report_total: number; variance: number }>>;
+};
 export type WipRemarkHistory = { id: string; level_key: WipLevelKey; remark: string; created_at: string; actor: { full_name: string | null } | null };
 export type WipRemark = { level_key: WipLevelKey; remark: string; updated_at: string; updater: { full_name: string | null } | null };
 
@@ -248,6 +255,28 @@ export function useStockClosingReport(dateStr: string) {
   });
   const wip: WipCheck | null = (locked ? report.data?.wip_snapshot : null) ?? wipLive.data ?? null;
 
+  // Variance for the report date and the days before it, so a growing gap can be traced back.
+  // The first day is only the baseline for "change vs previous day".
+  const wipTrend = useQuery<WipTrendDay[]>({
+    queryKey: [...KEY, "wip-trend", dateStr],
+    queryFn: async () => {
+      const dates = [3, 2, 1, 0].map((n) => format(subDays(parseISO(dateStr), n), "yyyy-MM-dd"));
+      const [levels, closing] = await Promise.all([
+        Promise.all(dates.map((d) => db.rpc("scr_wip_levels", { p_date: d }))),
+        db.from("daily_stock_closing").select("closing_date").in("closing_date", dates),
+      ]);
+      const withClosing = new Set<string>((closing.data ?? []).map((c: { closing_date: string }) => c.closing_date));
+      return dates.map((date, i) => {
+        if (levels[i].error) throw levels[i].error;
+        const out: WipTrendDay["levels"] = {};
+        ((levels[i].data?.levels ?? []) as WipLevel[]).forEach((l) => {
+          out[l.key] = { ledger_closing: l.ledger_closing, report_total: l.report_total, variance: l.variance };
+        });
+        return { date, hasClosing: withClosing.has(date), levels: out };
+      });
+    },
+  });
+
   const wipRemarks = useQuery<WipRemark[]>({
     queryKey: [...KEY, "wip-remarks", dateStr],
     queryFn: async () => {
@@ -332,7 +361,7 @@ export function useStockClosingReport(dateStr: string) {
     report: report.data ?? null, reportLoading: report.isLoading,
     figures, figuresLoading: live.isLoading && !figures,
     values: isSuperAdmin ? values.data ?? null : null,
-    wip, wipLoading: wipLive.isLoading && !wip, wipRemarks: wipRemarks.data ?? [], wipRemarkHistory: wipRemarkHistory.data ?? [],
+    wip, wipLoading: wipLive.isLoading && !wip, wipTrend: wipTrend.data ?? [], wipRemarks: wipRemarks.data ?? [], wipRemarkHistory: wipRemarkHistory.data ?? [],
     history: history.data ?? [],
     settings: settings.data ?? null,
     days: days.data ?? [],
