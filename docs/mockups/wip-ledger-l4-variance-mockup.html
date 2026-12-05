@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>WIP Ledger L4 Variance Mockup</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#0f172a;--muted:#64748b;--line:#e5e8ee;--soft:#f1f4f8;--green:#16a34a;--blue:#2563eb;--warn:#b45309;--warn-soft:#fef3c7;--bad:#dc2626;--font:'Inter',system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:14px;line-height:1.45;padding:20px 16px 48px}
+.wrap{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
+.note{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--muted);font-size:13px}.note b{color:var(--fg)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px}
+.head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:16px}
+.head h2{margin:0;font-size:18px}
+.stats{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:13px}.stats b{color:var(--fg)}
+.in{color:var(--green)}.out{color:var(--blue)}
+.crumbs{display:flex;gap:6px;flex-wrap:wrap;font-size:12px}.crumbs span{background:#ece9fe;color:#4338ca;padding:4px 10px;border-radius:999px}
+.crumbs .on{outline:2px solid #4338ca}.crumbs .s{background:#dcfce7;color:#15803d}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th,.tbl td{padding:11px 16px;text-align:left;border-top:1px solid var(--line)}
+.tbl th{color:var(--muted);font-weight:500;border-top:0;border-bottom:1px solid var(--line)}
+.tbl .n{text-align:right;font-variant-numeric:tabular-nums}.tbl tr.open td{background:var(--soft);font-weight:500}
+/* variance box */
+.var{margin:0 16px 16px;border:1px solid #f3d27a;background:var(--warn-soft);border-radius:10px;padding:14px 16px}
+.var h3{margin:0 0 10px;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.badge{font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;background:#fff;border:1px solid #f3d27a;color:var(--warn)}
+.cells{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.cell{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.cell small{display:block;color:var(--muted);font-size:12px}.cell b{font-size:18px;font-variant-numeric:tabular-nums}
+.cell.v b{color:var(--warn)}
+.eq{font-size:12px;color:var(--muted);margin-top:8px}
+.ok{border-color:#a7e3bc;background:#e8f6ee}.ok .badge{color:var(--green);border-color:#a7e3bc}
+.foot{padding:0 16px 16px}
+.hint{font-size:12px;color:var(--muted)}
+</style></head><body><div class="wrap">
+<div><h1>WIP Ledger: L4 variance box (mockup)</h1>
+<p class="sub">Real figures for 03 Dec 2026. The box is added only to L4 (Store department + Packing), the level that matches the Daily Closing Report.</p></div>
+<div class="note"><b>How it works:</b> variance = Daily Closing Report (Step 3 + Step 4, bags) − WIP ledger L4 closing at the ledger's <b>To date</b>. The box shows only when a closing report figure exists for that date.</div>
+
+<div class="crumbs"><span>L1. Press</span>→<span>L2. Jorr</span>→<span>L3. Fancy Final + Local Final</span>→<span class="on">L4. Store department + Packing</span>→<span class="s">Sales</span></div>
+
+<div class="card">
+  <div class="head"><h2>L4. Store department + Packing</h2>
+    <div class="stats"><span>From 01 Dec 2026 · To 03 Dec 2026</span><span>Opening: <b>1,081.2</b></span><span>In: <b class="in">59</b></span><span>Out: <b class="out">114.44</b></span><span>Closing: <b>1,025.76</b></span></div></div>
+
+  <div class="var">
+    <h3>Closing check vs Daily Closing Report · 03 Dec 2026 <span class="badge">Variance +7.98 bags</span></h3>
+    <div class="cells">
+      <div class="cell"><small>WIP ledger L4 closing</small><b>1,025.76</b></div>
+      <div class="cell"><small>Step 3 · Final Ball</small><b>336.50</b></div>
+      <div class="cell"><small>Step 4 · Packed Balls</small><b>697.24</b></div>
+      <div class="cell"><small>Report total (3 + 4)</small><b>1,033.74</b></div>
+      <div class="cell v"><small>Variance (report − ledger)</small><b>+7.98</b></div>
+    </div>
+    <div class="eq">336.50 + 697.24 = 1,033.74 &nbsp;·&nbsp; 1,033.74 − 1,025.76 = +7.98 bags (0.8%). Positive = the physical/store closing is higher than the ledger shows. Green when variance is 0.</div>
+  </div>
+
+  <table class="tbl"><thead><tr><th>Date</th><th>Reference</th><th class="n">In</th><th class="n">Out</th><th class="n">Balance</th></tr></thead><tbody>
+  <tr class="open"><td>01 Dec 2026</td><td>Opening Balance</td><td class="n">—</td><td class="n">—</td><td class="n">1,081.2</td></tr>
+  <tr><td>01 Dec 2026</td><td>From Fancy Final + Local Final</td><td class="n in">14</td><td class="n">—</td><td class="n">1,095.2</td></tr>
+  <tr><td>01 Dec 2026</td><td>Sales</td><td class="n">—</td><td class="n out">56.42</td><td class="n">1,038.78</td></tr>
+  <tr><td>02 Dec 2026</td><td>From Fancy Final + Local Final</td><td class="n in">23</td><td class="n">—</td><td class="n">1,061.78</td></tr>
+  <tr><td>02 Dec 2026</td><td>Sales</td><td class="n">—</td><td class="n out">41.94</td><td class="n">1,019.84</td></tr>
+  <tr><td>03 Dec 2026</td><td>From Fancy Final + Local Final</td><td class="n in">22</td><td class="n">—</td><td class="n">1,041.84</td></tr>
+  <tr><td>03 Dec 2026</td><td>Sales</td><td class="n">—</td><td class="n out">16.08</td><td class="n">1,025.76</td></tr>
+  </tbody></table>
+  <div class="foot"></div>
+</div>
+
+<div class="card" style="padding:16px"><b>Other states of the box</b>
+  <div class="var ok" style="margin:12px 0 8px"><h3>Closing check vs Daily Closing Report · <span class="badge">Matches (0.00)</span></h3><div class="hint">Shown green when the ledger and the report agree.</div></div>
+  <div class="hint">If the To date has no closing figures yet, the box shows "No closing report data for this date" in grey. Super admin and approvers only, same as other valuation figures.</div>
+</div>
+</div></body></html>
