@@ -27,6 +27,7 @@ import {
   type ReportStatus,
   type StageKey,
   type WipLevelKey,
+  type WipRemarkHistory,
   WIP_TOLERANCE,
 } from "@/hooks/useStockClosingReport";
 
@@ -53,6 +54,78 @@ function StatusBadge({ status, className }: { status: ReportStatus; className?: 
 }
 
 type Line = { physical: string; remark: string };
+
+const UR_MONTHS = ["جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون", "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"];
+const urDate = (d: string) => { const x = parseISO(d); return `${format(x, "dd")} ${UR_MONTHS[x.getMonth()]} ${format(x, "yyyy")}`; };
+const TAG_CATEGORIES = new Set(["cpa", "leak", "lot"]);
+
+type WipRemarkBoxProps = {
+  levelKey: WipLevelKey; label: string; over: boolean; editable: boolean; dateStr: string;
+  text: string; onText: (v: string) => void;
+  saved: { remark: string; updated_at: string; updater: { full_name: string | null } | null } | undefined;
+  history: WipRemarkHistory[]; pending: boolean; onSave: () => void;
+};
+
+/** Variance remark, written in Urdu (or English): a text box until saved, then the saved remark with Edit and History. */
+function WipRemarkBox({ levelKey, label, over, editable, dateStr, text, onText, saved, history, pending, onSave }: WipRemarkBoxProps) {
+  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const hasSaved = !!saved?.remark;
+
+  if (hasSaved && !editing) {
+    return (
+      <div dir="rtl" lang="ur" className="font-urdu mt-3 space-y-1 text-right leading-[2.1]">
+        <div className="rounded-md border bg-background px-3 py-2">
+          <p className="m-0 whitespace-pre-wrap">{saved!.remark}</p>
+          <small className="text-xs text-muted-foreground">
+            Save کرنے والا: {saved!.updater?.full_name ?? "—"} · {format(new Date(saved!.updated_at), "dd MMM yyyy, HH:mm")}
+            {editable && <> · <button type="button" className="text-primary underline" onClick={() => setEditing(true)}>Edit</button></>}
+            {history.length > 0 && <> · <button type="button" className="text-primary underline" onClick={() => setShowHistory((v) => !v)}>History ({history.length})</button></>}
+          </small>
+        </div>
+        {showHistory && (
+          <ul dir="ltr" className="m-0 list-none space-y-1 rounded-md border bg-background p-2 text-left text-xs leading-normal text-muted-foreground">
+            {history.map((h) => (
+              <li key={h.id}><span className="font-medium text-foreground">{h.actor?.full_name ?? "—"}</span> · {format(new Date(h.created_at), "dd MMM yyyy, HH:mm")}<br />{h.remark}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
+  if (!editable) {
+    return <p className="mt-3 text-xs text-muted-foreground">No variance remark.</p>;
+  }
+  if (!over && !hasSaved && !adding) {
+    return (
+      <button type="button" className="mt-3 text-sm text-primary underline" onClick={() => setAdding(true)}>
+        Add remark (optional)
+      </button>
+    );
+  }
+  const unchanged = text.trim() === (saved?.remark ?? "").trim();
+  return (
+    <div dir="rtl" lang="ur" className="font-urdu mt-3 space-y-1 text-right">
+      <Label htmlFor={`wip-${levelKey}`} className="text-xs font-semibold">
+        فرق کا ریمارک {over && <span className="text-red-600">*</span>}{" "}
+        {over && <span className="font-normal text-muted-foreground">(فرق {WIP_TOLERANCE} بیگ سے زیادہ ہو تو لکھنا ضروری ہے)</span>}
+      </Label>
+      <Textarea
+        id={`wip-${levelKey}`} rows={2} value={text} dir="rtl" className="font-urdu leading-[2]"
+        onChange={(e) => onText(e.target.value)}
+        placeholder="رپورٹ اور لیجر میں فرق کیوں ہے؟ مثلاً ریکارڈ نہ ہونے والا سیمپل، گنتی کا فرق، دیر سے اندراج"
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" disabled={pending || !text.trim() || unchanged}
+          onClick={() => { onSave(); setEditing(false); }}>
+          Save
+        </Button>
+        <span className="text-xs text-muted-foreground">{label} کے لیے محفوظ · {urDate(dateStr)}</span>
+      </div>
+    </div>
+  );
+}
 
 export default function DailyClosingReportPage() {
   const [params, setParams] = useSearchParams();
@@ -162,7 +235,7 @@ export default function DailyClosingReportPage() {
     <ERPLayout>
       <div className="space-y-4">
         <PageHeader
-          title="Daily Closing Report"
+          title="DAILY CLOSING REPORT"
           description="Confirm the day's closing for Coly, Jorr, Final Ball and Packed Balls, then submit for approval"
           icon={ClipboardCheck}
         >
@@ -196,12 +269,20 @@ export default function DailyClosingReportPage() {
                     {dayRow.due_kind && ` · ${DUE_LABEL[dayRow.due_kind]}`}
                   </span>
                 )}
-                {report && locked && (
-                  <span className="text-muted-foreground">
-                    {report.submitter?.full_name ? `Submitted by ${report.submitter.full_name}` : "Submitted"} {stamp(report.submitted_at)}
-                    {status === "approved" && ` · Approved${report.reviewer?.full_name ? ` by ${report.reviewer.full_name}` : ""} ${stamp(report.reviewed_at)}`}
+                <span className="flex flex-col leading-tight">
+                  <span className="text-xs text-muted-foreground">Submitted by</span>
+                  <span className="font-semibold">
+                    {report && locked ? (report.submitter?.full_name ?? "—") : "—"}
+                    {report && locked && report.submitted_at && <span className="font-normal text-muted-foreground"> · {stamp(report.submitted_at)}</span>}
                   </span>
-                )}
+                </span>
+                <span className="flex flex-col leading-tight">
+                  <span className="text-xs text-muted-foreground">Approved by</span>
+                  <span className="font-semibold">
+                    {status === "approved" ? (report?.reviewer?.full_name ?? "—") : status === "submitted" ? "Waiting for approval" : "—"}
+                    {status === "approved" && report?.reviewed_at && <span className="font-normal text-muted-foreground"> · {stamp(report.reviewed_at)}</span>}
+                  </span>
+                </span>
                 {locked && (
                   <span className="flex items-center gap-1 text-muted-foreground">
                     <Lock className="h-3.5 w-3.5" /> Stock closing for this day is locked
@@ -433,70 +514,179 @@ export default function DailyClosingReportPage() {
                 )}
 
                 {r.wip && (
-                  <Card>
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-base">WIP check</CardTitle>
+                  <div className="space-y-3">
+                    <div>
+                      <h2 className="text-base font-semibold">WIP check</h2>
                       <p className="text-sm text-muted-foreground">
                         Report closing against the WIP ledger closing for the same day, in bags. A remark is needed when the difference is more than {WIP_TOLERANCE} bags.
                       </p>
-                    </CardHeader>
-                    <CardContent className="grid gap-3 lg:grid-cols-3">
-                      {r.wip.levels.map((l) => {
-                        const over = Math.abs(l.variance) > WIP_TOLERANCE;
-                        const text = wipText[l.key] ?? "";
-                        const pct = l.ledger_closing ? Math.abs(l.variance / l.ledger_closing) * 100 : 0;
-                        const saved = r.wipRemarks.find((x) => x.level_key === l.key);
-                        return (
-                          <div key={l.key} className={cn("space-y-3 rounded-lg border p-3", over ? "border-amber-300 bg-amber-50/60" : "border-green-300 bg-green-50/60")}>
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold">{l.label}</span>
-                              <Badge variant="outline" className={cn("border-transparent", over ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800")}>
-                                {over ? `Variance ${l.variance > 0 ? "+" : ""}${num(l.variance)}` : `Within ${WIP_TOLERANCE} bags`}
-                              </Badge>
-                            </div>
-                            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-                              <span className="text-muted-foreground">Ledger opening</span><span className="text-right tabular-nums">{num(l.opening)}</span>
-                              <span className="text-muted-foreground">In</span><span className="text-right tabular-nums text-green-700">{num(l.in)}</span>
-                              <span className="text-muted-foreground">Out</span><span className="text-right tabular-nums text-blue-700">{num(l.out)}</span>
-                              {l.adjustment !== 0 && <><span className="text-muted-foreground">Adjustment</span><span className="text-right tabular-nums">{num(l.adjustment)}</span></>}
-                              <span className="text-muted-foreground">Ledger closing</span><span className="text-right font-semibold tabular-nums">{num(l.ledger_closing)}</span>
-                              <span className="text-muted-foreground">
-                                {l.key === "final" ? "Report (Step 3 + 4)" : l.key === "coly" ? "Report (Step 1)" : "Report (Step 2)"}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      {["COLY", "JORR BALLS", "FINAL BALLS"].map((n) => (
+                        <span key={n} className="flex items-center gap-2">
+                          <span className="rounded-full border-2 border-indigo-600 bg-indigo-50 px-3 py-1 text-indigo-700">{n}</span>
+                          <span className="text-muted-foreground">→</span>
+                        </span>
+                      ))}
+                      <span className="rounded-full bg-green-100 px-3 py-1 text-green-700">Sales</span>
+                    </div>
+                    {r.wip.levels.map((l) => {
+                      const over = Math.abs(l.variance) > WIP_TOLERANCE;
+                      const pct = l.ledger_closing ? Math.abs(l.variance / l.ledger_closing) * 100 : 0;
+                      const sgn = (n: number) => `${n > 0 ? "+" : ""}${num(n)}`;
+                      const saved = r.wipRemarks.find((x) => x.level_key === l.key);
+                      const stepKeys: StageKey[] = l.key === "final" ? ["final", "packed"] : [l.key as StageKey];
+                      const stageTables = stepKeys.map((k) => {
+                        const meta = STAGES.find((x) => x.key === k);
+                        const items = [...(figures?.stages.find((x) => x.key === k)?.items ?? [])]
+                          .filter((i) => i.closing !== 0)
+                          .sort((x, y) => y.closing - x.closing || x.code.localeCompare(y.code));
+                        return { k, step: meta?.step ?? "", name: meta?.name ?? "", items, total: items.reduce((a, i) => a + i.closing, 0) };
+                      });
+                      const s3 = stageTables.find((t) => t.k === "final")?.total ?? 0;
+                      const s4 = stageTables.find((t) => t.k === "packed")?.total ?? 0;
+                      const note = l.key === "final" ? "\"lot\" = lot-category items counted in Step 4." : l.key === "jorr" ? "Includes standard, leak and CPA categories." : "Includes standard and CPA categories.";
+                      return (
+                        <Card key={l.key} className={cn(over ? "border-amber-300" : "border-green-300")}>
+                          <CardHeader className="pb-2">
+                            <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
+                              <span>{l.label}</span>
+                              <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-normal text-muted-foreground">
+                                {r.wip!.from_date && <span>From {format(parseISO(r.wip!.from_date), "dd MMM yyyy")} · To {format(parseISO(dateStr), "dd MMM yyyy")}</span>}
+                                <span>Opening: <b className="text-foreground">{num(l.ledger?.opening ?? l.opening)}</b></span>
+                                <span>In: <b className="text-green-600">{num(l.ledger ? l.ledger.rows.reduce((a, x) => a + x.in, 0) : l.in)}</b></span>
+                                <span>Out: <b className="text-blue-600">{num(l.ledger ? l.ledger.rows.reduce((a, x) => a + x.out, 0) : l.out)}</b></span>
+                                <span>Closing: <b className="text-foreground">{num(l.ledger_closing)}</b></span>
                               </span>
-                              <span className="text-right font-semibold tabular-nums">{num(l.report_total)}</span>
-                              <span className="text-muted-foreground">Variance</span>
-                              <span className={cn("text-right tabular-nums", over ? "font-semibold text-red-600" : "")}>
-                                {l.variance > 0 ? "+" : ""}{num(l.variance)}{l.variance !== 0 && ` (${pct.toFixed(1)}%)`}
-                              </span>
-                            </div>
-                            <div className="space-y-1">
-                              <Label className="text-xs" htmlFor={`wip-${l.key}`}>
-                                Variance remark{over && <span className="text-red-600"> *</span>}
-                              </Label>
-                              <Textarea
-                                id={`wip-${l.key}`} rows={2} disabled={!editable} value={text}
-                                onChange={(e) => setWipText((m) => ({ ...m, [l.key]: e.target.value }))}
-                                placeholder={editable ? (over ? "Why is the report different from the ledger?" : "Optional") : "No remark."}
+                            </CardTitle>
+                          </CardHeader>
+                          <CardContent className="space-y-4">
+                            <div className={cn("rounded-lg border p-3", over ? "border-amber-300 bg-amber-50/60" : "border-green-300 bg-green-50/60")}>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-medium">Closing check vs Daily Closing Report · {format(parseISO(dateStr), "dd MMM yyyy")}</span>
+                                <Badge variant="outline" className={cn("border-transparent", over ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800")}>
+                                  {over ? `Variance ${sgn(l.variance)} bags` : l.variance === 0 ? "Matches (0.00)" : `Within ${WIP_TOLERANCE} bags (${sgn(l.variance)})`}
+                                </Badge>
+                              </div>
+                              <div className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-5">
+                                <div className="rounded-md border bg-background p-2">
+                                  <div className="text-xs text-muted-foreground">{l.label} ledger closing</div>
+                                  <div className="text-lg font-bold tabular-nums">{num(l.ledger_closing)}</div>
+                                </div>
+                                {l.key === "final" ? (
+                                  <>
+                                    <div className="rounded-md border bg-background p-2"><div className="text-xs text-muted-foreground">Step 3 · Final Ball</div><div className="text-lg font-bold tabular-nums">{num(s3)}</div></div>
+                                    <div className="rounded-md border bg-background p-2"><div className="text-xs text-muted-foreground">Step 4 · Packed Balls</div><div className="text-lg font-bold tabular-nums">{num(s4)}</div></div>
+                                    <div className="rounded-md border bg-background p-2"><div className="text-xs text-muted-foreground">Report total (3 + 4)</div><div className="text-lg font-bold tabular-nums">{num(l.report_total)}</div></div>
+                                  </>
+                                ) : (
+                                  <div className="rounded-md border bg-background p-2">
+                                    <div className="text-xs text-muted-foreground">{l.key === "coly" ? "Step 1 · Coly" : "Step 2 · Jorr"} (report total)</div>
+                                    <div className="text-lg font-bold tabular-nums">{num(l.report_total)}</div>
+                                  </div>
+                                )}
+                                <div className="rounded-md border bg-background p-2">
+                                  <div className="text-xs text-muted-foreground">Variance (report − ledger)</div>
+                                  <div className={cn("text-lg font-bold tabular-nums", over ? "text-amber-700" : "")}>{sgn(l.variance)}</div>
+                                </div>
+                              </div>
+                              <p className="mt-2 text-xs text-muted-foreground">
+                                {l.key === "final" && <>{num(s3)} + {num(s4)} = {num(l.report_total)} · </>}
+                                {num(l.report_total)} − {num(l.ledger_closing)} = {sgn(l.variance)} bags ({pct.toFixed(1)}%).{" "}
+                                {l.variance > 0 ? "Positive = the report closing is higher than the ledger shows." : l.variance < 0 ? "Negative = the ledger shows more WIP than the closing report counted." : ""}
+                              </p>
+                              <WipRemarkBox
+                                levelKey={l.key as WipLevelKey} label={l.label} over={over} editable={editable} dateStr={dateStr}
+                                text={wipText[l.key] ?? ""} onText={(v) => setWipText((m) => ({ ...m, [l.key]: v }))}
+                                saved={saved} history={r.wipRemarkHistory.filter((h) => h.level_key === l.key)}
+                                pending={r.saveWipRemark.isPending}
+                                onSave={() => run(r.saveWipRemark.mutateAsync({ level: l.key as WipLevelKey, remark: wipText[l.key] ?? "" }), "Remark saved")}
                               />
-                              {saved && saved.remark && (
-                                <p className="text-xs text-muted-foreground">
-                                  Saved{saved.updater?.full_name ? ` by ${saved.updater.full_name}` : ""} {stamp(saved.updated_at)}
-                                </p>
-                              )}
-                              {editable && (text !== (savedWip[l.key] ?? "")) && (
-                                <Button
-                                  size="sm" variant="outline" disabled={r.saveWipRemark.isPending}
-                                  onClick={() => run(r.saveWipRemark.mutateAsync({ level: l.key as WipLevelKey, remark: text }), "Remark saved")}
-                                >
-                                  Save
-                                </Button>
-                              )}
                             </div>
-                          </div>
-                        );
-                      })}
-                    </CardContent>
-                  </Card>
+
+                            {l.ledger && (
+                              <div className="overflow-x-auto rounded-md border">
+                                <Table>
+                                  <TableHeader>
+                                    <TableRow>
+                                      <TableHead className="w-32">Date</TableHead>
+                                      <TableHead>Reference</TableHead>
+                                      <TableHead className="text-right">In</TableHead>
+                                      <TableHead className="text-right">Out</TableHead>
+                                      <TableHead className="text-right">Balance</TableHead>
+                                    </TableRow>
+                                  </TableHeader>
+                                  <TableBody>
+                                    <TableRow className="bg-muted/40 font-medium">
+                                      <TableCell>{format(parseISO(r.wip!.from_date ?? dateStr), "dd MMM yyyy")}</TableCell>
+                                      <TableCell>Opening Balance</TableCell>
+                                      <TableCell className="text-right text-muted-foreground">—</TableCell>
+                                      <TableCell className="text-right text-muted-foreground">—</TableCell>
+                                      <TableCell className="text-right tabular-nums">{num(l.ledger.opening)}</TableCell>
+                                    </TableRow>
+                                    {l.ledger.rows.map((x, idx) => (
+                                      <TableRow key={idx}>
+                                        <TableCell>{format(parseISO(x.date), "dd MMM yyyy")}</TableCell>
+                                        <TableCell>{x.ref}</TableCell>
+                                        <TableCell className="text-right tabular-nums text-green-600">{x.in ? num(x.in) : "—"}</TableCell>
+                                        <TableCell className="text-right tabular-nums text-blue-600">{x.out ? num(x.out) : "—"}</TableCell>
+                                        <TableCell className="text-right tabular-nums">{num(x.balance)}</TableCell>
+                                      </TableRow>
+                                    ))}
+                                  </TableBody>
+                                </Table>
+                              </div>
+                            )}
+
+                            <details className="rounded-md border" open>
+                              <summary className="cursor-pointer px-3 py-2 text-sm font-medium">
+                                Closing data · {format(parseISO(dateStr), "dd MMM yyyy")}{" "}
+                                <span className="font-normal text-muted-foreground">(from Daily Closing Report, bags)</span>
+                              </summary>
+                              <div className="grid gap-4 px-3 pb-3 md:grid-cols-[repeat(auto-fit,minmax(320px,1fr))]">
+                                {stageTables.map((t) => (
+                                  <div key={t.k}>
+                                    <div className="mb-1 flex justify-between text-sm font-semibold">
+                                      <span>{t.step} · {t.name}</span><span className="tabular-nums">{num(t.total)}</span>
+                                    </div>
+                                    <Table>
+                                      <TableHeader>
+                                        <TableRow>
+                                          <TableHead>Code</TableHead><TableHead>Item</TableHead><TableHead className="text-right">Closing</TableHead>
+                                        </TableRow>
+                                      </TableHeader>
+                                      <TableBody>
+                                        {t.items.map((i) => (
+                                          <TableRow key={i.planning_item_id}>
+                                            <TableCell className="font-medium">{i.code}</TableCell>
+                                            <TableCell>
+                                              {i.name}
+                                              {i.category && TAG_CATEGORIES.has(i.category) && (
+                                                <Badge variant="outline" className="ml-1.5 border-transparent bg-sky-100 px-1.5 py-0 text-[11px] font-normal text-sky-800">{i.category}</Badge>
+                                              )}
+                                            </TableCell>
+                                            <TableCell className="text-right tabular-nums">{num(i.closing)}</TableCell>
+                                          </TableRow>
+                                        ))}
+                                        {t.items.length === 0 && (
+                                          <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">No items with closing stock.</TableCell></TableRow>
+                                        )}
+                                        <TableRow className="bg-muted/40 font-semibold">
+                                          <TableCell colSpan={2}>Total · {t.items.length} items</TableCell>
+                                          <TableCell className="text-right tabular-nums">{num(t.total)}</TableCell>
+                                        </TableRow>
+                                      </TableBody>
+                                    </Table>
+                                  </div>
+                                ))}
+                              </div>
+                              <p className="px-3 pb-3 text-xs text-muted-foreground">Items with zero closing are hidden. {note}</p>
+                            </details>
+                          </CardContent>
+                        </Card>
+                      );
+                    })}
+                  </div>
                 )}
 
                 <Card>
