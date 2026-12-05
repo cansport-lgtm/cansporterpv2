@@ -65,6 +65,7 @@ export type ClosingReport = {
   totals: Record<StageKey, number> | null;
   wip_snapshot: WipCheck | null;
   submitted_at: string | null;
+  submitted_by: string | null;
   reviewed_at: string | null;
   review_note: string | null;
   submitter: { full_name: string | null } | null;
@@ -200,7 +201,7 @@ export function useStockClosingReport(dateStr: string) {
     queryFn: async () => {
       const { data, error } = await db
         .from("stock_closing_reports")
-        .select("report_date, overall_remark, confirmed_stages, status, snapshot, totals, wip_snapshot, submitted_at, reviewed_at, review_note, submitter:app_users!stock_closing_reports_submitted_by_fkey(full_name), reviewer:app_users!stock_closing_reports_reviewed_by_fkey(full_name)")
+        .select("report_date, overall_remark, confirmed_stages, status, snapshot, totals, wip_snapshot, submitted_at, submitted_by, reviewed_at, review_note, submitter:app_users!stock_closing_reports_submitted_by_fkey(full_name), reviewer:app_users!stock_closing_reports_reviewed_by_fkey(full_name)")
         .eq("report_date", dateStr)
         .maybeSingle();
       if (error) throw error;
