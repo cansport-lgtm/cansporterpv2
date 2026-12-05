@@ -101,7 +101,7 @@ export function ClosingApprovalPanel({ date }: { date: Date }) {
               <Button disabled={busy || !hasData || !allConfirmed} onClick={submit}><Send className="mr-1.5 h-4 w-4" /> Submit for approval</Button>
             </>
           )}
-          {status === "submitted" && r.isSuperAdmin && (
+          {status === "submitted" && r.canApprove && (
             <>
               <Button disabled={busy || isOwnSubmission} onClick={() => run(() => r.review.mutateAsync({ approve: true }), "Report approved")}>
                 <CheckCircle2 className="mr-1.5 h-4 w-4" /> Approve
