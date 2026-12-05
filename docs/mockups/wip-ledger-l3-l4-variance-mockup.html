@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>WIP Ledger L3 and L4 Variance Mockup</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;600&display=swap">
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--fg:#0f172a;--muted:#64748b;--line:#e5e8ee;--soft:#f1f4f8;--green:#16a34a;--blue:#2563eb;--warn:#b45309;--warn-soft:#fef3c7;--bad:#dc2626;--font:'Inter',system-ui,sans-serif}
 *{box-sizing:border-box}
@@ -42,6 +42,9 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
 .saved{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .saved p{margin:0 0 4px}.saved small{color:var(--muted)}
 .req{color:var(--bad)}
+.ur{direction:rtl;text-align:right;font-family:'Noto Nastaliq Urdu','Noto Naskh Arabic',serif;line-height:2.1}
+.ur textarea{font-family:inherit;line-height:2}
+.ur .bar{flex-direction:row}
 .cd{border-top:1px solid var(--line)}.cd summary{cursor:pointer;padding:12px 16px;font-weight:600}
 .cdgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;padding:0 16px 12px}
 .cdh{display:flex;justify-content:space-between;font-weight:600;margin-bottom:6px}
@@ -67,10 +70,10 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
       <div class="cell v"><small>Variance (report − ledger)</small><b>−54.66</b></div>
     </div>
     <div class="eq">130.00 − 184.66 = −54.66 bags (29.6% of ledger). Negative = the ledger shows more WIP than the closing report counted.</div>
-    <div class="rem">
-      <label for="vr3">Variance remark <span class="req">*</span> <span class="hint" style="font-weight:400">(required while variance is not 0)</span></label>
-      <textarea id="vr3" placeholder="Why is the report different from the ledger? e.g. unrecorded adjustment, counting difference, late entry"></textarea>
-      <div class="bar"><button class="btn" type="button">Save remark</button><span class="hint">Saved against L3 · 03 Dec 2026</span></div>
+    <div class="rem ur" dir="rtl" lang="ur">
+      <label for="vr3">فرق کا ریمارک <span class="req">*</span> <span class="hint" style="font-weight:400">(جب تک فرق صفر نہ ہو، لکھنا ضروری ہے)</span></label>
+      <textarea id="vr3" placeholder="رپورٹ اور لیجر میں فرق کیوں ہے؟ مثلاً ریکارڈ نہ ہونے والا سیمپل، گنتی کا فرق، دیر سے اندراج"></textarea>
+      <div class="bar"><button class="btn" type="button">ریمارک محفوظ کریں</button><span class="hint">L3 کے لیے محفوظ · 03 دسمبر 2026</span></div>
     </div>
   </div>
 
@@ -106,10 +109,10 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
       <div class="cell v"><small>Variance (report − ledger)</small><b>+7.98</b></div>
     </div>
     <div class="eq">336.50 + 697.24 = 1,033.74 &nbsp;·&nbsp; 1,033.74 − 1,025.76 = +7.98 bags (0.8%). Positive = the physical/store closing is higher than the ledger shows. Green when variance is 0.</div>
-    <div class="rem">
-      <label for="vr">Variance remark <span class="req">*</span> <span class="hint" style="font-weight:400">(required while variance is not 0)</span></label>
-      <textarea id="vr" placeholder="Why is the report different from the ledger? e.g. unrecorded sample, counting difference, late entry"></textarea>
-      <div class="bar"><button class="btn" type="button">Save remark</button><span class="hint">Saved against L4 · 03 Dec 2026</span></div>
+    <div class="rem ur" dir="rtl" lang="ur">
+      <label for="vr">فرق کا ریمارک <span class="req">*</span> <span class="hint" style="font-weight:400">(جب تک فرق صفر نہ ہو، لکھنا ضروری ہے)</span></label>
+      <textarea id="vr" placeholder="رپورٹ اور لیجر میں فرق کیوں ہے؟ مثلاً ریکارڈ نہ ہونے والا سیمپل، گنتی کا فرق، دیر سے اندراج"></textarea>
+      <div class="bar"><button class="btn" type="button">ریمارک محفوظ کریں</button><span class="hint">L4 کے لیے محفوظ · 03 دسمبر 2026</span></div>
     </div>
   </div>
 
@@ -133,7 +136,7 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
 
 <div class="card" style="padding:16px"><b>Other states of the box</b>
   <div class="var" style="margin:12px 0 8px"><h3>Closing check vs Daily Closing Report · 03 Dec 2026 <span class="badge">Variance +7.98 bags</span></h3>
-    <div class="saved"><p>Remark text appears here after saving (sample wording only; real text is typed by the user).</p><small>Saved by Store Incharge · 04 Dec 2026, 10:15 · <a href="#" onclick="return false">Edit</a> · <a href="#" onclick="return false">History (2)</a></small></div>
+    <div class="saved ur" dir="rtl" lang="ur"><p>محفوظ کرنے کے بعد ریمارک کا متن یہاں نظر آئے گا (صرف نمونہ، اصل متن صارف خود لکھے گا)۔</p><small>محفوظ کرنے والا: اسٹور انچارج · 04 دسمبر 2026، 10:15 · <a href="#" onclick="return false">ترمیم</a> · <a href="#" onclick="return false">تاریخ (2)</a></small></div>
     <div class="hint" style="margin-top:8px">Saved state. Editing keeps history: who changed it, when, and the old text.</div></div>
   <div class="var ok" style="margin:12px 0 8px"><h3>Closing check vs Daily Closing Report · <span class="badge">Matches (0.00)</span></h3><div class="hint">Shown green when the ledger and the report agree.</div></div>
   <div class="hint" style="margin-bottom:6px">Tied-out days (variance 0) don't need a remark; the field stays optional.</div>
