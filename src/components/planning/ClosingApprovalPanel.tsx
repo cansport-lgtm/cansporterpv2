@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
-import { useStockClosingReport, type ReportStatus } from "@/hooks/useStockClosingReport";
+import { STAGES, useStockClosingReport, type ReportStatus } from "@/hooks/useStockClosingReport";
 
 const STATUS: Record<ReportStatus, { label: string; badge: string; bar: string }> = {
   missing: { label: "Not submitted", badge: "bg-amber-100 text-amber-800", bar: "border-l-amber-500" },
@@ -67,6 +67,8 @@ export function ClosingApprovalPanel({ date }: { date: Date }) {
   const reviewerName = r.report?.reviewer?.full_name;
   const isOwnSubmission = !!user && r.report?.submitted_by === user.id;
   const hasData = !!r.figures?.stages.some((s) => s.items.length > 0);
+  const confirmed = r.report?.confirmed_stages ?? [];
+  const allConfirmed = STAGES.every((s) => confirmed.includes(s.key));
   const link = `/planning/closing-report?date=${dateStr}`;
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
@@ -96,7 +98,7 @@ export function ClosingApprovalPanel({ date }: { date: Date }) {
           {(status === "missing" || status === "draft" || status === "rejected") && r.canWrite && (
             <>
               <Button asChild variant="outline"><Link to={link}>Open closing report</Link></Button>
-              <Button disabled={busy || !hasData} onClick={submit}><Send className="mr-1.5 h-4 w-4" /> Submit for approval</Button>
+              <Button disabled={busy || !hasData || !allConfirmed} onClick={submit}><Send className="mr-1.5 h-4 w-4" /> Submit for approval</Button>
             </>
           )}
           {status === "submitted" && r.isSuperAdmin && (
@@ -119,6 +121,22 @@ export function ClosingApprovalPanel({ date }: { date: Date }) {
         )}
         {(status === "missing" || status === "draft" || status === "rejected") && r.canWrite && !hasData && (
           <p className="text-sm text-muted-foreground">There is no stock closing entered for this date yet.</p>
+        )}
+        {(status === "missing" || status === "draft" || status === "rejected") && r.canWrite && hasData && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Stages confirmed:</span>
+            {STAGES.map((s) => (
+              <Badge key={s.key} variant="outline" className={cn(confirmed.includes(s.key) ? "border-green-300 text-green-700" : "text-muted-foreground")}>
+                {confirmed.includes(s.key) ? "✓" : "○"} {s.name}
+              </Badge>
+            ))}
+            {!allConfirmed && (
+              <span className="text-muted-foreground">
+                - confirm all four, add a remark where a physical count differs, then submit.{" "}
+                <Link to={link} className="font-medium text-primary underline">Open closing report</Link>
+              </span>
+            )}
+          </div>
         )}
         {status === "rejected" && r.report?.review_note && (
           <p className="rounded-md border border-red-200 bg-red-50 p-2 text-sm text-red-800">
