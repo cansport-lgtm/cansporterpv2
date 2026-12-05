@@ -260,7 +260,7 @@ export function useStockClosingReport(dateStr: string) {
   const wipTrend = useQuery<WipTrendDay[]>({
     queryKey: [...KEY, "wip-trend", dateStr],
     queryFn: async () => {
-      const dates = [3, 2, 1, 0].map((n) => format(subDays(parseISO(dateStr), n), "yyyy-MM-dd"));
+      const dates = [6, 5, 4, 3, 2, 1, 0].map((n) => format(subDays(parseISO(dateStr), n), "yyyy-MM-dd"));
       const [levels, closing] = await Promise.all([
         Promise.all(dates.map((d) => db.rpc("scr_wip_levels", { p_date: d }))),
         db.from("daily_stock_closing").select("closing_date").in("closing_date", dates),
