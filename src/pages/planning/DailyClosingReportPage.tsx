@@ -26,6 +26,8 @@ import {
   type DueKind,
   type ReportStatus,
   type StageKey,
+  type WipLevelKey,
+  WIP_TOLERANCE,
 } from "@/hooks/useStockClosingReport";
 
 const STATUS_META: Record<ReportStatus, { label: string; className: string }> = {
@@ -71,6 +73,7 @@ export default function DailyClosingReportPage() {
   const [confirmed, setConfirmed] = useState<StageKey[]>([]);
   const [overall, setOverall] = useState("");
   const [note, setNote] = useState("");
+  const [wipText, setWipText] = useState<Record<string, string>>({});
 
   // Reload the boxes whenever the day, the figures or the saved report change.
   const confirmedKey = (report?.confirmed_stages ?? []).join(",");
@@ -85,6 +88,16 @@ export default function DailyClosingReportPage() {
     setNote("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateStr, figures, report?.status, report?.overall_remark, confirmedKey]);
+
+  const savedWip = useMemo(() => {
+    const m: Record<string, string> = {};
+    r.wipRemarks.forEach((x) => { m[x.level_key] = x.remark; });
+    return m;
+  }, [r.wipRemarks]);
+  useEffect(() => { setWipText(savedWip); }, [dateStr, savedWip]);
+  const wipRemarkOf = (k: string) => (wipText[k] ?? "").trim();
+  // Levels more than WIP_TOLERANCE bags apart need a remark before the report can be submitted.
+  const wipMissing = (r.wip?.levels ?? []).filter((l) => Math.abs(l.variance) > WIP_TOLERANCE && !wipRemarkOf(l.key)).length;
 
   const run = async (p: Promise<unknown>, ok: string) => {
     try { await p; toast.success(ok); } catch (e) { toast.error(errMsg(e)); }
@@ -115,14 +128,24 @@ export default function DailyClosingReportPage() {
         remark: l.remark,
       })),
     };
-    await run(r.save.mutateAsync(payload), doSubmit ? "Submitted for approval" : "Draft saved");
+    await run(
+      (async () => {
+        for (const l of r.wip?.levels ?? []) {
+          if ((wipText[l.key] ?? "") !== (savedWip[l.key] ?? "")) {
+            await r.saveWipRemark.mutateAsync({ level: l.key as WipLevelKey, remark: wipText[l.key] ?? "" });
+          }
+        }
+        await r.save.mutateAsync(payload);
+      })(),
+      doSubmit ? "Submitted for approval" : "Draft saved",
+    );
   };
 
   const toggleConfirm = (k: StageKey) =>
     setConfirmed((c) => (c.includes(k) ? c.filter((x) => x !== k) : [...c, k]));
 
   const allConfirmed = STAGES.every((s) => confirmed.includes(s.key));
-  const canSubmit = allConfirmed && missingRemarks === 0 && !noClosing;
+  const canSubmit = allConfirmed && missingRemarks === 0 && wipMissing === 0 && !noClosing;
   const current = figures?.stages.find((s) => s.key === stage);
   // Items with nothing in stock stay off the screen, unless the user has already typed a count or remark for them.
   const visibleItems = [...(current?.items ?? [])].filter((i) => {
@@ -409,6 +432,73 @@ export default function DailyClosingReportPage() {
                   </Card>
                 )}
 
+                {r.wip && (
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-base">WIP check</CardTitle>
+                      <p className="text-sm text-muted-foreground">
+                        Report closing against the WIP ledger closing for the same day, in bags. A remark is needed when the difference is more than {WIP_TOLERANCE} bags.
+                      </p>
+                    </CardHeader>
+                    <CardContent className="grid gap-3 lg:grid-cols-3">
+                      {r.wip.levels.map((l) => {
+                        const over = Math.abs(l.variance) > WIP_TOLERANCE;
+                        const text = wipText[l.key] ?? "";
+                        const pct = l.ledger_closing ? Math.abs(l.variance / l.ledger_closing) * 100 : 0;
+                        const saved = r.wipRemarks.find((x) => x.level_key === l.key);
+                        return (
+                          <div key={l.key} className={cn("space-y-3 rounded-lg border p-3", over ? "border-amber-300 bg-amber-50/60" : "border-green-300 bg-green-50/60")}>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold">{l.label}</span>
+                              <Badge variant="outline" className={cn("border-transparent", over ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800")}>
+                                {over ? `Variance ${l.variance > 0 ? "+" : ""}${num(l.variance)}` : `Within ${WIP_TOLERANCE} bags`}
+                              </Badge>
+                            </div>
+                            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                              <span className="text-muted-foreground">Ledger opening</span><span className="text-right tabular-nums">{num(l.opening)}</span>
+                              <span className="text-muted-foreground">In</span><span className="text-right tabular-nums text-green-700">{num(l.in)}</span>
+                              <span className="text-muted-foreground">Out</span><span className="text-right tabular-nums text-blue-700">{num(l.out)}</span>
+                              {l.adjustment !== 0 && <><span className="text-muted-foreground">Adjustment</span><span className="text-right tabular-nums">{num(l.adjustment)}</span></>}
+                              <span className="text-muted-foreground">Ledger closing</span><span className="text-right font-semibold tabular-nums">{num(l.ledger_closing)}</span>
+                              <span className="text-muted-foreground">
+                                {l.key === "final" ? "Report (Step 3 + 4)" : l.key === "coly" ? "Report (Step 1)" : "Report (Step 2)"}
+                              </span>
+                              <span className="text-right font-semibold tabular-nums">{num(l.report_total)}</span>
+                              <span className="text-muted-foreground">Variance</span>
+                              <span className={cn("text-right tabular-nums", over ? "font-semibold text-red-600" : "")}>
+                                {l.variance > 0 ? "+" : ""}{num(l.variance)}{l.variance !== 0 && ` (${pct.toFixed(1)}%)`}
+                              </span>
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs" htmlFor={`wip-${l.key}`}>
+                                Variance remark{over && <span className="text-red-600"> *</span>}
+                              </Label>
+                              <Textarea
+                                id={`wip-${l.key}`} rows={2} disabled={!editable} value={text}
+                                onChange={(e) => setWipText((m) => ({ ...m, [l.key]: e.target.value }))}
+                                placeholder={editable ? (over ? "Why is the report different from the ledger?" : "Optional") : "No remark."}
+                              />
+                              {saved && saved.remark && (
+                                <p className="text-xs text-muted-foreground">
+                                  Saved{saved.updater?.full_name ? ` by ${saved.updater.full_name}` : ""} {stamp(saved.updated_at)}
+                                </p>
+                              )}
+                              {editable && (text !== (savedWip[l.key] ?? "")) && (
+                                <Button
+                                  size="sm" variant="outline" disabled={r.saveWipRemark.isPending}
+                                  onClick={() => run(r.saveWipRemark.mutateAsync({ level: l.key as WipLevelKey, remark: text }), "Remark saved")}
+                                >
+                                  Save
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </CardContent>
+                  </Card>
+                )}
+
                 <Card>
                   <CardHeader className="pb-2"><CardTitle className="text-base">Overall remark</CardTitle></CardHeader>
                   <CardContent className="space-y-3">
@@ -421,6 +511,9 @@ export default function DailyClosingReportPage() {
                         <Button variant="outline" disabled={busy} onClick={() => submit(false)}>Save Draft</Button>
                         <Button disabled={busy || !canSubmit} onClick={() => submit(true)}>Submit for Approval</Button>
                         {!allConfirmed && <span className="text-xs text-muted-foreground">Confirm all four stages to submit.</span>}
+                        {allConfirmed && missingRemarks === 0 && wipMissing > 0 && (
+                          <span className="text-xs text-red-700">{wipMissing} WIP check(s) are more than {WIP_TOLERANCE} bags apart and need a remark.</span>
+                        )}
                         {allConfirmed && missingRemarks > 0 && (
                           <span className="text-xs text-red-700">{missingRemarks} item(s) have a variance but no remark.</span>
                         )}

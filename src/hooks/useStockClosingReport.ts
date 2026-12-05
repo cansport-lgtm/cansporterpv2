@@ -34,6 +34,23 @@ export type ClosingStage = { key: StageKey; name: string; total: number; physica
 /** One day's figures, as returned by scr_figures (also frozen on submit). */
 export type ClosingFigures = { date: string; stages: ClosingStage[] };
 
+/** WIP ledger vs report check, as returned by scr_wip_check (also frozen on submit). */
+export const WIP_TOLERANCE = 2;
+export type WipLevelKey = "coly" | "jorr" | "final";
+export type WipLevel = {
+  key: WipLevelKey;
+  label: string;
+  opening: number;
+  in: number;
+  out: number;
+  adjustment: number;
+  ledger_closing: number;
+  report_total: number;
+  variance: number;
+};
+export type WipCheck = { date: string; levels: WipLevel[] };
+export type WipRemark = { level_key: WipLevelKey; remark: string; updated_at: string; updater: { full_name: string | null } | null };
+
 export type ClosingReport = {
   report_date: string;
   overall_remark: string;
@@ -41,6 +58,7 @@ export type ClosingReport = {
   status: Exclude<ReportStatus, "missing">;
   snapshot: ClosingFigures | null;
   totals: Record<StageKey, number> | null;
+  wip_snapshot: WipCheck | null;
   submitted_at: string | null;
   reviewed_at: string | null;
   review_note: string | null;
@@ -177,7 +195,7 @@ export function useStockClosingReport(dateStr: string) {
     queryFn: async () => {
       const { data, error } = await db
         .from("stock_closing_reports")
-        .select("report_date, overall_remark, confirmed_stages, status, snapshot, totals, submitted_at, reviewed_at, review_note, submitter:app_users!stock_closing_reports_submitted_by_fkey(full_name), reviewer:app_users!stock_closing_reports_reviewed_by_fkey(full_name)")
+        .select("report_date, overall_remark, confirmed_stages, status, snapshot, totals, wip_snapshot, submitted_at, reviewed_at, review_note, submitter:app_users!stock_closing_reports_submitted_by_fkey(full_name), reviewer:app_users!stock_closing_reports_reviewed_by_fkey(full_name)")
         .eq("report_date", dateStr)
         .maybeSingle();
       if (error) throw error;
@@ -211,6 +229,30 @@ export function useStockClosingReport(dateStr: string) {
     },
   });
 
+  // WIP ledger check: live while the report is open, the frozen copy once it is submitted.
+  const wipLive = useQuery<WipCheck>({
+    queryKey: [...KEY, "wip", dateStr],
+    enabled: !report.isLoading && !(locked && report.data?.wip_snapshot),
+    queryFn: async () => {
+      const { data, error } = await db.rpc("scr_wip_check", { p_date: dateStr });
+      if (error) throw error;
+      return data;
+    },
+  });
+  const wip: WipCheck | null = (locked ? report.data?.wip_snapshot : null) ?? wipLive.data ?? null;
+
+  const wipRemarks = useQuery<WipRemark[]>({
+    queryKey: [...KEY, "wip-remarks", dateStr],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("stock_closing_wip_remarks")
+        .select("level_key, remark, updated_at, updater:app_users!stock_closing_wip_remarks_updated_by_fkey(full_name)")
+        .eq("report_date", dateStr);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
   const history = useQuery<ClosingHistory[]>({
     queryKey: [...KEY, "history", dateStr],
     queryFn: async () => {
@@ -240,6 +282,11 @@ export function useStockClosingReport(dateStr: string) {
       }),
     onSuccess: refresh,
   });
+  const saveWipRemark = useMutation({
+    mutationFn: (v: { level: WipLevelKey; remark: string }) =>
+      call("scr_wip_remark_save", { p_date: dateStr, p_level: v.level, p_remark: v.remark }),
+    onSuccess: refresh,
+  });
   const review = useMutation({
     mutationFn: (v: { approve: boolean; note?: string }) =>
       call("scr_review", { p_date: dateStr, p_approve: v.approve, p_note: v.note ?? null }),
@@ -265,9 +312,10 @@ export function useStockClosingReport(dateStr: string) {
     report: report.data ?? null, reportLoading: report.isLoading,
     figures, figuresLoading: live.isLoading && !figures,
     values: isSuperAdmin ? values.data ?? null : null,
+    wip, wipLoading: wipLive.isLoading && !wip, wipRemarks: wipRemarks.data ?? [],
     history: history.data ?? [],
     settings: settings.data ?? null,
     days: days.data ?? [],
-    save, review, reopen, saveSettings,
+    save, saveWipRemark, review, reopen, saveSettings,
   };
 }
