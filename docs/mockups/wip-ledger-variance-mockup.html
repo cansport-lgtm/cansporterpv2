@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>WIP Ledger L3 and L4 Variance Mockup</title>
+<html lang="en"><head><meta charset="utf-8"><title>WIP Ledger Variance Mockup (L2, L3, L4)</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;600&display=swap">
 <style>
@@ -52,11 +52,48 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
 .tag{font-size:11px;background:#e0f2fe;color:#075985;border-radius:999px;padding:1px 7px;margin-left:4px}
 
 </style></head><body><div class="wrap">
-<div><h1>WIP Ledger: L3 and L4 variance boxes (mockup)</h1>
-<p class="sub">Real figures for 03 Dec 2026. L3 (Fancy Final + Local Final) is checked against Step 2 · Jorr. L4 (Store department + Packing) is checked against Step 3 + Step 4.</p></div>
-<div class="note"><b>How it works:</b> variance = Daily Closing Report (L3: Step 2; L4: Step 3 + Step 4, in bags) − WIP ledger closing of that level at the ledger's <b>To date</b>. The box shows only when a closing report figure exists for that date. A remark explains the variance and is stored per level (L3, L4) and date. The ledger date range does not change it.</div>
+<div><h1>WIP Ledger: L2, L3 and L4 variance boxes (mockup)</h1>
+<p class="sub">Real figures for 03 Dec 2026. L2 (Jorr) is checked against Step 1 · Coly. L3 (Fancy Final + Local Final) is checked against Step 2 · Jorr. L4 (Store department + Packing) is checked against Step 3 + Step 4.</p></div>
+<div class="note"><b>How it works:</b> variance = Daily Closing Report (L2: Step 1; L3: Step 2; L4: Step 3 + Step 4, in bags) − WIP ledger closing of that level at the ledger's <b>To date</b>. The box shows only when a closing report figure exists for that date. A remark explains the variance and is stored per level (L2, L3, L4) and date. The ledger date range does not change it.</div>
 
-<div class="crumbs"><span>L1. Press</span>→<span>L2. Jorr</span>→<span class="on">L3. Fancy Final + Local Final</span>→<span class="on">L4. Store department + Packing</span>→<span class="s">Sales</span></div>
+<div class="crumbs"><span>L1. Press</span>→<span class="on">L2. Jorr</span>→<span class="on">L3. Fancy Final + Local Final</span>→<span class="on">L4. Store department + Packing</span>→<span class="s">Sales</span></div>
+
+<div class="card">
+  <div class="head"><h2>L2. Jorr</h2>
+    <div class="stats"><span>From 01 Dec 2026 · To 03 Dec 2026</span><span>Opening: <b>200.59</b></span><span>In: <b class="in">87.39</b></span><span>Out: <b class="out">79.5</b></span><span>Closing: <b>208.48</b></span></div></div>
+
+  <div class="var">
+    <h3>Closing check vs Daily Closing Report · 03 Dec 2026 <span class="badge">Variance −19.01 bags</span></h3>
+    <div class="cells">
+      <div class="cell"><small>WIP ledger L2 closing</small><b>208.48</b></div>
+      <div class="cell"><small>Step 1 · Coly (report total)</small><b>189.47</b></div>
+      <div class="cell v"><small>Variance (report − ledger)</small><b>−19.01</b></div>
+    </div>
+    <div class="eq">189.47 − 208.48 = −19.01 bags (9.1% of ledger). Negative = the ledger shows more WIP than the closing report counted.</div>
+    <div class="rem ur" dir="rtl" lang="ur">
+      <label for="vr2">فرق کا ریمارک <span class="req">*</span> <span class="hint" style="font-weight:400">(جب تک فرق صفر نہ ہو، لکھنا ضروری ہے)</span></label>
+      <textarea id="vr2" placeholder="رپورٹ اور لیجر میں فرق کیوں ہے؟ مثلاً ریکارڈ نہ ہونے والا سیمپل، گنتی کا فرق، دیر سے اندراج"></textarea>
+      <div class="bar"><button class="btn" type="button">ریمارک محفوظ کریں</button><span class="hint">L2 کے لیے محفوظ · 03 دسمبر 2026</span></div>
+    </div>
+  </div>
+
+  <table class="tbl"><thead><tr><th>Date</th><th>Reference</th><th class="n">In</th><th class="n">Out</th><th class="n">Balance</th></tr></thead><tbody>
+  <tr class="open"><td>01 Dec 2026</td><td>Opening Balance</td><td class="n">—</td><td class="n">—</td><td class="n">200.59</td></tr>
+  <tr><td>01 Dec 2026</td><td>From Press</td><td class="n in">33.45</td><td class="n">—</td><td class="n">234.04</td></tr>
+  <tr><td>01 Dec 2026</td><td>To Fancy Final + Local Final</td><td class="n">—</td><td class="n out">27</td><td class="n">207.04</td></tr>
+  <tr><td>02 Dec 2026</td><td>From Press</td><td class="n in">25.95</td><td class="n">—</td><td class="n">232.99</td></tr>
+  <tr><td>02 Dec 2026</td><td>To Fancy Final + Local Final</td><td class="n">—</td><td class="n out">30</td><td class="n">202.99</td></tr>
+  <tr><td>03 Dec 2026</td><td>From Press</td><td class="n in">27.99</td><td class="n">—</td><td class="n">230.98</td></tr>
+  <tr><td>03 Dec 2026</td><td>To Fancy Final + Local Final</td><td class="n">—</td><td class="n out">22.5</td><td class="n">208.48</td></tr>
+  </tbody></table>
+
+  <details class="cd" open><summary>Closing data · 03 Dec 2026 <span class="hint">(from Daily Closing Report, bags)</span></summary>
+    <div class="cdgrid">
+      <div><div class="cdh">Step 1 · Coly <b>189.47</b></div><table class="tbl sm"><thead><tr><th>Code</th><th>Item</th><th class="n">Closing</th></tr></thead><tbody><tr><td>P-18</td><td>CPA FB 72 Coly <span class=tag>cpa</span></td><td class="n">35.50</td></tr><tr><td>P-08</td><td>LB 70 Coly</td><td class="n">34.49</td></tr><tr><td>P-23</td><td>CPA KB 70 Coly <span class=tag>cpa</span></td><td class="n">24.00</td></tr><tr><td>P-25</td><td>CPA LB 70 Coly <span class=tag>cpa</span></td><td class="n">22.00</td></tr><tr><td>P-10</td><td>OX Coly</td><td class="n">15.29</td></tr><tr><td>P-01</td><td>FB 72 Coly</td><td class="n">14.69</td></tr><tr><td>P-34</td><td>CPA VM72 Coly <span class=tag>cpa</span></td><td class="n">13.00</td></tr><tr><td>P-27</td><td>CPA OX Coly <span class=tag>cpa</span></td><td class="n">11.50</td></tr><tr><td>P-24</td><td>CPA KB 72 Coly <span class=tag>cpa</span></td><td class="n">6.00</td></tr><tr><td>P-28</td><td>CPA T70 Coly <span class=tag>cpa</span></td><td class="n">5.00</td></tr><tr><td>P-19</td><td>CPA H70 Coly <span class=tag>cpa</span></td><td class="n">4.50</td></tr><tr><td>P-29</td><td>CPA T72 Coly <span class=tag>cpa</span></td><td class="n">3.50</td></tr><tr class="tot"><td colspan="2">Total · 12 items</td><td class="n">189.47</td></tr></tbody></table></div>
+    </div>
+    <div class="hint" style="padding:0 16px 14px">Items with zero closing are hidden. Includes standard and CPA categories.</div>
+  </details>
+</div>
 
 <div class="card">
   <div class="head"><h2>L3. Fancy Final + Local Final</h2>
