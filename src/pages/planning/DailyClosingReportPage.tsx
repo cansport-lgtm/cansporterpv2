@@ -129,7 +129,7 @@ function WipRemarkBox({ levelKey, label, over, editable, dateStr, text, onText, 
   );
 }
 
-/** Variance (report - ledger) for the last 3 days, with the change from the day before, to see when a gap started or grew. */
+/** Variance (report - ledger) for the last 6 days, with the change from the day before, to see when a gap started or grew. */
 function WipTrend({ days, levelKey, reportDate }: { days: WipTrendDay[]; levelKey: WipLevelKey; reportDate: string }) {
   if (days.length < 2) return null;
   const sgn = (n: number) => `${n > 0 ? "+" : ""}${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
@@ -147,7 +147,7 @@ function WipTrend({ days, levelKey, reportDate }: { days: WipTrendDay[]; levelKe
   return (
     <div className="mt-3 overflow-x-auto rounded-md border bg-background">
       <div className="flex flex-wrap items-center gap-2 border-b px-3 py-1.5 text-xs font-medium">
-        <span>Variance, last 3 days</span>
+        <span>Variance, last 6 days</span>
         {rows.every((x) => !x.over) && rows.some((x) => x.ok) && <span className="font-normal text-green-700">within {WIP_TOLERANCE} bags on all days</span>}
         {rows[0]?.over && <span className="font-normal text-amber-700">already over {WIP_TOLERANCE} bags on {format(parseISO(rows[0].d.date), "dd MMM")} - started earlier</span>}
         {startedHere && <span className="font-normal text-amber-700">went over {WIP_TOLERANCE} bags on {format(parseISO(startedHere.d.date), "dd MMM")}</span>}
