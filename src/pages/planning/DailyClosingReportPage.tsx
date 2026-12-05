@@ -312,7 +312,7 @@ export default function DailyClosingReportPage() {
               <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{report.review_note}</p>
             )}
 
-            {r.isSuperAdmin && status === "submitted" && (
+            {r.canApprove && status === "submitted" && (
               <Card className="border-primary/40 bg-primary/5">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">Review this report</CardTitle>

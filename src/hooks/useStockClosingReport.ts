@@ -115,7 +115,6 @@ export type ClosingValues = {
 
 export type LineInput = { planning_item_id: string; physical_qty: number | null; remark: string };
 
-const WRITER_ROLES = ["closing_data_poster", "operational_manager", "super_admin"];
 const KEY = ["stock-closing-report"];
 
 /** The 30-day status list and the settings (also used by the dashboard widgets). */
@@ -192,9 +191,11 @@ export function useRecentClosingValues(limit = 4) {
 /** One day's report, figures and history, plus the 30-day status list and settings. */
 export function useStockClosingReport(dateStr: string) {
   const queryClient = useQueryClient();
-  const { roles } = useAuth();
+  const { roles, canAccessModule } = useAuth();
   const isSuperAdmin = roles.some((r) => r.role === "super_admin");
-  const canWrite = roles.some((r) => WRITER_ROLES.includes(r.role));
+  // Anyone with Production Planning access can submit, and a different such person can approve.
+  const canWrite = canAccessModule("planning");
+  const canApprove = canWrite;
 
   const report = useQuery<ClosingReport | null>({
     queryKey: [...KEY, "one", dateStr],
@@ -327,7 +328,7 @@ export function useStockClosingReport(dateStr: string) {
   });
 
   return {
-    canWrite, isSuperAdmin,
+    canWrite, canApprove, isSuperAdmin,
     report: report.data ?? null, reportLoading: report.isLoading,
     figures, figuresLoading: live.isLoading && !figures,
     values: isSuperAdmin ? values.data ?? null : null,
