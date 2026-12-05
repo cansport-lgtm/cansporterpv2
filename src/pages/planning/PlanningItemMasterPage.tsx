@@ -100,6 +100,30 @@ export default function PlanningItemMasterPage() {
     },
   });
 
+  // A department's standard unit = the unit most of its existing items use.
+  const { data: deptStandardUnits } = useQuery({
+    queryKey: ["planning-items-dept-units"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("planning_items")
+        .select("department_id, unit")
+        .eq("is_active", true);
+      const counts: Record<string, Record<string, number>> = {};
+      (data || []).forEach((r: any) => {
+        if (!r.department_id || !r.unit) return;
+        counts[r.department_id] ||= {};
+        counts[r.department_id][r.unit] = (counts[r.department_id][r.unit] || 0) + 1;
+      });
+      const result: Record<string, string> = {};
+      Object.entries(counts).forEach(([dept, byUnit]) => {
+        result[dept] = Object.entries(byUnit).sort((a, b) => b[1] - a[1])[0][0];
+      });
+      return result;
+    },
+  });
+
+  const standardUnitFor = (deptId: string) => deptStandardUnits?.[deptId] || "dzns";
+
   // Fetch planning items
   const { data: items, isLoading } = useQuery({
     queryKey: ["planning-items-master", selectedDepartment, stockCategory],
@@ -157,6 +181,7 @@ export default function PlanningItemMasterPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["planning-items-master"] });
+      queryClient.invalidateQueries({ queryKey: ["planning-items-dept-units"] });
       toast.success(editingItem ? "Item updated" : "Item created");
       closeDialog();
     },
@@ -189,7 +214,7 @@ export default function PlanningItemMasterPage() {
       description: "",
       is_active: true,
       threshold_inventory: 0,
-      unit: "dzns",
+      unit: selectedDepartment !== "all" ? standardUnitFor(selectedDepartment) : "dzns",
       costing_value: 0,
       stock_category: "standard",
     });
@@ -361,7 +386,14 @@ export default function PlanningItemMasterPage() {
                 <Label>Department *</Label>
                 <Select
                   value={formData.department_id}
-                  onValueChange={(v) => setFormData({ ...formData, department_id: v })}
+                  onValueChange={(v) =>
+                    setFormData({
+                      ...formData,
+                      department_id: v,
+                      // New items follow the department's standard unit; edits keep their own.
+                      unit: editingItem ? formData.unit : standardUnitFor(v),
+                    })
+                  }
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Select department" />
