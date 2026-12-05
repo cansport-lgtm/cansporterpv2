@@ -23,6 +23,7 @@ export type ClosingItem = {
   code: string;
   name: string;
   unit: string | null;
+  category?: string | null;
   opening: number;
   closing: number;
   physical_qty: number;
@@ -52,6 +53,7 @@ export type WipLevel = {
   ledger?: { opening: number; rows: WipLedgerRow[] } | null;
 };
 export type WipCheck = { date: string; from_date?: string; levels: WipLevel[] };
+export type WipRemarkHistory = { id: string; level_key: WipLevelKey; remark: string; created_at: string; actor: { full_name: string | null } | null };
 export type WipRemark = { level_key: WipLevelKey; remark: string; updated_at: string; updater: { full_name: string | null } | null };
 
 export type ClosingReport = {
@@ -256,6 +258,19 @@ export function useStockClosingReport(dateStr: string) {
     },
   });
 
+  const wipRemarkHistory = useQuery<WipRemarkHistory[]>({
+    queryKey: [...KEY, "wip-remark-history", dateStr],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("stock_closing_wip_remark_history")
+        .select("id, level_key, remark, created_at, actor:app_users!stock_closing_wip_remark_history_actor_id_fkey(full_name)")
+        .eq("report_date", dateStr)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
   const history = useQuery<ClosingHistory[]>({
     queryKey: [...KEY, "history", dateStr],
     queryFn: async () => {
@@ -315,7 +330,7 @@ export function useStockClosingReport(dateStr: string) {
     report: report.data ?? null, reportLoading: report.isLoading,
     figures, figuresLoading: live.isLoading && !figures,
     values: isSuperAdmin ? values.data ?? null : null,
-    wip, wipLoading: wipLive.isLoading && !wip, wipRemarks: wipRemarks.data ?? [],
+    wip, wipLoading: wipLive.isLoading && !wip, wipRemarks: wipRemarks.data ?? [], wipRemarkHistory: wipRemarkHistory.data ?? [],
     history: history.data ?? [],
     settings: settings.data ?? null,
     days: days.data ?? [],

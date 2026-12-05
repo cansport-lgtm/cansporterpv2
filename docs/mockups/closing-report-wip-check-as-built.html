@@ -1,70 +1,188 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Daily Closing Report: WIP check (as built)</title><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Daily Closing Report</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;600&display=swap">
 <style>
-:root{--bg:#f6f7f9;--fg:#0f172a;--mu:#64748b;--line:#e5e8ee;--soft:#f1f4f8;--g:#16a34a;--b:#2563eb}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 Inter,system-ui,sans-serif;padding:20px 16px 48px}
-.wrap{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
-h1{margin:0;font-size:22px}h2{margin:0;font-size:16px}.sub{color:var(--mu);margin:2px 0 0}
-.note{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--mu);font-size:13px}.note b{color:var(--fg)}
-.tabs{display:inline-flex;gap:4px;background:var(--soft);padding:4px;border-radius:10px;width:fit-content}.tabs span{padding:6px 14px;border-radius:7px;color:var(--mu);font-weight:500}.tabs .on{background:#fff;color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.12)}
-.bar{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;gap:16px;flex-wrap:wrap;align-items:center}
-.pill{background:var(--soft);color:var(--mu);font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px}
-.card{background:#fff;border:1px solid var(--line);border-radius:10px}.card.ambb{border-color:#fcd34d}.card.grnb{border-color:#86efac}
-.card header{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:14px 16px 4px}.card h3{margin:0;font-size:16px}
-.hs{display:flex;gap:16px;flex-wrap:wrap;color:var(--mu)}.hs b{color:var(--fg)}
-.in{color:#16a34a}.out{color:#2563eb}b.in,b.out{font-weight:600}
-.body{padding:8px 16px 16px;display:flex;flex-direction:column;gap:14px}
-.vbox{border:1px solid;border-radius:10px;padding:12px}.vbox.amb{border-color:#fcd34d;background:#fffbeb}.vbox.grn{border-color:#86efac;background:#f0fdf4}
-.vh{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.badge{font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px}.badge.amb{background:#fef3c7;color:#92400e}.badge.grn{background:#dcfce7;color:#166534}
-.cells{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:10px 0}
-.cell{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px}.cell small{display:block;color:var(--mu);font-size:12px}.cell b{font-size:18px}.cell i{font-size:12px;color:var(--mu);font-weight:400}.wv{color:#b45309}
-label{display:block;font-size:12px;font-weight:600;margin-bottom:4px}.req{color:#dc2626}
-textarea{width:100%;min-height:56px;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;resize:vertical}
-.lt{font-weight:600}.tw{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
-table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px 12px;text-align:left;border-top:1px solid var(--line)}th{border-top:0;color:var(--mu);font-weight:500;background:#fff}
-.n{text-align:right;font-variant-numeric:tabular-nums}tr.op td{background:var(--soft)}.mu{color:var(--mu);font-weight:400}
-details{border:1px solid var(--line);border-radius:8px}summary{cursor:pointer;padding:8px 12px;font-weight:600}details .tw{border:0;padding:0 12px 12px}
-</style></head><body><div class="wrap">
-<div><h1>Daily Closing Report</h1><p class="sub">Confirm the day's closing for Coly, Jorr, Final Ball and Packed Balls, then submit for approval</p></div>
-<div class="note"><b>As built (not the original mockup).</b> This is what the page now has after the merged WIP check and the ledger and closing-list update on branch <b>claude/wip-check-ledger</b>. Figures are real for 03 Dec 2026. Only the WIP check section is shown; the rest of the page (stage cards, tables, Overall remark, History) is unchanged.</div>
-<div class="tabs"><span class="on">Report</span><span>Last 30 days</span><span>Settings</span></div>
-<div class="bar"><b>Thursday, 03 Dec 2026</b><span class="pill">Not started</span><span class="mu">Submit by 04 Dec 10:00 · Overdue</span></div>
-<div class="note">… stage cards (Step 1 to Step 4) and the stage table appear here, as before …</div>
-<div><h2>WIP check</h2><p class="sub">Report closing against the WIP ledger closing for the same day, in bags. A remark is needed when the difference is more than 2 bags.</p></div>
-<section class="card ambb">
- <header><h3>COLY</h3><div class="hs"><span>Opening: <b>200.59</b></span><span>In: <b class="in">87.39</b></span><span>Out: <b class="out">79.5</b></span><span>Closing: <b>208.48</b></span></div></header>
- <div class="body">
- <div class="vbox amb"><div class="vh"><b>Closing check vs report · 03 Dec 2026</b><span class="badge amb">Variance -19.01 bags</span></div>
-  <div class="cells"><div class="cell"><small>Ledger closing</small><b>208.48</b></div><div class="cell"><small>Report (Step 1)</small><b>189.47</b></div><div class="cell"><small>Variance (report − ledger)</small><b class="wv">-19.01 <i>(9.1%)</i></b></div></div>
-  <label>Variance remark <span class="req">*</span></label><textarea placeholder="Why is the report different from the ledger?"></textarea>
- </div>
- <div class="lt">Ledger · 01 Dec to 03 Dec 2026</div>
- <div class="tw"><table><thead><tr><th style="width:120px">Date</th><th>Reference</th><th class="n">In</th><th class="n">Out</th><th class="n">Balance</th></tr></thead><tbody><tr class="op"><td>01 Dec 2026</td><td>Opening Balance</td><td class="n mu">—</td><td class="n mu">—</td><td class="n">200.59</td></tr><tr><td>01 Dec 2026</td><td>From Press</td><td class="n in">33.45</td><td class="n out">—</td><td class="n">234.04</td></tr><tr><td>01 Dec 2026</td><td>To JORR BALLS</td><td class="n in">—</td><td class="n out">27</td><td class="n">207.04</td></tr><tr><td>02 Dec 2026</td><td>From Press</td><td class="n in">25.95</td><td class="n out">—</td><td class="n">232.99</td></tr><tr><td>02 Dec 2026</td><td>To JORR BALLS</td><td class="n in">—</td><td class="n out">30</td><td class="n">202.99</td></tr><tr><td>03 Dec 2026</td><td>From Press</td><td class="n in">27.99</td><td class="n out">—</td><td class="n">230.98</td></tr><tr><td>03 Dec 2026</td><td>To JORR BALLS</td><td class="n in">—</td><td class="n out">22.5</td><td class="n">208.48</td></tr></tbody></table></div>
- <details open><summary>Closing data · 03 Dec 2026 <span class="mu">(Step 1, bags)</span></summary><div class="tw"><table><thead><tr><th>Code</th><th>Item</th><th class="n">Closing</th></tr></thead><tbody><tr><td><b>P-18</b></td><td>CPA FB 72 Coly</td><td class="n">35.5</td></tr><tr><td><b>P-08</b></td><td>LB 70 Coly</td><td class="n">34.49</td></tr><tr><td><b>P-23</b></td><td>CPA KB 70 Coly</td><td class="n">24</td></tr><tr><td><b>P-25</b></td><td>CPA LB 70 Coly</td><td class="n">22</td></tr><tr><td><b>P-10</b></td><td>OX Coly</td><td class="n">15.29</td></tr><tr><td><b>P-01</b></td><td>FB 72 Coly</td><td class="n">14.69</td></tr><tr><td><b>P-34</b></td><td>CPA VM72 Coly</td><td class="n">13</td></tr><tr><td><b>P-27</b></td><td>CPA OX Coly</td><td class="n">11.5</td></tr><tr><td><b>P-24</b></td><td>CPA KB 72 Coly</td><td class="n">6</td></tr><tr><td><b>P-28</b></td><td>CPA T70 Coly</td><td class="n">5</td></tr><tr><td><b>P-19</b></td><td>CPA H70 Coly</td><td class="n">4.5</td></tr><tr><td><b>P-29</b></td><td>CPA T72 Coly</td><td class="n">3.5</td></tr><tr class="op"><td colspan="2"><b>Total · 12 items</b></td><td class="n"><b>189.47</b></td></tr></tbody></table></div></details>
- </div></section>
-<section class="card ambb">
- <header><h3>JORR BALLS</h3><div class="hs"><span>Opening: <b>164.16</b></span><span>In: <b class="in">79.5</b></span><span>Out: <b class="out">59</b></span><span>Closing: <b>184.66</b></span></div></header>
- <div class="body">
- <div class="vbox amb"><div class="vh"><b>Closing check vs report · 03 Dec 2026</b><span class="badge amb">Variance -54.66 bags</span></div>
-  <div class="cells"><div class="cell"><small>Ledger closing</small><b>184.66</b></div><div class="cell"><small>Report (Step 2)</small><b>130</b></div><div class="cell"><small>Variance (report − ledger)</small><b class="wv">-54.66 <i>(29.6%)</i></b></div></div>
-  <label>Variance remark <span class="req">*</span></label><textarea placeholder="Why is the report different from the ledger?"></textarea>
- </div>
- <div class="lt">Ledger · 01 Dec to 03 Dec 2026</div>
- <div class="tw"><table><thead><tr><th style="width:120px">Date</th><th>Reference</th><th class="n">In</th><th class="n">Out</th><th class="n">Balance</th></tr></thead><tbody><tr class="op"><td>01 Dec 2026</td><td>Opening Balance</td><td class="n mu">—</td><td class="n mu">—</td><td class="n">164.16</td></tr><tr><td>01 Dec 2026</td><td>From COLY</td><td class="n in">27</td><td class="n out">—</td><td class="n">191.16</td></tr><tr><td>01 Dec 2026</td><td>To FINAL BALLS</td><td class="n in">—</td><td class="n out">14</td><td class="n">177.16</td></tr><tr><td>02 Dec 2026</td><td>From COLY</td><td class="n in">30</td><td class="n out">—</td><td class="n">207.16</td></tr><tr><td>02 Dec 2026</td><td>To FINAL BALLS</td><td class="n in">—</td><td class="n out">23</td><td class="n">184.16</td></tr><tr><td>03 Dec 2026</td><td>From COLY</td><td class="n in">22.5</td><td class="n out">—</td><td class="n">206.66</td></tr><tr><td>03 Dec 2026</td><td>To FINAL BALLS</td><td class="n in">—</td><td class="n out">22</td><td class="n">184.66</td></tr></tbody></table></div>
- <details open><summary>Closing data · 03 Dec 2026 <span class="mu">(Step 2, bags)</span></summary><div class="tw"><table><thead><tr><th>Code</th><th>Item</th><th class="n">Closing</th></tr></thead><tbody><tr><td><b>J-02</b></td><td>LB 70 Jorr</td><td class="n">59</td></tr><tr><td><b>J-42</b></td><td>Leak LB 70 Jorr</td><td class="n">36</td></tr><tr><td><b>J-04</b></td><td>FB 72 Jorr</td><td class="n">12.5</td></tr><tr><td><b>J-11</b></td><td>OX Jorr</td><td class="n">7</td></tr><tr><td><b>J-09</b></td><td>VM70 Jorr</td><td class="n">4.5</td></tr><tr><td><b>J-30</b></td><td>CPA VM72 Jorr</td><td class="n">4</td></tr><tr><td><b>J-10</b></td><td>NP72 Jorr</td><td class="n">2</td></tr><tr><td><b>J-06</b></td><td>MB 72 Jorr</td><td class="n">2</td></tr><tr><td><b>J-05</b></td><td>KB 70 Jorr</td><td class="n">1.5</td></tr><tr><td><b>J-07</b></td><td>T70 Jorr</td><td class="n">1</td></tr><tr><td><b>J-08</b></td><td>T72 Jorr</td><td class="n">0.5</td></tr><tr class="op"><td colspan="2"><b>Total · 11 items</b></td><td class="n"><b>130</b></td></tr></tbody></table></div></details>
- </div></section>
-<section class="card ambb">
- <header><h3>FINAL BALLS</h3><div class="hs"><span>Opening: <b>1,081.2</b></span><span>In: <b class="in">59</b></span><span>Out: <b class="out">114.44</b></span><span>Closing: <b>1,025.76</b></span></div></header>
- <div class="body">
- <div class="vbox amb"><div class="vh"><b>Closing check vs report · 03 Dec 2026</b><span class="badge amb">Variance +7.98 bags</span></div>
-  <div class="cells"><div class="cell"><small>Ledger closing</small><b>1,025.76</b></div><div class="cell"><small>Report (Step 3 + Step 4)</small><b>1,033.74</b></div><div class="cell"><small>Variance (report − ledger)</small><b class="wv">+7.98 <i>(0.8%)</i></b></div></div>
-  <label>Variance remark <span class="req">*</span></label><textarea placeholder="Why is the report different from the ledger?"></textarea>
- </div>
- <div class="lt">Ledger · 01 Dec to 03 Dec 2026</div>
- <div class="tw"><table><thead><tr><th style="width:120px">Date</th><th>Reference</th><th class="n">In</th><th class="n">Out</th><th class="n">Balance</th></tr></thead><tbody><tr class="op"><td>01 Dec 2026</td><td>Opening Balance</td><td class="n mu">—</td><td class="n mu">—</td><td class="n">1,081.2</td></tr><tr><td>01 Dec 2026</td><td>From JORR BALLS</td><td class="n in">14</td><td class="n out">—</td><td class="n">1,095.2</td></tr><tr><td>01 Dec 2026</td><td>Sales</td><td class="n in">—</td><td class="n out">56.42</td><td class="n">1,038.78</td></tr><tr><td>02 Dec 2026</td><td>From JORR BALLS</td><td class="n in">23</td><td class="n out">—</td><td class="n">1,061.78</td></tr><tr><td>02 Dec 2026</td><td>Sales</td><td class="n in">—</td><td class="n out">41.94</td><td class="n">1,019.84</td></tr><tr><td>03 Dec 2026</td><td>From JORR BALLS</td><td class="n in">22</td><td class="n out">—</td><td class="n">1,041.84</td></tr><tr><td>03 Dec 2026</td><td>Sales</td><td class="n in">—</td><td class="n out">16.08</td><td class="n">1,025.76</td></tr></tbody></table></div>
- <details open><summary>Closing data · 03 Dec 2026 <span class="mu">(Step 3 + Step 4, bags)</span></summary><div class="tw"><table><thead><tr><th>Code</th><th>Item</th><th>Step</th><th class="n">Closing</th></tr></thead><tbody><tr><td><b>SP BALL</b></td><td>SP BALL</td><td class="mu">Step 4</td><td class="n">445.6</td></tr><tr><td><b>F-04</b></td><td>FB72  Final</td><td class="mu">Step 3</td><td class="n">111</td></tr><tr><td><b>FANCY LOT</b></td><td>FANCY LOT</td><td class="mu">Step 4</td><td class="n">94.32</td></tr><tr><td><b>F-06</b></td><td>MB72 Golden Final</td><td class="mu">Step 3</td><td class="n">39</td></tr><tr><td><b>SPINER</b></td><td>SPINER</td><td class="mu">Step 4</td><td class="n">32.64</td></tr><tr><td><b>F-07</b></td><td>NP72 Yellow Final</td><td class="mu">Step 3</td><td class="n">31</td></tr><tr><td><b>CANCON XTRA</b></td><td>CANCON XTRA</td><td class="mu">Step 4</td><td class="n">26.88</td></tr><tr><td><b>C GRADE STOCK</b></td><td>SCRAP</td><td class="mu">Step 4</td><td class="n">26.4</td></tr><tr><td><b>F-79</b></td><td>Rejection FB72 Yellow Final</td><td class="mu">Step 3</td><td class="n">25</td></tr><tr><td><b>F-78</b></td><td>Rejection FB 72 Peach Final</td><td class="mu">Step 3</td><td class="n">24</td></tr><tr><td><b>F-02</b></td><td>T72 Peach Final</td><td class="mu">Step 3</td><td class="n">18</td></tr><tr><td><b>F-81</b></td><td>Rejection MB72 Golden Final</td><td class="mu">Step 3</td><td class="n">18</td></tr><tr><td><b>OX LOT</b></td><td>OX LOT</td><td class="mu">Step 4</td><td class="n">17.28</td></tr><tr><td><b>A BALL</b></td><td>A BALL</td><td class="mu">Step 4</td><td class="n">16</td></tr><tr><td><b>CANCON GOLD</b></td><td>CANCON GOLD</td><td class="mu">Step 4</td><td class="n">12</td></tr><tr><td><b>F-83</b></td><td>Rejection VM72 Golden Final</td><td class="mu">Step 3</td><td class="n">12</td></tr><tr><td><b>F-16</b></td><td>LB 72 Final</td><td class="mu">Step 3</td><td class="n">11</td></tr><tr><td><b>F-76</b></td><td>Rejection T70 Yellow Final</td><td class="mu">Step 3</td><td class="n">9</td></tr><tr><td><b>F-37</b></td><td>CPA OX Final</td><td class="mu">Step 3</td><td class="n">8</td></tr><tr><td><b>F-80</b></td><td>Rejection KB 70 Yellow Final</td><td class="mu">Step 3</td><td class="n">8</td></tr><tr><td><b>SHOOTER</b></td><td>SHOOTER</td><td class="mu">Step 4</td><td class="n">7.2</td></tr><tr><td><b>F-84</b></td><td>Rejection H70 Shine Final</td><td class="mu">Step 3</td><td class="n">7</td></tr><tr><td><b>PL T70</b></td><td>PL T70</td><td class="mu">Step 4</td><td class="n">5.28</td></tr><tr><td><b>F-33</b></td><td>CPA VM72 Golden Final</td><td class="mu">Step 3</td><td class="n">5</td></tr><tr><td><b>DOLPHIN</b></td><td>DOLPHIN</td><td class="mu">Step 4</td><td class="n">4.8</td></tr><tr><td><b>OX BALL</b></td><td>OX BALL</td><td class="mu">Step 4</td><td class="n">3.92</td></tr><tr><td><b>F-12</b></td><td>OX Final</td><td class="mu">Step 3</td><td class="n">2.5</td></tr><tr><td><b>CANCON PRO 72</b></td><td>CANCON PRO 72</td><td class="mu">Step 4</td><td class="n">2.4</td></tr><tr><td><b>F-01</b></td><td>T70 Yellow Final</td><td class="mu">Step 3</td><td class="n">2</td></tr><tr><td><b>F-08</b></td><td>VM72 Golden Final</td><td class="mu">Step 3</td><td class="n">2</td></tr><tr><td><b>F-77</b></td><td>Rejection T72 Peach Final</td><td class="mu">Step 3</td><td class="n">2</td></tr><tr><td><b>F-26</b></td><td>CPA T70 Yellow Final</td><td class="mu">Step 3</td><td class="n">1</td></tr><tr><td><b>F-56</b></td><td>Leak MB72 Golden Final</td><td class="mu">Step 3</td><td class="n">1</td></tr><tr><td><b>PL FB</b></td><td>PL FB</td><td class="mu">Step 4</td><td class="n">0.96</td></tr><tr><td><b>PL NP 72</b></td><td>PL VM 72</td><td class="mu">Step 4</td><td class="n">0.6</td></tr><tr><td><b>CANCON GAS</b></td><td>CANCON GAS</td><td class="mu">Step 4</td><td class="n">0.48</td></tr><tr><td><b>PL MB</b></td><td>PL KB</td><td class="mu">Step 4</td><td class="n">0.48</td></tr><tr class="op"><td colspan="3"><b>Total · 37 items</b></td><td class="n"><b>1,033.74</b></td></tr></tbody></table></div></details>
- </div></section>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#0f172a;--muted:#64748b;--line:#e5e8ee;--soft:#f1f4f8;--green:#16a34a;--blue:#2563eb;--warn:#b45309;--warn-soft:#fef3c7;--bad:#dc2626;--font:'Inter',system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:14px;line-height:1.45;padding:20px 16px 48px}
+.wrap{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
+.note{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--muted);font-size:13px}.note b{color:var(--fg)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px}
+.head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:16px}
+.head h2{margin:0;font-size:18px}
+.stats{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:13px}.stats b{color:var(--fg)}
+.in{color:var(--green)}.out{color:var(--blue)}
+.crumbs{display:flex;gap:6px;flex-wrap:wrap;font-size:12px}.crumbs span{background:#ece9fe;color:#4338ca;padding:4px 10px;border-radius:999px}
+.crumbs .on{outline:2px solid #4338ca}.crumbs .s{background:#dcfce7;color:#15803d}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th,.tbl td{padding:11px 16px;text-align:left;border-top:1px solid var(--line)}
+.tbl th{color:var(--muted);font-weight:500;border-top:0;border-bottom:1px solid var(--line)}
+.tbl .n{text-align:right;font-variant-numeric:tabular-nums}.tbl tr.open td{background:var(--soft);font-weight:500}
+/* variance box */
+.var{margin:0 16px 16px;border:1px solid #f3d27a;background:var(--warn-soft);border-radius:10px;padding:14px 16px}
+.var h3{margin:0 0 10px;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.badge{font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;background:#fff;border:1px solid #f3d27a;color:var(--warn)}
+.cells{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.cell{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.cell small{display:block;color:var(--muted);font-size:12px}.cell b{font-size:18px;font-variant-numeric:tabular-nums}
+.cell.v b{color:var(--warn)}
+.eq{font-size:12px;color:var(--muted);margin-top:8px}
+.ok{border-color:#a7e3bc;background:#e8f6ee}.ok .badge{color:var(--green);border-color:#a7e3bc}
+.foot{padding:0 16px 16px}
+.hint{font-size:12px;color:var(--muted)}
+.rem{margin-top:12px;border-top:1px dashed #e9c76a;padding-top:12px}
+.rem label{display:block;font-size:12px;font-weight:600;margin-bottom:6px}
+.rem textarea{width:100%;min-height:64px;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;color:var(--fg);resize:vertical}
+.rem textarea:focus-visible,.btn:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.rem .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.btn{font:inherit;font-weight:600;border:0;border-radius:8px;padding:7px 14px;background:var(--green);color:#fff;cursor:pointer}
+.btn.ghost{background:#fff;color:var(--fg);border:1px solid var(--line)}
+.saved{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.saved p{margin:0 0 4px}.saved small{color:var(--muted)}
+.req{color:var(--bad)}
+.sbar{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;padding:12px 16px}
+.sbar .k{display:block;font-size:12px;color:var(--muted)}.sbar .v{font-weight:600}
+.st{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--soft);color:var(--muted)}
+.st.sub{background:#e0f2fe;color:#075985;border-color:#bae6fd}.st.ok{background:#e8f6ee;color:#15803d;border-color:#a7e3bc}
+.sl{font-size:12px;color:var(--muted);margin:0 0 6px}
 
-<div class="note">… Overall remark, Save Draft / Submit for Approval buttons and History follow. Submit stays disabled until every variance over 2 bags has a remark …</div>
+.ur{direction:rtl;text-align:right;font-family:'Noto Nastaliq Urdu','Noto Naskh Arabic',serif;line-height:2.1}
+.ur textarea{font-family:inherit;line-height:2}
+.ur .bar{flex-direction:row}
+.cd{border-top:1px solid var(--line)}.cd summary{cursor:pointer;padding:12px 16px;font-weight:600}
+.cdgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;padding:0 16px 12px}
+.cdh{display:flex;justify-content:space-between;font-weight:600;margin-bottom:6px}
+.tbl.sm th,.tbl.sm td{padding:6px 10px;font-size:13px}.tbl.sm tr.tot td{font-weight:700;background:var(--soft)}
+.tag{font-size:11px;background:#e0f2fe;color:#075985;border-radius:999px;padding:1px 7px;margin-left:4px}
+
+</style></head><body><div class="wrap">
+<div><h1>DAILY CLOSING REPORT</h1>
+<p class="sub">Real figures for 03 Dec 2026. COLY is checked against Step 1 · Coly. JORR BALLS is checked against Step 2 · Jorr. FINAL BALLS is checked against Step 3 + Step 4.</p></div>
+<div class="card">
+  <div class="sbar">
+    <div><span class="k">Report date</span><span class="v">Thursday, 03 Dec 2026</span></div>
+    <div><span class="k">Status</span><span class="st">Not started</span></div>
+    <div><span class="k">Submitted by</span><span class="v">—</span></div>
+    <div><span class="k">Approved by</span><span class="v">—</span></div>
+  </div>
+</div>
+<div class="note"><b>As built.</b> This page now matches the original mockup. Figures are real for 03 Dec 2026. In the app the sections sit below the stage cards and stage table of the Daily Closing Report page, and the Overall remark, Save Draft / Submit buttons and History follow them. The strip at the top is the page's own status line.</div>
+
+<div class="crumbs"><span class="on">COLY</span>→<span class="on">JORR BALLS</span>→<span class="on">FINAL BALLS</span>→<span class="s">Sales</span></div>
+
+<div class="card">
+  <div class="head"><h2>COLY</h2>
+    <div class="stats"><span>From 01 Dec 2026 · To 03 Dec 2026</span><span>Opening: <b>200.59</b></span><span>In: <b class="in">87.39</b></span><span>Out: <b class="out">79.5</b></span><span>Closing: <b>208.48</b></span></div></div>
+
+  <div class="var">
+    <h3>Closing check vs Daily Closing Report · 03 Dec 2026 <span class="badge">Variance −19.01 bags</span></h3>
+    <div class="cells">
+      <div class="cell"><small>COLY ledger closing</small><b>208.48</b></div>
+      <div class="cell"><small>Step 1 · Coly (report total)</small><b>189.47</b></div>
+      <div class="cell v"><small>Variance (report − ledger)</small><b>−19.01</b></div>
+    </div>
+    <div class="eq">189.47 − 208.48 = −19.01 bags (9.1% of ledger). Negative = the ledger shows more WIP than the closing report counted.</div>
+    <div class="rem ur" dir="rtl" lang="ur">
+      <label for="vr2">فرق کا ریمارک <span class="req">*</span> <span class="hint" style="font-weight:400">(فرق 2 بیگ سے زیادہ ہو تو لکھنا ضروری ہے)</span></label>
+      <textarea id="vr2" placeholder="رپورٹ اور لیجر میں فرق کیوں ہے؟ مثلاً ریکارڈ نہ ہونے والا سیمپل، گنتی کا فرق، دیر سے اندراج"></textarea>
+      <div class="bar"><button class="btn" type="button">Save</button><span class="hint">COLY کے لیے محفوظ · 03 دسمبر 2026</span></div>
+    </div>
+  </div>
+
+  <table class="tbl"><thead><tr><th>Date</th><th>Reference</th><th class="n">In</th><th class="n">Out</th><th class="n">Balance</th></tr></thead><tbody>
+  <tr class="open"><td>01 Dec 2026</td><td>Opening Balance</td><td class="n">—</td><td class="n">—</td><td class="n">200.59</td></tr>
+  <tr><td>01 Dec 2026</td><td>From Press</td><td class="n in">33.45</td><td class="n">—</td><td class="n">234.04</td></tr>
+  <tr><td>01 Dec 2026</td><td>To JORR BALLS</td><td class="n">—</td><td class="n out">27</td><td class="n">207.04</td></tr>
+  <tr><td>02 Dec 2026</td><td>From Press</td><td class="n in">25.95</td><td class="n">—</td><td class="n">232.99</td></tr>
+  <tr><td>02 Dec 2026</td><td>To JORR BALLS</td><td class="n">—</td><td class="n out">30</td><td class="n">202.99</td></tr>
+  <tr><td>03 Dec 2026</td><td>From Press</td><td class="n in">27.99</td><td class="n">—</td><td class="n">230.98</td></tr>
+  <tr><td>03 Dec 2026</td><td>To JORR BALLS</td><td class="n">—</td><td class="n out">22.5</td><td class="n">208.48</td></tr>
+  </tbody></table>
+
+  <details class="cd" open><summary>Closing data · 03 Dec 2026 <span class="hint">(from Daily Closing Report, bags)</span></summary>
+    <div class="cdgrid">
+      <div><div class="cdh">Step 1 · Coly <b>189.47</b></div><table class="tbl sm"><thead><tr><th>Code</th><th>Item</th><th class="n">Closing</th></tr></thead><tbody><tr><td>P-18</td><td>CPA FB 72 Coly <span class=tag>cpa</span></td><td class="n">35.50</td></tr><tr><td>P-08</td><td>LB 70 Coly</td><td class="n">34.49</td></tr><tr><td>P-23</td><td>CPA KB 70 Coly <span class=tag>cpa</span></td><td class="n">24.00</td></tr><tr><td>P-25</td><td>CPA LB 70 Coly <span class=tag>cpa</span></td><td class="n">22.00</td></tr><tr><td>P-10</td><td>OX Coly</td><td class="n">15.29</td></tr><tr><td>P-01</td><td>FB 72 Coly</td><td class="n">14.69</td></tr><tr><td>P-34</td><td>CPA VM72 Coly <span class=tag>cpa</span></td><td class="n">13.00</td></tr><tr><td>P-27</td><td>CPA OX Coly <span class=tag>cpa</span></td><td class="n">11.50</td></tr><tr><td>P-24</td><td>CPA KB 72 Coly <span class=tag>cpa</span></td><td class="n">6.00</td></tr><tr><td>P-28</td><td>CPA T70 Coly <span class=tag>cpa</span></td><td class="n">5.00</td></tr><tr><td>P-19</td><td>CPA H70 Coly <span class=tag>cpa</span></td><td class="n">4.50</td></tr><tr><td>P-29</td><td>CPA T72 Coly <span class=tag>cpa</span></td><td class="n">3.50</td></tr><tr class="tot"><td colspan="2">Total · 12 items</td><td class="n">189.47</td></tr></tbody></table></div>
+    </div>
+    <div class="hint" style="padding:0 16px 14px">Items with zero closing are hidden. Includes standard and CPA categories.</div>
+  </details>
+</div>
+
+<div class="card">
+  <div class="head"><h2>JORR BALLS</h2>
+    <div class="stats"><span>From 01 Dec 2026 · To 03 Dec 2026</span><span>Opening: <b>164.16</b></span><span>In: <b class="in">79.5</b></span><span>Out: <b class="out">59</b></span><span>Closing: <b>184.66</b></span></div></div>
+
+  <div class="var">
+    <h3>Closing check vs Daily Closing Report · 03 Dec 2026 <span class="badge">Variance −54.66 bags</span></h3>
+    <div class="cells">
+      <div class="cell"><small>JORR BALLS ledger closing</small><b>184.66</b></div>
+      <div class="cell"><small>Step 2 · Jorr (report total)</small><b>130.00</b></div>
+      <div class="cell v"><small>Variance (report − ledger)</small><b>−54.66</b></div>
+    </div>
+    <div class="eq">130.00 − 184.66 = −54.66 bags (29.6% of ledger). Negative = the ledger shows more WIP than the closing report counted.</div>
+    <div class="rem ur" dir="rtl" lang="ur">
+      <label for="vr3">فرق کا ریمارک <span class="req">*</span> <span class="hint" style="font-weight:400">(فرق 2 بیگ سے زیادہ ہو تو لکھنا ضروری ہے)</span></label>
+      <textarea id="vr3" placeholder="رپورٹ اور لیجر میں فرق کیوں ہے؟ مثلاً ریکارڈ نہ ہونے والا سیمپل، گنتی کا فرق، دیر سے اندراج"></textarea>
+      <div class="bar"><button class="btn" type="button">Save</button><span class="hint">JORR BALLS کے لیے محفوظ · 03 دسمبر 2026</span></div>
+    </div>
+  </div>
+
+  <table class="tbl"><thead><tr><th>Date</th><th>Reference</th><th class="n">In</th><th class="n">Out</th><th class="n">Balance</th></tr></thead><tbody>
+  <tr class="open"><td>01 Dec 2026</td><td>Opening Balance</td><td class="n">—</td><td class="n">—</td><td class="n">164.16</td></tr>
+  <tr><td>01 Dec 2026</td><td>From COLY</td><td class="n in">27</td><td class="n">—</td><td class="n">191.16</td></tr>
+  <tr><td>01 Dec 2026</td><td>To FINAL BALLS</td><td class="n">—</td><td class="n out">14</td><td class="n">177.16</td></tr>
+  <tr><td>02 Dec 2026</td><td>From COLY</td><td class="n in">30</td><td class="n">—</td><td class="n">207.16</td></tr>
+  <tr><td>02 Dec 2026</td><td>To FINAL BALLS</td><td class="n">—</td><td class="n out">23</td><td class="n">184.16</td></tr>
+  <tr><td>03 Dec 2026</td><td>From COLY</td><td class="n in">22.5</td><td class="n">—</td><td class="n">206.66</td></tr>
+  <tr><td>03 Dec 2026</td><td>To FINAL BALLS</td><td class="n">—</td><td class="n out">22</td><td class="n">184.66</td></tr>
+  </tbody></table>
+
+  <details class="cd" open><summary>Closing data · 03 Dec 2026 <span class="hint">(from Daily Closing Report, bags)</span></summary>
+    <div class="cdgrid">
+      <div><div class="cdh">Step 2 · Jorr <b>130.00</b></div><table class="tbl sm"><thead><tr><th>Code</th><th>Item</th><th class="n">Closing</th></tr></thead><tbody><tr><td>J-02</td><td>LB 70 Jorr</td><td class="n">59.00</td></tr><tr><td>J-42</td><td>Leak LB 70 Jorr <span class=tag>leak</span></td><td class="n">36.00</td></tr><tr><td>J-04</td><td>FB 72 Jorr</td><td class="n">12.50</td></tr><tr><td>J-11</td><td>OX Jorr</td><td class="n">7.00</td></tr><tr><td>J-09</td><td>VM70 Jorr</td><td class="n">4.50</td></tr><tr><td>J-30</td><td>CPA VM72 Jorr <span class=tag>cpa</span></td><td class="n">4.00</td></tr><tr><td>J-10</td><td>NP72 Jorr</td><td class="n">2.00</td></tr><tr><td>J-06</td><td>MB 72 Jorr</td><td class="n">2.00</td></tr><tr><td>J-05</td><td>KB 70 Jorr</td><td class="n">1.50</td></tr><tr><td>J-07</td><td>T70 Jorr</td><td class="n">1.00</td></tr><tr><td>J-08</td><td>T72 Jorr</td><td class="n">0.50</td></tr><tr class="tot"><td colspan="2">Total · 11 items</td><td class="n">130.00</td></tr></tbody></table></div>
+    </div>
+    <div class="hint" style="padding:0 16px 14px">Items with zero closing are hidden. Includes standard, leak and CPA categories.</div>
+  </details>
+</div>
+
+<div class="card">
+  <div class="head"><h2>FINAL BALLS</h2>
+    <div class="stats"><span>From 01 Dec 2026 · To 03 Dec 2026</span><span>Opening: <b>1,081.2</b></span><span>In: <b class="in">59</b></span><span>Out: <b class="out">114.44</b></span><span>Closing: <b>1,025.76</b></span></div></div>
+
+  <div class="var">
+    <h3>Closing check vs Daily Closing Report · 03 Dec 2026 <span class="badge">Variance +7.98 bags</span></h3>
+    <div class="cells">
+      <div class="cell"><small>FINAL BALLS ledger closing</small><b>1,025.76</b></div>
+      <div class="cell"><small>Step 3 · Final Ball</small><b>336.50</b></div>
+      <div class="cell"><small>Step 4 · Packed Balls</small><b>697.24</b></div>
+      <div class="cell"><small>Report total (3 + 4)</small><b>1,033.74</b></div>
+      <div class="cell v"><small>Variance (report − ledger)</small><b>+7.98</b></div>
+    </div>
+    <div class="eq">336.50 + 697.24 = 1,033.74 &nbsp;·&nbsp; 1,033.74 − 1,025.76 = +7.98 bags (0.8%). Positive = the physical/store closing is higher than the ledger shows. Green when the variance is within 2 bags.</div>
+    <div class="rem ur" dir="rtl" lang="ur">
+      <label for="vr">فرق کا ریمارک <span class="req">*</span> <span class="hint" style="font-weight:400">(فرق 2 بیگ سے زیادہ ہو تو لکھنا ضروری ہے)</span></label>
+      <textarea id="vr" placeholder="رپورٹ اور لیجر میں فرق کیوں ہے؟ مثلاً ریکارڈ نہ ہونے والا سیمپل، گنتی کا فرق، دیر سے اندراج"></textarea>
+      <div class="bar"><button class="btn" type="button">Save</button><span class="hint">FINAL BALLS کے لیے محفوظ · 03 دسمبر 2026</span></div>
+    </div>
+  </div>
+
+  <table class="tbl"><thead><tr><th>Date</th><th>Reference</th><th class="n">In</th><th class="n">Out</th><th class="n">Balance</th></tr></thead><tbody>
+  <tr class="open"><td>01 Dec 2026</td><td>Opening Balance</td><td class="n">—</td><td class="n">—</td><td class="n">1,081.2</td></tr>
+  <tr><td>01 Dec 2026</td><td>From JORR BALLS</td><td class="n in">14</td><td class="n">—</td><td class="n">1,095.2</td></tr>
+  <tr><td>01 Dec 2026</td><td>Sales</td><td class="n">—</td><td class="n out">56.42</td><td class="n">1,038.78</td></tr>
+  <tr><td>02 Dec 2026</td><td>From JORR BALLS</td><td class="n in">23</td><td class="n">—</td><td class="n">1,061.78</td></tr>
+  <tr><td>02 Dec 2026</td><td>Sales</td><td class="n">—</td><td class="n out">41.94</td><td class="n">1,019.84</td></tr>
+  <tr><td>03 Dec 2026</td><td>From JORR BALLS</td><td class="n in">22</td><td class="n">—</td><td class="n">1,041.84</td></tr>
+  <tr><td>03 Dec 2026</td><td>Sales</td><td class="n">—</td><td class="n out">16.08</td><td class="n">1,025.76</td></tr>
+  </tbody></table>
+  <details class="cd" open><summary>Closing data · 03 Dec 2026 <span class="hint">(from Daily Closing Report, bags)</span></summary>
+    <div class="cdgrid">
+      <div><div class="cdh">Step 3 · Final Ball <b>336.50</b></div><table class="tbl sm"><thead><tr><th>Code</th><th>Item</th><th class="n">Closing</th></tr></thead><tbody><tr><td>F-04</td><td>FB72  Final</td><td class="n">111.00</td></tr><tr><td>F-06</td><td>MB72 Golden Final</td><td class="n">39.00</td></tr><tr><td>F-07</td><td>NP72 Yellow Final</td><td class="n">31.00</td></tr><tr><td>F-79</td><td>Rejection FB72 Yellow Final</td><td class="n">25.00</td></tr><tr><td>F-78</td><td>Rejection FB 72 Peach Final</td><td class="n">24.00</td></tr><tr><td>F-02</td><td>T72 Peach Final</td><td class="n">18.00</td></tr><tr><td>F-81</td><td>Rejection MB72 Golden Final</td><td class="n">18.00</td></tr><tr><td>F-83</td><td>Rejection VM72 Golden Final</td><td class="n">12.00</td></tr><tr><td>F-16</td><td>LB 72 Final</td><td class="n">11.00</td></tr><tr><td>F-76</td><td>Rejection T70 Yellow Final</td><td class="n">9.00</td></tr><tr><td>F-80</td><td>Rejection KB 70 Yellow Final</td><td class="n">8.00</td></tr><tr><td>F-37</td><td>CPA OX Final</td><td class="n">8.00</td></tr><tr><td>F-84</td><td>Rejection H70 Shine Final</td><td class="n">7.00</td></tr><tr><td>F-33</td><td>CPA VM72 Golden Final</td><td class="n">5.00</td></tr><tr><td>F-12</td><td>OX Final</td><td class="n">2.50</td></tr><tr><td>F-08</td><td>VM72 Golden Final</td><td class="n">2.00</td></tr><tr><td>F-77</td><td>Rejection T72 Peach Final</td><td class="n">2.00</td></tr><tr><td>F-01</td><td>T70 Yellow Final</td><td class="n">2.00</td></tr><tr><td>F-26</td><td>CPA T70 Yellow Final</td><td class="n">1.00</td></tr><tr><td>F-56</td><td>Leak MB72 Golden Final</td><td class="n">1.00</td></tr><tr class="tot"><td colspan="2">Total · 20 items</td><td class="n">336.50</td></tr></tbody></table></div>
+      <div><div class="cdh">Step 4 · Packed Balls <b>697.24</b></div><table class="tbl sm"><thead><tr><th>Code</th><th>Item</th><th class="n">Closing</th></tr></thead><tbody><tr><td>SP BALL</td><td>SP BALL</td><td class="n">445.60</td></tr><tr><td>FANCY LOT</td><td>FANCY LOT <span class="tag">lot</span></td><td class="n">94.32</td></tr><tr><td>SPINER</td><td>SPINER</td><td class="n">32.64</td></tr><tr><td>CANCON XTRA</td><td>CANCON XTRA</td><td class="n">26.88</td></tr><tr><td>C GRADE STOCK</td><td>SCRAP</td><td class="n">26.40</td></tr><tr><td>OX LOT</td><td>OX LOT <span class="tag">lot</span></td><td class="n">17.28</td></tr><tr><td>A BALL</td><td>A BALL</td><td class="n">16.00</td></tr><tr><td>CANCON GOLD</td><td>CANCON GOLD</td><td class="n">12.00</td></tr><tr><td>SHOOTER</td><td>SHOOTER</td><td class="n">7.20</td></tr><tr><td>PL T70</td><td>PL T70</td><td class="n">5.28</td></tr><tr><td>DOLPHIN</td><td>DOLPHIN</td><td class="n">4.80</td></tr><tr><td>OX BALL</td><td>OX BALL</td><td class="n">3.92</td></tr><tr><td>CANCON PRO 72</td><td>CANCON PRO 72</td><td class="n">2.40</td></tr><tr><td>PL FB</td><td>PL FB</td><td class="n">0.96</td></tr><tr><td>PL NP 72</td><td>PL VM 72</td><td class="n">0.60</td></tr><tr><td>CANCON GAS</td><td>CANCON GAS</td><td class="n">0.48</td></tr><tr><td>PL MB</td><td>PL KB</td><td class="n">0.48</td></tr><tr class="tot"><td colspan="2">Total · 17 items</td><td class="n">697.24</td></tr></tbody></table></div>
+    </div>
+    <div class="hint" style="padding:0 16px 14px">Items with zero closing are hidden. "lot" = lot-category items counted in Step 4.</div>
+  </details>
+</div>
+
 </div></body></html>
