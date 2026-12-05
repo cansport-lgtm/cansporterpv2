@@ -32,10 +32,20 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
 .ok{border-color:#a7e3bc;background:#e8f6ee}.ok .badge{color:var(--green);border-color:#a7e3bc}
 .foot{padding:0 16px 16px}
 .hint{font-size:12px;color:var(--muted)}
+.rem{margin-top:12px;border-top:1px dashed #e9c76a;padding-top:12px}
+.rem label{display:block;font-size:12px;font-weight:600;margin-bottom:6px}
+.rem textarea{width:100%;min-height:64px;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;color:var(--fg);resize:vertical}
+.rem textarea:focus-visible,.btn:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.rem .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.btn{font:inherit;font-weight:600;border:0;border-radius:8px;padding:7px 14px;background:var(--green);color:#fff;cursor:pointer}
+.btn.ghost{background:#fff;color:var(--fg);border:1px solid var(--line)}
+.saved{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.saved p{margin:0 0 4px}.saved small{color:var(--muted)}
+.req{color:var(--bad)}
 </style></head><body><div class="wrap">
 <div><h1>WIP Ledger: L4 variance box (mockup)</h1>
 <p class="sub">Real figures for 03 Dec 2026. The box is added only to L4 (Store department + Packing), the level that matches the Daily Closing Report.</p></div>
-<div class="note"><b>How it works:</b> variance = Daily Closing Report (Step 3 + Step 4, bags) − WIP ledger L4 closing at the ledger's <b>To date</b>. The box shows only when a closing report figure exists for that date.</div>
+<div class="note"><b>How it works:</b> variance = Daily Closing Report (Step 3 + Step 4, bags) − WIP ledger L4 closing at the ledger's <b>To date</b>. The box shows only when a closing report figure exists for that date. A remark explains the variance and is stored per level and date. The ledger date range does not change it.</div>
 
 <div class="crumbs"><span>L1. Press</span>→<span>L2. Jorr</span>→<span>L3. Fancy Final + Local Final</span>→<span class="on">L4. Store department + Packing</span>→<span class="s">Sales</span></div>
 
@@ -53,6 +63,11 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
       <div class="cell v"><small>Variance (report − ledger)</small><b>+7.98</b></div>
     </div>
     <div class="eq">336.50 + 697.24 = 1,033.74 &nbsp;·&nbsp; 1,033.74 − 1,025.76 = +7.98 bags (0.8%). Positive = the physical/store closing is higher than the ledger shows. Green when variance is 0.</div>
+    <div class="rem">
+      <label for="vr">Variance remark <span class="req">*</span> <span class="hint" style="font-weight:400">(required while variance is not 0)</span></label>
+      <textarea id="vr" placeholder="Why is the report different from the ledger? e.g. unrecorded sample, counting difference, late entry"></textarea>
+      <div class="bar"><button class="btn" type="button">Save remark</button><span class="hint">Saved against L4 · 03 Dec 2026</span></div>
+    </div>
   </div>
 
   <table class="tbl"><thead><tr><th>Date</th><th>Reference</th><th class="n">In</th><th class="n">Out</th><th class="n">Balance</th></tr></thead><tbody>
@@ -68,7 +83,11 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
 </div>
 
 <div class="card" style="padding:16px"><b>Other states of the box</b>
+  <div class="var" style="margin:12px 0 8px"><h3>Closing check vs Daily Closing Report · 03 Dec 2026 <span class="badge">Variance +7.98 bags</span></h3>
+    <div class="saved"><p>Remark text appears here after saving (sample wording only; real text is typed by the user).</p><small>Saved by Store Incharge · 04 Dec 2026, 10:15 · <a href="#" onclick="return false">Edit</a> · <a href="#" onclick="return false">History (2)</a></small></div>
+    <div class="hint" style="margin-top:8px">Saved state. Editing keeps history: who changed it, when, and the old text.</div></div>
   <div class="var ok" style="margin:12px 0 8px"><h3>Closing check vs Daily Closing Report · <span class="badge">Matches (0.00)</span></h3><div class="hint">Shown green when the ledger and the report agree.</div></div>
+  <div class="hint" style="margin-bottom:6px">Tied-out days (variance 0) don't need a remark; the field stays optional.</div>
   <div class="hint">If the To date has no closing figures yet, the box shows "No closing report data for this date" in grey. Super admin and approvers only, same as other valuation figures.</div>
 </div>
 </div></body></html>
