@@ -42,6 +42,12 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
 .saved{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .saved p{margin:0 0 4px}.saved small{color:var(--muted)}
 .req{color:var(--bad)}
+.cd{border-top:1px solid var(--line)}.cd summary{cursor:pointer;padding:12px 16px;font-weight:600}
+.cdgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;padding:0 16px 12px}
+.cdh{display:flex;justify-content:space-between;font-weight:600;margin-bottom:6px}
+.tbl.sm th,.tbl.sm td{padding:6px 10px;font-size:13px}.tbl.sm tr.tot td{font-weight:700;background:var(--soft)}
+.tag{font-size:11px;background:#e0f2fe;color:#075985;border-radius:999px;padding:1px 7px;margin-left:4px}
+
 </style></head><body><div class="wrap">
 <div><h1>WIP Ledger: L4 variance box (mockup)</h1>
 <p class="sub">Real figures for 03 Dec 2026. The box is added only to L4 (Store department + Packing), the level that matches the Daily Closing Report.</p></div>
@@ -79,7 +85,13 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
   <tr><td>03 Dec 2026</td><td>From Fancy Final + Local Final</td><td class="n in">22</td><td class="n">—</td><td class="n">1,041.84</td></tr>
   <tr><td>03 Dec 2026</td><td>Sales</td><td class="n">—</td><td class="n out">16.08</td><td class="n">1,025.76</td></tr>
   </tbody></table>
-  <div class="foot"></div>
+  <details class="cd" open><summary>Closing data · 03 Dec 2026 <span class="hint">(from Daily Closing Report, bags)</span></summary>
+    <div class="cdgrid">
+      <div><div class="cdh">Step 3 · Final Ball <b>336.50</b></div><table class="tbl sm"><thead><tr><th>Code</th><th>Item</th><th class="n">Closing</th></tr></thead><tbody><tr><td>F-04</td><td>FB72  Final</td><td class="n">111.00</td></tr><tr><td>F-06</td><td>MB72 Golden Final</td><td class="n">39.00</td></tr><tr><td>F-07</td><td>NP72 Yellow Final</td><td class="n">31.00</td></tr><tr><td>F-79</td><td>Rejection FB72 Yellow Final</td><td class="n">25.00</td></tr><tr><td>F-78</td><td>Rejection FB 72 Peach Final</td><td class="n">24.00</td></tr><tr><td>F-02</td><td>T72 Peach Final</td><td class="n">18.00</td></tr><tr><td>F-81</td><td>Rejection MB72 Golden Final</td><td class="n">18.00</td></tr><tr><td>F-83</td><td>Rejection VM72 Golden Final</td><td class="n">12.00</td></tr><tr><td>F-16</td><td>LB 72 Final</td><td class="n">11.00</td></tr><tr><td>F-76</td><td>Rejection T70 Yellow Final</td><td class="n">9.00</td></tr><tr><td>F-80</td><td>Rejection KB 70 Yellow Final</td><td class="n">8.00</td></tr><tr><td>F-37</td><td>CPA OX Final</td><td class="n">8.00</td></tr><tr><td>F-84</td><td>Rejection H70 Shine Final</td><td class="n">7.00</td></tr><tr><td>F-33</td><td>CPA VM72 Golden Final</td><td class="n">5.00</td></tr><tr><td>F-12</td><td>OX Final</td><td class="n">2.50</td></tr><tr><td>F-08</td><td>VM72 Golden Final</td><td class="n">2.00</td></tr><tr><td>F-77</td><td>Rejection T72 Peach Final</td><td class="n">2.00</td></tr><tr><td>F-01</td><td>T70 Yellow Final</td><td class="n">2.00</td></tr><tr><td>F-26</td><td>CPA T70 Yellow Final</td><td class="n">1.00</td></tr><tr><td>F-56</td><td>Leak MB72 Golden Final</td><td class="n">1.00</td></tr><tr class="tot"><td colspan="2">Total · 20 items</td><td class="n">336.50</td></tr></tbody></table></div>
+      <div><div class="cdh">Step 4 · Packed Balls <b>697.24</b></div><table class="tbl sm"><thead><tr><th>Code</th><th>Item</th><th class="n">Closing</th></tr></thead><tbody><tr><td>SP BALL</td><td>SP BALL</td><td class="n">445.60</td></tr><tr><td>FANCY LOT</td><td>FANCY LOT <span class="tag">lot</span></td><td class="n">94.32</td></tr><tr><td>SPINER</td><td>SPINER</td><td class="n">32.64</td></tr><tr><td>CANCON XTRA</td><td>CANCON XTRA</td><td class="n">26.88</td></tr><tr><td>C GRADE STOCK</td><td>SCRAP</td><td class="n">26.40</td></tr><tr><td>OX LOT</td><td>OX LOT <span class="tag">lot</span></td><td class="n">17.28</td></tr><tr><td>A BALL</td><td>A BALL</td><td class="n">16.00</td></tr><tr><td>CANCON GOLD</td><td>CANCON GOLD</td><td class="n">12.00</td></tr><tr><td>SHOOTER</td><td>SHOOTER</td><td class="n">7.20</td></tr><tr><td>PL T70</td><td>PL T70</td><td class="n">5.28</td></tr><tr><td>DOLPHIN</td><td>DOLPHIN</td><td class="n">4.80</td></tr><tr><td>OX BALL</td><td>OX BALL</td><td class="n">3.92</td></tr><tr><td>CANCON PRO 72</td><td>CANCON PRO 72</td><td class="n">2.40</td></tr><tr><td>PL FB</td><td>PL FB</td><td class="n">0.96</td></tr><tr><td>PL NP 72</td><td>PL VM 72</td><td class="n">0.60</td></tr><tr><td>CANCON GAS</td><td>CANCON GAS</td><td class="n">0.48</td></tr><tr><td>PL MB</td><td>PL KB</td><td class="n">0.48</td></tr><tr class="tot"><td colspan="2">Total · 17 items</td><td class="n">697.24</td></tr></tbody></table></div>
+    </div>
+    <div class="hint" style="padding:0 16px 14px">Items with zero closing are hidden. "lot" = lot-category items counted in Step 4.</div>
+  </details>
 </div>
 
 <div class="card" style="padding:16px"><b>Other states of the box</b>
