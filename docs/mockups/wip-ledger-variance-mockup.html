@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>WIP Ledger Variance Mockup (L2, L3, L4)</title>
+<html lang="en"><head><meta charset="utf-8"><title>WIP Ledger Variance Mockup</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;600&display=swap">
 <style>
@@ -52,20 +52,20 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
 .tag{font-size:11px;background:#e0f2fe;color:#075985;border-radius:999px;padding:1px 7px;margin-left:4px}
 
 </style></head><body><div class="wrap">
-<div><h1>WIP Ledger: L2, L3 and L4 variance boxes (mockup)</h1>
-<p class="sub">Real figures for 03 Dec 2026. L2 (COLY) is checked against Step 1 · Coly. L3 (Fancy Final + Local Final) is checked against Step 2 · Jorr. L4 (Store department + Packing) is checked against Step 3 + Step 4.</p></div>
-<div class="note"><b>How it works:</b> variance = Daily Closing Report (L2: Step 1; L3: Step 2; L4: Step 3 + Step 4, in bags) − WIP ledger closing of that level at the ledger's <b>To date</b>. The box shows only when a closing report figure exists for that date. A remark explains the variance and is stored per level (L2, L3, L4) and date. The ledger date range does not change it.</div>
+<div><h1>WIP Ledger: COLY, JORR BALLS and FINAL BALLS variance boxes (mockup)</h1>
+<p class="sub">Real figures for 03 Dec 2026. COLY is checked against Step 1 · Coly. JORR BALLS is checked against Step 2 · Jorr. FINAL BALLS is checked against Step 3 + Step 4.</p></div>
+<div class="note"><b>How it works:</b> variance = Daily Closing Report (COLY: Step 1; JORR BALLS: Step 2; FINAL BALLS: Step 3 + Step 4, in bags) − WIP ledger closing of that level at the ledger's <b>To date</b>. The box shows only when a closing report figure exists for that date. A remark explains the variance and is stored per ledger (COLY, JORR BALLS, FINAL BALLS) and date. The ledger date range does not change it.</div>
 
-<div class="crumbs"><span>L1. Press</span>→<span class="on">L2. COLY</span>→<span class="on">L3. Fancy Final + Local Final</span>→<span class="on">L4. Store department + Packing</span>→<span class="s">Sales</span></div>
+<div class="crumbs"><span>Press</span>→<span class="on">COLY</span>→<span class="on">JORR BALLS</span>→<span class="on">FINAL BALLS</span>→<span class="s">Sales</span></div>
 
 <div class="card">
-  <div class="head"><h2>L2. COLY</h2>
+  <div class="head"><h2>COLY</h2>
     <div class="stats"><span>From 01 Dec 2026 · To 03 Dec 2026</span><span>Opening: <b>200.59</b></span><span>In: <b class="in">87.39</b></span><span>Out: <b class="out">79.5</b></span><span>Closing: <b>208.48</b></span></div></div>
 
   <div class="var">
     <h3>Closing check vs Daily Closing Report · 03 Dec 2026 <span class="badge">Variance −19.01 bags</span></h3>
     <div class="cells">
-      <div class="cell"><small>WIP ledger L2 closing</small><b>208.48</b></div>
+      <div class="cell"><small>COLY ledger closing</small><b>208.48</b></div>
       <div class="cell"><small>Step 1 · Coly (report total)</small><b>189.47</b></div>
       <div class="cell v"><small>Variance (report − ledger)</small><b>−19.01</b></div>
     </div>
@@ -73,18 +73,18 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
     <div class="rem ur" dir="rtl" lang="ur">
       <label for="vr2">فرق کا ریمارک <span class="req">*</span> <span class="hint" style="font-weight:400">(فرق 2 بیگ سے زیادہ ہو تو لکھنا ضروری ہے)</span></label>
       <textarea id="vr2" placeholder="رپورٹ اور لیجر میں فرق کیوں ہے؟ مثلاً ریکارڈ نہ ہونے والا سیمپل، گنتی کا فرق، دیر سے اندراج"></textarea>
-      <div class="bar"><button class="btn" type="button">Save</button><span class="hint">L2 کے لیے محفوظ · 03 دسمبر 2026</span></div>
+      <div class="bar"><button class="btn" type="button">Save</button><span class="hint">COLY کے لیے محفوظ · 03 دسمبر 2026</span></div>
     </div>
   </div>
 
   <table class="tbl"><thead><tr><th>Date</th><th>Reference</th><th class="n">In</th><th class="n">Out</th><th class="n">Balance</th></tr></thead><tbody>
   <tr class="open"><td>01 Dec 2026</td><td>Opening Balance</td><td class="n">—</td><td class="n">—</td><td class="n">200.59</td></tr>
   <tr><td>01 Dec 2026</td><td>From Press</td><td class="n in">33.45</td><td class="n">—</td><td class="n">234.04</td></tr>
-  <tr><td>01 Dec 2026</td><td>To Fancy Final + Local Final</td><td class="n">—</td><td class="n out">27</td><td class="n">207.04</td></tr>
+  <tr><td>01 Dec 2026</td><td>To JORR BALLS</td><td class="n">—</td><td class="n out">27</td><td class="n">207.04</td></tr>
   <tr><td>02 Dec 2026</td><td>From Press</td><td class="n in">25.95</td><td class="n">—</td><td class="n">232.99</td></tr>
-  <tr><td>02 Dec 2026</td><td>To Fancy Final + Local Final</td><td class="n">—</td><td class="n out">30</td><td class="n">202.99</td></tr>
+  <tr><td>02 Dec 2026</td><td>To JORR BALLS</td><td class="n">—</td><td class="n out">30</td><td class="n">202.99</td></tr>
   <tr><td>03 Dec 2026</td><td>From Press</td><td class="n in">27.99</td><td class="n">—</td><td class="n">230.98</td></tr>
-  <tr><td>03 Dec 2026</td><td>To Fancy Final + Local Final</td><td class="n">—</td><td class="n out">22.5</td><td class="n">208.48</td></tr>
+  <tr><td>03 Dec 2026</td><td>To JORR BALLS</td><td class="n">—</td><td class="n out">22.5</td><td class="n">208.48</td></tr>
   </tbody></table>
 
   <details class="cd" open><summary>Closing data · 03 Dec 2026 <span class="hint">(from Daily Closing Report, bags)</span></summary>
@@ -96,13 +96,13 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
 </div>
 
 <div class="card">
-  <div class="head"><h2>L3. Fancy Final + Local Final</h2>
+  <div class="head"><h2>JORR BALLS</h2>
     <div class="stats"><span>From 01 Dec 2026 · To 03 Dec 2026</span><span>Opening: <b>164.16</b></span><span>In: <b class="in">79.5</b></span><span>Out: <b class="out">59</b></span><span>Closing: <b>184.66</b></span></div></div>
 
   <div class="var">
     <h3>Closing check vs Daily Closing Report · 03 Dec 2026 <span class="badge">Variance −54.66 bags</span></h3>
     <div class="cells">
-      <div class="cell"><small>WIP ledger L3 closing</small><b>184.66</b></div>
+      <div class="cell"><small>JORR BALLS ledger closing</small><b>184.66</b></div>
       <div class="cell"><small>Step 2 · Jorr (report total)</small><b>130.00</b></div>
       <div class="cell v"><small>Variance (report − ledger)</small><b>−54.66</b></div>
     </div>
@@ -110,18 +110,18 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
     <div class="rem ur" dir="rtl" lang="ur">
       <label for="vr3">فرق کا ریمارک <span class="req">*</span> <span class="hint" style="font-weight:400">(فرق 2 بیگ سے زیادہ ہو تو لکھنا ضروری ہے)</span></label>
       <textarea id="vr3" placeholder="رپورٹ اور لیجر میں فرق کیوں ہے؟ مثلاً ریکارڈ نہ ہونے والا سیمپل، گنتی کا فرق، دیر سے اندراج"></textarea>
-      <div class="bar"><button class="btn" type="button">Save</button><span class="hint">L3 کے لیے محفوظ · 03 دسمبر 2026</span></div>
+      <div class="bar"><button class="btn" type="button">Save</button><span class="hint">JORR BALLS کے لیے محفوظ · 03 دسمبر 2026</span></div>
     </div>
   </div>
 
   <table class="tbl"><thead><tr><th>Date</th><th>Reference</th><th class="n">In</th><th class="n">Out</th><th class="n">Balance</th></tr></thead><tbody>
   <tr class="open"><td>01 Dec 2026</td><td>Opening Balance</td><td class="n">—</td><td class="n">—</td><td class="n">164.16</td></tr>
   <tr><td>01 Dec 2026</td><td>From COLY</td><td class="n in">27</td><td class="n">—</td><td class="n">191.16</td></tr>
-  <tr><td>01 Dec 2026</td><td>To Store department + Packing</td><td class="n">—</td><td class="n out">14</td><td class="n">177.16</td></tr>
+  <tr><td>01 Dec 2026</td><td>To FINAL BALLS</td><td class="n">—</td><td class="n out">14</td><td class="n">177.16</td></tr>
   <tr><td>02 Dec 2026</td><td>From COLY</td><td class="n in">30</td><td class="n">—</td><td class="n">207.16</td></tr>
-  <tr><td>02 Dec 2026</td><td>To Store department + Packing</td><td class="n">—</td><td class="n out">23</td><td class="n">184.16</td></tr>
+  <tr><td>02 Dec 2026</td><td>To FINAL BALLS</td><td class="n">—</td><td class="n out">23</td><td class="n">184.16</td></tr>
   <tr><td>03 Dec 2026</td><td>From COLY</td><td class="n in">22.5</td><td class="n">—</td><td class="n">206.66</td></tr>
-  <tr><td>03 Dec 2026</td><td>To Store department + Packing</td><td class="n">—</td><td class="n out">22</td><td class="n">184.66</td></tr>
+  <tr><td>03 Dec 2026</td><td>To FINAL BALLS</td><td class="n">—</td><td class="n out">22</td><td class="n">184.66</td></tr>
   </tbody></table>
 
   <details class="cd" open><summary>Closing data · 03 Dec 2026 <span class="hint">(from Daily Closing Report, bags)</span></summary>
@@ -133,13 +133,13 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
 </div>
 
 <div class="card">
-  <div class="head"><h2>L4. Store department + Packing</h2>
+  <div class="head"><h2>FINAL BALLS</h2>
     <div class="stats"><span>From 01 Dec 2026 · To 03 Dec 2026</span><span>Opening: <b>1,081.2</b></span><span>In: <b class="in">59</b></span><span>Out: <b class="out">114.44</b></span><span>Closing: <b>1,025.76</b></span></div></div>
 
   <div class="var">
     <h3>Closing check vs Daily Closing Report · 03 Dec 2026 <span class="badge">Variance +7.98 bags</span></h3>
     <div class="cells">
-      <div class="cell"><small>WIP ledger L4 closing</small><b>1,025.76</b></div>
+      <div class="cell"><small>FINAL BALLS ledger closing</small><b>1,025.76</b></div>
       <div class="cell"><small>Step 3 · Final Ball</small><b>336.50</b></div>
       <div class="cell"><small>Step 4 · Packed Balls</small><b>697.24</b></div>
       <div class="cell"><small>Report total (3 + 4)</small><b>1,033.74</b></div>
@@ -149,17 +149,17 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
     <div class="rem ur" dir="rtl" lang="ur">
       <label for="vr">فرق کا ریمارک <span class="req">*</span> <span class="hint" style="font-weight:400">(فرق 2 بیگ سے زیادہ ہو تو لکھنا ضروری ہے)</span></label>
       <textarea id="vr" placeholder="رپورٹ اور لیجر میں فرق کیوں ہے؟ مثلاً ریکارڈ نہ ہونے والا سیمپل، گنتی کا فرق، دیر سے اندراج"></textarea>
-      <div class="bar"><button class="btn" type="button">Save</button><span class="hint">L4 کے لیے محفوظ · 03 دسمبر 2026</span></div>
+      <div class="bar"><button class="btn" type="button">Save</button><span class="hint">FINAL BALLS کے لیے محفوظ · 03 دسمبر 2026</span></div>
     </div>
   </div>
 
   <table class="tbl"><thead><tr><th>Date</th><th>Reference</th><th class="n">In</th><th class="n">Out</th><th class="n">Balance</th></tr></thead><tbody>
   <tr class="open"><td>01 Dec 2026</td><td>Opening Balance</td><td class="n">—</td><td class="n">—</td><td class="n">1,081.2</td></tr>
-  <tr><td>01 Dec 2026</td><td>From Fancy Final + Local Final</td><td class="n in">14</td><td class="n">—</td><td class="n">1,095.2</td></tr>
+  <tr><td>01 Dec 2026</td><td>From JORR BALLS</td><td class="n in">14</td><td class="n">—</td><td class="n">1,095.2</td></tr>
   <tr><td>01 Dec 2026</td><td>Sales</td><td class="n">—</td><td class="n out">56.42</td><td class="n">1,038.78</td></tr>
-  <tr><td>02 Dec 2026</td><td>From Fancy Final + Local Final</td><td class="n in">23</td><td class="n">—</td><td class="n">1,061.78</td></tr>
+  <tr><td>02 Dec 2026</td><td>From JORR BALLS</td><td class="n in">23</td><td class="n">—</td><td class="n">1,061.78</td></tr>
   <tr><td>02 Dec 2026</td><td>Sales</td><td class="n">—</td><td class="n out">41.94</td><td class="n">1,019.84</td></tr>
-  <tr><td>03 Dec 2026</td><td>From Fancy Final + Local Final</td><td class="n in">22</td><td class="n">—</td><td class="n">1,041.84</td></tr>
+  <tr><td>03 Dec 2026</td><td>From JORR BALLS</td><td class="n in">22</td><td class="n">—</td><td class="n">1,041.84</td></tr>
   <tr><td>03 Dec 2026</td><td>Sales</td><td class="n">—</td><td class="n out">16.08</td><td class="n">1,025.76</td></tr>
   </tbody></table>
   <details class="cd" open><summary>Closing data · 03 Dec 2026 <span class="hint">(from Daily Closing Report, bags)</span></summary>
