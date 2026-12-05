@@ -71,7 +71,7 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
     </div>
     <div class="eq">189.47 − 208.48 = −19.01 bags (9.1% of ledger). Negative = the ledger shows more WIP than the closing report counted.</div>
     <div class="rem ur" dir="rtl" lang="ur">
-      <label for="vr2">فرق کا ریمارک <span class="req">*</span> <span class="hint" style="font-weight:400">(جب تک فرق صفر نہ ہو، لکھنا ضروری ہے)</span></label>
+      <label for="vr2">فرق کا ریمارک <span class="req">*</span> <span class="hint" style="font-weight:400">(فرق 2 بیگ سے زیادہ ہو تو لکھنا ضروری ہے)</span></label>
       <textarea id="vr2" placeholder="رپورٹ اور لیجر میں فرق کیوں ہے؟ مثلاً ریکارڈ نہ ہونے والا سیمپل، گنتی کا فرق، دیر سے اندراج"></textarea>
       <div class="bar"><button class="btn" type="button">Save</button><span class="hint">L2 کے لیے محفوظ · 03 دسمبر 2026</span></div>
     </div>
@@ -108,7 +108,7 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
     </div>
     <div class="eq">130.00 − 184.66 = −54.66 bags (29.6% of ledger). Negative = the ledger shows more WIP than the closing report counted.</div>
     <div class="rem ur" dir="rtl" lang="ur">
-      <label for="vr3">فرق کا ریمارک <span class="req">*</span> <span class="hint" style="font-weight:400">(جب تک فرق صفر نہ ہو، لکھنا ضروری ہے)</span></label>
+      <label for="vr3">فرق کا ریمارک <span class="req">*</span> <span class="hint" style="font-weight:400">(فرق 2 بیگ سے زیادہ ہو تو لکھنا ضروری ہے)</span></label>
       <textarea id="vr3" placeholder="رپورٹ اور لیجر میں فرق کیوں ہے؟ مثلاً ریکارڈ نہ ہونے والا سیمپل، گنتی کا فرق، دیر سے اندراج"></textarea>
       <div class="bar"><button class="btn" type="button">Save</button><span class="hint">L3 کے لیے محفوظ · 03 دسمبر 2026</span></div>
     </div>
@@ -145,9 +145,9 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
       <div class="cell"><small>Report total (3 + 4)</small><b>1,033.74</b></div>
       <div class="cell v"><small>Variance (report − ledger)</small><b>+7.98</b></div>
     </div>
-    <div class="eq">336.50 + 697.24 = 1,033.74 &nbsp;·&nbsp; 1,033.74 − 1,025.76 = +7.98 bags (0.8%). Positive = the physical/store closing is higher than the ledger shows. Green when variance is 0.</div>
+    <div class="eq">336.50 + 697.24 = 1,033.74 &nbsp;·&nbsp; 1,033.74 − 1,025.76 = +7.98 bags (0.8%). Positive = the physical/store closing is higher than the ledger shows. Green when the variance is within 2 bags.</div>
     <div class="rem ur" dir="rtl" lang="ur">
-      <label for="vr">فرق کا ریمارک <span class="req">*</span> <span class="hint" style="font-weight:400">(جب تک فرق صفر نہ ہو، لکھنا ضروری ہے)</span></label>
+      <label for="vr">فرق کا ریمارک <span class="req">*</span> <span class="hint" style="font-weight:400">(فرق 2 بیگ سے زیادہ ہو تو لکھنا ضروری ہے)</span></label>
       <textarea id="vr" placeholder="رپورٹ اور لیجر میں فرق کیوں ہے؟ مثلاً ریکارڈ نہ ہونے والا سیمپل، گنتی کا فرق، دیر سے اندراج"></textarea>
       <div class="bar"><button class="btn" type="button">Save</button><span class="hint">L4 کے لیے محفوظ · 03 دسمبر 2026</span></div>
     </div>
@@ -175,8 +175,8 @@ h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
   <div class="var" style="margin:12px 0 8px"><h3>Closing check vs Daily Closing Report · 03 Dec 2026 <span class="badge">Variance +7.98 bags</span></h3>
     <div class="saved ur" dir="rtl" lang="ur"><p>محفوظ کرنے کے بعد ریمارک کا متن یہاں نظر آئے گا (صرف نمونہ، اصل متن صارف خود لکھے گا)۔</p><small>محفوظ کرنے والا: اسٹور انچارج · 04 دسمبر 2026، 10:15 · <a href="#" onclick="return false">ترمیم</a> · <a href="#" onclick="return false">تاریخ (2)</a></small></div>
     <div class="hint" style="margin-top:8px">Saved state. Editing keeps history: who changed it, when, and the old text.</div></div>
-  <div class="var ok" style="margin:12px 0 8px"><h3>Closing check vs Daily Closing Report · <span class="badge">Matches (0.00)</span></h3><div class="hint">Shown green when the ledger and the report agree.</div></div>
-  <div class="hint" style="margin-bottom:6px">Tied-out days (variance 0) don't need a remark; the field stays optional.</div>
+  <div class="var ok" style="margin:12px 0 8px"><h3>Closing check vs Daily Closing Report · <span class="badge">Within 2 bags (+1.20)</span></h3><div class="hint">Shown green when the difference is 2 bags or less (sample figure). The remark box is hidden behind an optional "Add remark" link.</div></div>
+  <div class="hint" style="margin-bottom:6px">Rule: a remark is required only when the difference is more than 2 bags (either direction). Up to 2 bags it is optional. Save is disabled until the remark is filled in.</div>
   <div class="hint">If the To date has no closing figures yet, the box shows "No closing report data for this date" in grey. Super admin and approvers only, same as other valuation figures.</div>
 </div>
 </div></body></html>
