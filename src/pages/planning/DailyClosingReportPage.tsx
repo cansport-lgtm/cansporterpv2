@@ -1,3 +1,4 @@
+import { useAuth } from "@/contexts/AuthContext";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { format, parseISO, subDays } from "date-fns";
@@ -133,7 +134,9 @@ export default function DailyClosingReportPage() {
   const setDate = (d: string) => d && setParams({ date: d }, { replace: true });
 
   const r = useStockClosingReport(dateStr);
+  const { user: authUser } = useAuth();
   const { report, figures, values } = r;
+  const ownSubmission = !!authUser && report?.submitted_by === authUser.id;
   const status: ReportStatus = report?.status ?? "missing";
   const editable = r.canWrite && (status === "missing" || status === "draft" || status === "rejected");
   const locked = status === "submitted" || status === "approved";
@@ -316,13 +319,14 @@ export default function DailyClosingReportPage() {
                   {values && <p className="text-sm text-muted-foreground">Closing value {rs(values.total)}: {STAGES.map((s) => `${s.name} ${rs(values.stages[s.key])}`).join(" · ")}</p>}
                 </CardHeader>
                 <CardContent className="space-y-3">
+                  {ownSubmission && <p className="text-sm text-muted-foreground">You submitted this report, so someone else must approve it.</p>}
                   <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Reason (required when sending back)" />
                   <div className="flex flex-wrap gap-2">
-                    <Button disabled={busy} onClick={() => run(r.review.mutateAsync({ approve: true }), "Report approved")}>
+                    <Button disabled={busy || ownSubmission} onClick={() => run(r.review.mutateAsync({ approve: true }), "Report approved")}>
                       <CheckCircle2 className="mr-1.5 h-4 w-4" /> Approve
                     </Button>
                     <Button
-                      variant="outline" className="text-destructive" disabled={busy || !note.trim()}
+                      variant="outline" className="text-destructive" disabled={busy || ownSubmission || !note.trim()}
                       onClick={() => run(r.review.mutateAsync({ approve: false, note }), "Report sent back")}
                     >
                       <XCircle className="mr-1.5 h-4 w-4" /> Reject and send back
