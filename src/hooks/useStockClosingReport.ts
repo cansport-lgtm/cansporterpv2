@@ -37,6 +37,7 @@ export type ClosingFigures = { date: string; stages: ClosingStage[] };
 /** WIP ledger vs report check, as returned by scr_wip_check (also frozen on submit). */
 export const WIP_TOLERANCE = 2;
 export type WipLevelKey = "coly" | "jorr" | "final";
+export type WipLedgerRow = { date: string; ref: string; in: number; out: number; balance: number };
 export type WipLevel = {
   key: WipLevelKey;
   label: string;
@@ -47,8 +48,10 @@ export type WipLevel = {
   ledger_closing: number;
   report_total: number;
   variance: number;
+  /** Month start to report date; missing on checks frozen before it was added. */
+  ledger?: { opening: number; rows: WipLedgerRow[] } | null;
 };
-export type WipCheck = { date: string; levels: WipLevel[] };
+export type WipCheck = { date: string; from_date?: string; levels: WipLevel[] };
 export type WipRemark = { level_key: WipLevelKey; remark: string; updated_at: string; updater: { full_name: string | null } | null };
 
 export type ClosingReport = {
