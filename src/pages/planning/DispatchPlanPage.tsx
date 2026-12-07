@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 const sb = supabase as any; // dispatch_plans tables are newer than the generated types
 
 type Status = "draft" | "confirmed" | "dispatched" | "cancelled";
-interface Line { planning_item_id: string; qty: string; customer_id: string; city: string; dispatch_time: string }
+interface Line { item_name: string; qty: string; customer_name: string; city: string; dispatch_time: string }
 interface Plan {
   id: string; plan_no: string; dispatch_date: string; status: Status; remarks: string;
   dispatch_plan_lines: (Line & { id: string; qty: number; sort_order: number })[];
@@ -31,7 +31,7 @@ const STATUS_STYLE: Record<Status, string> = {
   cancelled: "bg-gray-200 text-gray-600",
 };
 const today = () => format(new Date(), "yyyy-MM-dd");
-const blankLine = (): Line => ({ planning_item_id: "", qty: "", customer_id: "", city: "", dispatch_time: "10:00" });
+const blankLine = (): Line => ({ item_name: "", qty: "", customer_name: "", city: "", dispatch_time: "10:00" });
 const fmtTime = (t: string) => format(new Date(`2000-01-01T${t.slice(0, 5)}`), "h:mm a");
 
 export default function DispatchPlanPage() {
@@ -67,8 +67,6 @@ export default function DispatchPlanPage() {
       return data || [];
     },
   });
-  const itemName = (id: string) => items.find((i: any) => i.id === id)?.name ?? "—";
-  const custName = (id: string) => customers.find((c: any) => c.id === id)?.name ?? "—";
 
   const shown = plans.filter(
     (p) => (!dateFilter || p.dispatch_date === dateFilter) && (statusFilter === "all" || p.status === statusFilter),
@@ -124,7 +122,7 @@ export default function DispatchPlanPage() {
                   <TableCell>{format(new Date(p.dispatch_date), "EEE d MMM yyyy")}</TableCell>
                   <TableCell className="text-right">{ls.length}</TableCell>
                   <TableCell className="text-right">{totalQty(p).toLocaleString()}</TableCell>
-                  <TableCell>{[...new Set(ls.map((l) => custName(l.customer_id)))].join(", ")}</TableCell>
+                  <TableCell>{[...new Set(ls.map((l) => l.customer_name))].join(", ")}</TableCell>
                   <TableCell>{[...new Set(ls.map((l) => l.city))].join(", ")}</TableCell>
                   <TableCell><Badge className={`capitalize ${STATUS_STYLE[p.status]}`} variant="secondary">{p.status}</Badge></TableCell>
                   <TableCell className="text-right"><Button size="sm" variant="outline" onClick={() => setViewing(p)}>Open</Button></TableCell>
@@ -153,9 +151,9 @@ export default function DispatchPlanPage() {
                 <TableBody>
                   {[...viewing.dispatch_plan_lines].sort((a, b) => a.dispatch_time.localeCompare(b.dispatch_time) || a.sort_order - b.sort_order).map((l) => (
                     <TableRow key={l.id}>
-                      <TableCell>{fmtTime(l.dispatch_time)}</TableCell><TableCell>{itemName(l.planning_item_id)}</TableCell>
+                      <TableCell>{fmtTime(l.dispatch_time)}</TableCell><TableCell>{l.item_name}</TableCell>
                       <TableCell className="text-right">{Number(l.qty).toLocaleString()}</TableCell>
-                      <TableCell>{custName(l.customer_id)}</TableCell><TableCell>{l.city}</TableCell>
+                      <TableCell>{l.customer_name}</TableCell><TableCell>{l.city}</TableCell>
                     </TableRow>))}
                 </TableBody>
               </Table>
@@ -194,7 +192,7 @@ function PlanDialog({ plan, items, customers, onClose, onSaved }: {
   const save = useMutation({
     mutationFn: async (status: Status) => {
       if (!date) throw new Error("Dispatch date is required");
-      if (lines.some((l) => !l.planning_item_id || !(Number(l.qty) > 0) || !l.customer_id || !l.city.trim() || !l.dispatch_time))
+      if (lines.some((l) => !l.item_name.trim() || !(Number(l.qty) > 0) || !l.customer_name.trim() || !l.city.trim() || !l.dispatch_time))
         throw new Error("Every line needs item, qty (> 0), customer, city and dispatch time");
       let id = plan?.id;
       if (id) {
@@ -209,7 +207,7 @@ function PlanDialog({ plan, items, customers, onClose, onSaved }: {
       }
       const { error: le } = await sb.from("dispatch_plan_lines").insert(
         lines.map((l, i) => ({
-          plan_id: id, planning_item_id: l.planning_item_id, qty: Number(l.qty), customer_id: l.customer_id,
+          plan_id: id, item_name: l.item_name.trim(), qty: Number(l.qty), customer_name: l.customer_name.trim(),
           city: l.city.trim(), dispatch_time: l.dispatch_time, sort_order: i,
         })));
       if (le) throw le;
@@ -227,6 +225,8 @@ function PlanDialog({ plan, items, customers, onClose, onSaved }: {
           <div><Label>Dispatch date *</Label><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
           <div><Label>Remarks</Label><Input value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Optional" /></div>
         </div>
+        <datalist id="dp-item-list">{items.map((it) => <option key={it.id} value={it.name} />)}</datalist>
+        <datalist id="dp-customer-list">{customers.map((c) => <option key={c.id} value={c.name} />)}</datalist>
         <div className="overflow-x-auto">
           <Table>
             <TableHeader><TableRow>
@@ -237,18 +237,13 @@ function PlanDialog({ plan, items, customers, onClose, onSaved }: {
             <TableBody>
               {lines.map((l, i) => (
                 <TableRow key={i}>
-                  <TableCell><Select value={l.planning_item_id} onValueChange={(v) => patch(i, { planning_item_id: v })}>
-                    <SelectTrigger><SelectValue placeholder="Select item" /></SelectTrigger>
-                    <SelectContent>{items.map((it) => <SelectItem key={it.id} value={it.id}>{it.name}</SelectItem>)}</SelectContent>
-                  </Select></TableCell>
+                  <TableCell><Input list="dp-item-list" placeholder="Item" value={l.item_name} onChange={(e) => patch(i, { item_name: e.target.value })} /></TableCell>
                   <TableCell><Input type="number" min={0} className="text-right" value={l.qty} onChange={(e) => patch(i, { qty: e.target.value })} /></TableCell>
-                  <TableCell><Select value={l.customer_id} onValueChange={(v) => {
-                    const c = customers.find((x) => x.id === v);
-                    patch(i, { customer_id: v, city: l.city || c?.city || "" });
-                  }}>
-                    <SelectTrigger><SelectValue placeholder="Select customer" /></SelectTrigger>
-                    <SelectContent>{customers.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
-                  </Select></TableCell>
+                  <TableCell><Input list="dp-customer-list" placeholder="Customer" value={l.customer_name} onChange={(e) => {
+                    const v = e.target.value;
+                    const c = customers.find((x) => x.name.toLowerCase() === v.trim().toLowerCase());
+                    patch(i, { customer_name: v, city: l.city || c?.city || "" });
+                  }} /></TableCell>
                   <TableCell><Input value={l.city} onChange={(e) => patch(i, { city: e.target.value })} /></TableCell>
                   <TableCell><Input type="time" value={l.dispatch_time} onChange={(e) => patch(i, { dispatch_time: e.target.value })} /></TableCell>
                   <TableCell><Button variant="ghost" size="icon" disabled={lines.length === 1} aria-label="Remove line"
