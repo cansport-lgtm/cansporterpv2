@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Truck, Plus, Trash2, Pencil, Printer } from "lucide-react";
@@ -21,7 +21,7 @@ type Status = "draft" | "confirmed" | "dispatched" | "cancelled";
 interface Line { item_name: string; qty: string; customer_name: string; city: string; dispatch_time: string }
 interface Plan {
   id: string; plan_no: string; dispatch_date: string; status: Status; remarks: string;
-  dispatch_plan_lines: (Line & { id: string; qty: number; sort_order: number })[];
+  dispatch_plan_lines: (Line & { id: string; sort_order: number })[];
 }
 
 const STATUS_STYLE: Record<Status, string> = {
@@ -71,7 +71,6 @@ export default function DispatchPlanPage() {
   const shown = plans.filter(
     (p) => (!dateFilter || p.dispatch_date === dateFilter) && (statusFilter === "all" || p.status === statusFilter),
   );
-  const totalQty = (p: Plan) => p.dispatch_plan_lines.reduce((s, l) => s + Number(l.qty), 0);
 
   const setStatus = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: Status }) => {
@@ -108,12 +107,12 @@ export default function DispatchPlanPage() {
         <Table>
           <TableHeader><TableRow>
             <TableHead>Plan #</TableHead><TableHead>Dispatch date</TableHead><TableHead className="text-right">Lines</TableHead>
-            <TableHead className="text-right">Total qty</TableHead><TableHead>Customers</TableHead><TableHead>Cities</TableHead>
+            <TableHead>Customers</TableHead><TableHead>Cities</TableHead>
             <TableHead>Status</TableHead><TableHead />
           </TableRow></TableHeader>
           <TableBody>
             {shown.length === 0 && (
-              <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-8">No dispatch plans found.</TableCell></TableRow>)}
+              <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">No dispatch plans found.</TableCell></TableRow>)}
             {shown.map((p) => {
               const ls = p.dispatch_plan_lines;
               return (
@@ -121,7 +120,6 @@ export default function DispatchPlanPage() {
                   <TableCell className="font-medium">{p.plan_no}</TableCell>
                   <TableCell>{format(new Date(p.dispatch_date), "EEE d MMM yyyy")}</TableCell>
                   <TableCell className="text-right">{ls.length}</TableCell>
-                  <TableCell className="text-right">{totalQty(p).toLocaleString()}</TableCell>
                   <TableCell>{[...new Set(ls.map((l) => l.customer_name))].join(", ")}</TableCell>
                   <TableCell>{[...new Set(ls.map((l) => l.city))].join(", ")}</TableCell>
                   <TableCell><Badge className={`capitalize ${STATUS_STYLE[p.status]}`} variant="secondary">{p.status}</Badge></TableCell>
@@ -147,12 +145,12 @@ export default function DispatchPlanPage() {
             <div className="print:block">
               <Table>
                 <TableHeader><TableRow><TableHead>Dispatch time</TableHead><TableHead>Item</TableHead>
-                  <TableHead className="text-right">Qty</TableHead><TableHead>Customer</TableHead><TableHead>City</TableHead></TableRow></TableHeader>
+                  <TableHead>Qty</TableHead><TableHead>Customer</TableHead><TableHead>City</TableHead></TableRow></TableHeader>
                 <TableBody>
                   {[...viewing.dispatch_plan_lines].sort((a, b) => a.dispatch_time.localeCompare(b.dispatch_time) || a.sort_order - b.sort_order).map((l) => (
                     <TableRow key={l.id}>
                       <TableCell>{fmtTime(l.dispatch_time)}</TableCell><TableCell>{l.item_name}</TableCell>
-                      <TableCell className="text-right">{Number(l.qty).toLocaleString()}</TableCell>
+                      <TableCell>{l.qty}</TableCell>
                       <TableCell>{l.customer_name}</TableCell><TableCell>{l.city}</TableCell>
                     </TableRow>))}
                 </TableBody>
@@ -184,16 +182,15 @@ function PlanDialog({ plan, items, customers, onClose, onSaved }: {
   const [date, setDate] = useState(plan?.dispatch_date ?? today());
   const [remarks, setRemarks] = useState(plan?.remarks ?? "");
   const [lines, setLines] = useState<Line[]>(
-    plan ? plan.dispatch_plan_lines.map((l) => ({ ...l, qty: String(l.qty), dispatch_time: l.dispatch_time.slice(0, 5) })) : [blankLine()],
+    plan ? plan.dispatch_plan_lines.map((l) => ({ ...l, dispatch_time: l.dispatch_time.slice(0, 5) })) : [blankLine()],
   );
-  const total = useMemo(() => lines.reduce((s, l) => s + (Number(l.qty) || 0), 0), [lines]);
   const patch = (i: number, p: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l)));
 
   const save = useMutation({
     mutationFn: async (status: Status) => {
       if (!date) throw new Error("Dispatch date is required");
-      if (lines.some((l) => !l.item_name.trim() || !(Number(l.qty) > 0) || !l.customer_name.trim() || !l.city.trim() || !l.dispatch_time))
-        throw new Error("Every line needs item, qty (> 0), customer, city and dispatch time");
+      if (lines.some((l) => !l.item_name.trim() || !l.qty.trim() || !l.customer_name.trim() || !l.city.trim() || !l.dispatch_time))
+        throw new Error("Every line needs item, qty, customer, city and dispatch time");
       let id = plan?.id;
       if (id) {
         const { error } = await sb.from("dispatch_plans").update({ dispatch_date: date, remarks, status, updated_at: new Date().toISOString() }).eq("id", id);
@@ -207,7 +204,7 @@ function PlanDialog({ plan, items, customers, onClose, onSaved }: {
       }
       const { error: le } = await sb.from("dispatch_plan_lines").insert(
         lines.map((l, i) => ({
-          plan_id: id, item_name: l.item_name.trim(), qty: Number(l.qty), customer_name: l.customer_name.trim(),
+          plan_id: id, item_name: l.item_name.trim(), qty: l.qty.trim(), customer_name: l.customer_name.trim(),
           city: l.city.trim(), dispatch_time: l.dispatch_time, sort_order: i,
         })));
       if (le) throw le;
@@ -230,7 +227,7 @@ function PlanDialog({ plan, items, customers, onClose, onSaved }: {
         <div className="overflow-x-auto">
           <Table>
             <TableHeader><TableRow>
-              <TableHead className="min-w-52">Item *</TableHead><TableHead className="w-28">Qty *</TableHead>
+              <TableHead className="min-w-52">Item *</TableHead><TableHead className="w-40">Qty *</TableHead>
               <TableHead className="min-w-48">Customer *</TableHead><TableHead className="w-40">City *</TableHead>
               <TableHead className="w-36">Dispatch time *</TableHead><TableHead className="w-10" />
             </TableRow></TableHeader>
@@ -238,7 +235,7 @@ function PlanDialog({ plan, items, customers, onClose, onSaved }: {
               {lines.map((l, i) => (
                 <TableRow key={i}>
                   <TableCell><Input list="dp-item-list" placeholder="Item" value={l.item_name} onChange={(e) => patch(i, { item_name: e.target.value })} /></TableCell>
-                  <TableCell><Input type="number" min={0} className="text-right" value={l.qty} onChange={(e) => patch(i, { qty: e.target.value })} /></TableCell>
+                  <TableCell><Input placeholder="e.g. 120 or 10 cartons" value={l.qty} onChange={(e) => patch(i, { qty: e.target.value })} /></TableCell>
                   <TableCell><Input list="dp-customer-list" placeholder="Customer" value={l.customer_name} onChange={(e) => {
                     const v = e.target.value;
                     const c = customers.find((x) => x.name.toLowerCase() === v.trim().toLowerCase());
@@ -255,7 +252,7 @@ function PlanDialog({ plan, items, customers, onClose, onSaved }: {
         <div className="flex justify-between items-center text-sm">
           <Button variant="outline" size="sm" onClick={() => setLines((ls) => [...ls, { ...blankLine(), dispatch_time: ls[ls.length - 1]?.dispatch_time ?? "10:00" }])}>
             <Plus className="h-4 w-4 mr-1" />Add line</Button>
-          <span><b>{lines.length}</b> lines · total qty <b>{total.toLocaleString()}</b></span>
+          <span><b>{lines.length}</b> lines</span>
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
