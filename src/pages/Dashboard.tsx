@@ -41,6 +41,7 @@ import { KeyRmRemarkAlerts } from "@/components/consumption/KeyRmRemarkAlerts";
 import { RwReportAlerts } from "@/components/rejections/RwReportAlerts";
 import { ClosingReportCard } from "@/components/planning/ClosingReportCard";
 import { SubmissionStatusCard } from "@/components/dashboard/SubmissionStatusCard";
+import { AuditTrackingCard } from "@/components/dashboard/AuditTrackingCard";
 import { DailyEmployeeProgress } from "@/components/dashboard/DailyEmployeeProgress";
 import { EmployeeComparisonChart } from "@/components/dashboard/EmployeeComparisonChart";
 import { useNavigate } from "react-router-dom";
@@ -1426,6 +1427,7 @@ export default function Dashboard() {
         <KeyRmRemarkAlerts />
         <RwReportAlerts />
         {isSuperAdmin && <SubmissionStatusCard />}
+        {isSuperAdmin && <AuditTrackingCard />}
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
