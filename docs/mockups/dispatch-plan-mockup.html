@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Production Planning – Dispatch Plan (mockup)</title>
+<style>
+/* MOCKUP ONLY — Production Planning > Dispatch Plan. Sample data, nothing is wired to the database.
+   Screens: 1) Dispatch Plans list  2) Create dispatch plan  3) Plan detail / print. */
+:root{--bg:#f3f4f6;--panel:#fff;--fg:#1f2430;--muted:#6b7280;--line:#e2e5ea;--accent:#2457a6;--accent-fg:#fff;
+--ok:#1a7f4b;--ok-bg:#e3f5ea;--warn:#b26a00;--warn-bg:#fff2d9;--bad:#b4232c;--info-bg:#e6eefb;--sub:#f8f9fb;
+--font:system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--panel:#1a1f27;--fg:#e6e9ef;--muted:#98a2b3;--line:#2c333f;--accent:#6ea1f0;--accent-fg:#0b1220;
+--ok:#5fcf8c;--ok-bg:#15301f;--warn:#f0b454;--warn-bg:#3a2a0d;--bad:#f08a90;--info-bg:#1b2a44;--sub:#151a21;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 var(--font)}
+.wrap{max-width:1100px;margin:0 auto;padding:16px 16px 48px;display:flex;flex-direction:column;gap:14px}
+.mock{font-size:12px;color:var(--muted)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs button{font:inherit;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+.tabs button.on{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:500}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.screen{display:none;flex-direction:column;gap:14px}.screen.on{display:flex}
+.topbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.topbar h2{margin:0;font-size:20px;font-weight:600}.crumb{color:var(--muted);font-size:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{background:var(--accent);color:var(--accent-fg);border:1px solid var(--accent);border-radius:6px;padding:7px 13px;font:inherit;font-weight:500;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--fg);border-color:var(--line)}
+.btn.sm{padding:4px 10px;font-size:13px}.btn.danger{background:transparent;color:var(--bad);border-color:var(--line)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card h3{margin:0 0 10px;font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.stat b{display:block;font-size:22px;font-weight:600}.stat span{color:var(--muted);font-size:12px}
+.filters{display:flex;flex-wrap:wrap;gap:8px}
+input,select{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 9px;min-width:0}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+label.f input,label.f select{font-size:14px}
+.req::after{content:" *";color:var(--bad)}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line);padding:7px 8px;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:7px 8px;vertical-align:middle}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.grp td{background:var(--sub);font-weight:600}
+.pill{display:inline-block;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:500}
+.pill.draft{background:var(--info-bg);color:var(--accent)}.pill.conf{background:var(--warn-bg);color:var(--warn)}.pill.done{background:var(--ok-bg);color:var(--ok)}
+.hdr{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.lines input,.lines select{width:100%}
+.lines td{padding:5px 6px}
+.note{font-size:12px;color:var(--muted)}
+.foot{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-top:10px}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:4px 10px;font-size:13.5px}.kv span:nth-child(odd){color:var(--muted)}
+.paper{background:#fff;color:#111;border:1px solid #bbb;padding:22px;font-size:13px;border-radius:4px}
+.paper h4{margin:0 0 2px;font-size:17px}.paper table td,.paper table th{border-color:#ccc;color:#111}.paper th{color:#555}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="mock">Mockup — Production Planning › Dispatch Plan · sample figures, nothing saved</div>
+  <div class="tabs" id="tabs">
+    <button data-s="list" class="on">1 · Dispatch Plans</button>
+    <button data-s="create">2 · Create plan</button>
+    <button data-s="detail">3 · Plan detail / print</button>
+  </div>
+
+  <!-- 1. LIST -->
+  <section class="screen on" id="s-list">
+    <div class="topbar">
+      <div><div class="crumb">Production Planning › Dispatch Plan</div><h2>Dispatch Plans</h2></div>
+      <button class="btn" data-go="create">+ New dispatch plan</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>3</b><span>Plans today</span></div>
+      <div class="stat"><b>14</b><span>Lines planned today</span></div>
+      <div class="stat"><b>2,860</b><span>Total qty today</span></div>
+      <div class="stat"><b>4</b><span>Customers</span></div>
+    </div>
+    <div class="card">
+      <div class="filters" style="margin-bottom:10px">
+        <label class="f">Dispatch date<input type="date" value="2026-12-08"></label>
+        <label class="f">Customer<select><option>All</option><option>Al-Noor Traders</option><option>Metro Sports</option></select></label>
+        <label class="f">City<select><option>All</option><option>Lahore</option><option>Karachi</option></select></label>
+        <label class="f">Status<select><option>All</option><option>Draft</option><option>Confirmed</option><option>Dispatched</option></select></label>
+      </div>
+      <div class="tw"><table>
+        <thead><tr><th>Plan #</th><th>Dispatch date</th><th>Lines</th><th class="n">Total qty</th><th>Customers</th><th>Cities</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          <tr><td>DP-0042</td><td>Tue 8 Dec 2026</td><td>6</td><td class="n">1,240</td><td>Al-Noor Traders, Metro Sports</td><td>Lahore, Faisalabad</td><td><span class="pill conf">Confirmed</span></td><td><button class="btn ghost sm" data-go="detail">Open</button></td></tr>
+          <tr><td>DP-0041</td><td>Tue 8 Dec 2026</td><td>5</td><td class="n">980</td><td>Karachi Sports House</td><td>Karachi</td><td><span class="pill draft">Draft</span></td><td><button class="btn ghost sm" data-go="detail">Open</button></td></tr>
+          <tr><td>DP-0040</td><td>Tue 8 Dec 2026</td><td>3</td><td class="n">640</td><td>Pindi Cricket Mart</td><td>Rawalpindi</td><td><span class="pill draft">Draft</span></td><td><button class="btn ghost sm" data-go="detail">Open</button></td></tr>
+          <tr><td>DP-0039</td><td>Mon 7 Dec 2026</td><td>8</td><td class="n">1,520</td><td>Al-Noor Traders</td><td>Lahore</td><td><span class="pill done">Dispatched</span></td><td><button class="btn ghost sm" data-go="detail">Open</button></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- 2. CREATE -->
+  <section class="screen" id="s-create">
+    <div class="topbar">
+      <div><div class="crumb">Production Planning › Dispatch Plan › New</div><h2>Create dispatch plan</h2></div>
+      <div class="row"><button class="btn ghost" data-go="list">Cancel</button></div>
+    </div>
+    <div class="card">
+      <h3>Plan</h3>
+      <div class="hdr">
+        <label class="f">Plan #<input value="DP-0043 (auto)" disabled></label>
+        <label class="f"><span class="req">Dispatch date</span><input type="date" value="2026-12-09"></label>
+        <label class="f">Remarks<input placeholder="Optional"></label>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Dispatch lines</h3>
+      <div class="tw"><table class="lines">
+        <thead><tr><th style="width:26%" class="req">Item</th><th style="width:11%" class="req">Qty</th><th style="width:25%" class="req">Customer</th><th style="width:16%" class="req">City</th><th style="width:16%" class="req">Dispatch time</th><th style="width:6%"></th></tr></thead>
+        <tbody id="lines">
+          <tr>
+            <td><select><option>Kashmir Willow Bat – Pro</option><option>Leather Ball 4pc – Red</option><option>Batting Gloves – Elite</option></select></td>
+            <td><input type="number" value="120" style="text-align:right"></td>
+            <td><select><option>Al-Noor Traders</option><option>Metro Sports</option></select></td>
+            <td><input value="Lahore" list="cities"></td>
+            <td><input type="time" value="10:00"></td>
+            <td><button class="btn danger sm" title="Remove line">✕</button></td>
+          </tr>
+          <tr>
+            <td><select><option>Leather Ball 4pc – Red</option><option>Kashmir Willow Bat – Pro</option><option>Batting Gloves – Elite</option></select></td>
+            <td><input type="number" value="300" style="text-align:right"></td>
+            <td><select><option>Metro Sports</option><option>Al-Noor Traders</option></select></td>
+            <td><input value="Faisalabad" list="cities"></td>
+            <td><input type="time" value="14:30"></td>
+            <td><button class="btn danger sm" title="Remove line">✕</button></td>
+          </tr>
+        </tbody>
+      </table></div>
+      <datalist id="cities"><option>Lahore</option><option>Karachi</option><option>Faisalabad</option><option>Rawalpindi</option><option>Sialkot</option></datalist>
+      <div class="foot">
+        <div class="row"><button class="btn ghost sm" id="add">+ Add line</button>
+          <span class="note">Customer fills the city automatically (editable). Dispatch time is per line, so one plan can have morning and afternoon loads.</span></div>
+        <div><b>2</b> lines · total qty <b id="tot">420</b></div>
+      </div>
+    </div>
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn ghost" data-go="list">Save as draft</button>
+      <button class="btn" data-go="detail">Save &amp; confirm plan</button>
+    </div>
+  </section>
+
+  <!-- 3. DETAIL -->
+  <section class="screen" id="s-detail">
+    <div class="topbar">
+      <div><div class="crumb">Production Planning › Dispatch Plan › DP-0042</div><h2>DP-0042 <span class="pill conf" style="font-size:13px;vertical-align:middle">Confirmed</span></h2></div>
+      <div class="row"><button class="btn ghost" data-go="list">Back</button><button class="btn ghost">Edit</button><button class="btn">Print</button></div>
+    </div>
+    <div class="card"><div class="kv">
+      <span>Dispatch date</span><span>Tue 8 Dec 2026</span>
+      <span>Created by</span><span>Planning coordinator · 7 Dec 2026, 4:12 pm</span>
+      <span>Remarks</span><span>Lahore load must leave before noon</span>
+    </div></div>
+    <div class="card">
+      <h3>Lines — grouped by dispatch time</h3>
+      <div class="tw"><table>
+        <thead><tr><th>Dispatch time</th><th>Item</th><th class="n">Qty</th><th>Customer</th><th>City</th></tr></thead>
+        <tbody>
+          <tr class="grp"><td colspan="2">10:00 am</td><td class="n">420</td><td colspan="2"></td></tr>
+          <tr><td></td><td>Kashmir Willow Bat – Pro</td><td class="n">120</td><td>Al-Noor Traders</td><td>Lahore</td></tr>
+          <tr><td></td><td>Leather Ball 4pc – Red</td><td class="n">200</td><td>Al-Noor Traders</td><td>Lahore</td></tr>
+          <tr><td></td><td>Batting Gloves – Elite</td><td class="n">100</td><td>Al-Noor Traders</td><td>Lahore</td></tr>
+          <tr class="grp"><td colspan="2">2:30 pm</td><td class="n">820</td><td colspan="2"></td></tr>
+          <tr><td></td><td>Leather Ball 4pc – Red</td><td class="n">300</td><td>Metro Sports</td><td>Faisalabad</td></tr>
+          <tr><td></td><td>Kashmir Willow Bat – Pro</td><td class="n">220</td><td>Metro Sports</td><td>Faisalabad</td></tr>
+          <tr><td></td><td>Batting Gloves – Elite</td><td class="n">300</td><td>Metro Sports</td><td>Faisalabad</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+</div>
+<script>
+const show=s=>{document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('on',e.id==='s-'+s));
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));scrollTo(0,0)};
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>show(b.dataset.s));
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go));
+const tbody=document.getElementById('lines');
+document.getElementById('add').onclick=()=>{const r=tbody.rows[0].cloneNode(true);
+  r.querySelectorAll('input').forEach(i=>{if(i.type!=='time')i.value=''});tbody.appendChild(r);recalc()};
+tbody.onclick=e=>{if(e.target.matches('.danger')&&tbody.rows.length>1){e.target.closest('tr').remove();recalc()}};
+tbody.oninput=recalc;
+function recalc(){let t=0;[...tbody.rows].forEach(r=>t+=+r.querySelector('input[type=number]').value||0);
+  document.getElementById('tot').textContent=t;document.querySelector('.foot b').textContent=tbody.rows.length}
+</script>
+</body>
+</html>
