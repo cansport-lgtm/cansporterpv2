@@ -168,8 +168,9 @@ export default function DispatchPlanPage() {
                 }}><Share2 className="h-4 w-4 mr-1" />Share JPEG (WhatsApp)</Button>
               </div>
               <div className="flex flex-wrap gap-2">
+                {(viewing.status === "draft" || viewing.status === "confirmed") &&
+                  <Button variant="outline" onClick={() => { setEditing(viewing); setViewing(null); }}><Pencil className="h-4 w-4 mr-1" />Edit</Button>}
                 {viewing.status === "draft" && <>
-                  <Button variant="outline" onClick={() => { setEditing(viewing); setViewing(null); }}><Pencil className="h-4 w-4 mr-1" />Edit</Button>
                   <Button onClick={() => setStatus.mutate({ id: viewing.id, status: "confirmed" })}>Confirm plan</Button></>}
                 {viewing.status === "confirmed" && <>
                   <Button variant="outline" onClick={() => setStatus.mutate({ id: viewing.id, status: "draft" })}>Back to draft</Button>
@@ -267,8 +268,13 @@ function PlanDialog({ plan, items, customers, onClose, onSaved }: {
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="outline" disabled={save.isPending} onClick={() => save.mutate("draft")}>Save as draft</Button>
-          <Button disabled={save.isPending} onClick={() => save.mutate("confirmed")}>Save &amp; confirm</Button>
+          {plan?.status === "confirmed" ? (
+            // Editing a confirmed plan keeps it confirmed; it stays editable until it is marked dispatched.
+            <Button disabled={save.isPending} onClick={() => save.mutate("confirmed")}>Save changes</Button>
+          ) : (<>
+            <Button variant="outline" disabled={save.isPending} onClick={() => save.mutate("draft")}>Save as draft</Button>
+            <Button disabled={save.isPending} onClick={() => save.mutate("confirmed")}>Save &amp; confirm</Button>
+          </>)}
         </DialogFooter>
       </DialogContent>
     </Dialog>
