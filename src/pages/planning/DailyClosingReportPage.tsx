@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { ClosingAuditTab } from "@/components/planning/ClosingAuditTab";
 import { cn } from "@/lib/utils";
 import { DISPATCH_PRINT_CSS, esc, printDocument } from "@/lib/printDocument";
 import {
@@ -309,9 +310,10 @@ export default function DailyClosingReportPage() {
           </div>
         </PageHeader>
 
-        <Tabs defaultValue="report">
+        <Tabs defaultValue={params.get("tab") === "audit" ? "audit" : "report"}>
           <TabsList className="grid w-full auto-cols-fr grid-flow-col sm:inline-flex sm:w-auto">
             <TabsTrigger value="report">Report</TabsTrigger>
+            <TabsTrigger value="audit">Audit</TabsTrigger>
             <TabsTrigger value="status">Last 30 days</TabsTrigger>
             {r.isSuperAdmin && <TabsTrigger value="settings">Settings</TabsTrigger>}
           </TabsList>
@@ -802,6 +804,10 @@ export default function DailyClosingReportPage() {
           </TabsContent>
 
           {/* ---------------- STATUS LIST ---------------- */}
+          <TabsContent value="audit">
+            <ClosingAuditTab dateStr={dateStr} reportStatus={status} />
+          </TabsContent>
+
           <TabsContent value="status">
             <Card>
               <CardContent className="pt-4">

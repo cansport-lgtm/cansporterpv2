@@ -17240,6 +17240,7 @@ export type Database = {
         | "sales_order_manager"
         | "production_operator"
         | "closing_data_poster"
+        | "inventory_audit_officer"
         | "distributor_sales"
         | "distributor_manager"
         | "distributor_admin"
@@ -17556,6 +17557,7 @@ export const Constants = {
         "sales_order_manager",
         "production_operator",
         "closing_data_poster",
+        "inventory_audit_officer",
         "distributor_sales",
         "distributor_manager",
         "distributor_admin",
