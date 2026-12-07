@@ -57,7 +57,11 @@ export const DISPATCH_PRINT_CSS = `
  * Write `bodyHtml` into a hidden iframe and print it. Waits for any images to finish
  * loading (with a timeout fallback) so logos don't print blank, then cleans up.
  */
-export function printDocument(title: string, bodyHtml: string): void {
+export function printDocument(
+  title: string,
+  bodyHtml: string,
+  opts?: { /** Await something (e.g. a web font) in the print frame before printing; capped at 3s. */ beforePrint?: (doc: Document) => Promise<void> },
+): void {
   const iframe = document.createElement("iframe");
   iframe.setAttribute("aria-hidden", "true");
   iframe.style.position = "fixed";
@@ -107,8 +111,17 @@ export function printDocument(title: string, bodyHtml: string): void {
     setTimeout(cleanup, 60000);
   };
 
+  if (opts?.beforePrint) {
+    const pre = opts.beforePrint(doc).catch(() => undefined);
+    const cap = new Promise<void>((r) => setTimeout(r, 3000));
+    Promise.race([pre, cap]).then(waitForImagesThenFire);
+  } else {
+    waitForImagesThenFire();
+  }
+
   // Wait for images (logo) so they don't print blank; fall back after 1.5s.
-  const images = Array.from(doc.images);
+  function waitForImagesThenFire() {
+  const images = Array.from(doc!.images);
   if (images.length === 0) {
     setTimeout(fire, 50);
     return;
@@ -128,4 +141,5 @@ export function printDocument(title: string, bodyHtml: string): void {
   setTimeout(() => {
     if (!done) fire();
   }, 1500);
+  }
 }

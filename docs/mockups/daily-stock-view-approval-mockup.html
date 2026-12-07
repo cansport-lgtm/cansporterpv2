@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daily Stock View – Submit & Approve Mockup</title>
+<style>
+/* Mockup of the Daily Stock View with a submit -> approve workflow. Light cards, green primary, same look as Production Planning. */
+:root{--bg:#f6f7f9;--card:#fff;--fg:#0f172a;--muted:#64748b;--line:#e5e8ee;--soft:#f1f4f8;
+  --primary:#16a34a;--primary-soft:#e8f6ee;--warn:#b45309;--warn-soft:#fef3c7;--bad:#dc2626;--bad-soft:#fde8e8;--info:#2563eb;--info-soft:#e3eefe}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 Inter,system-ui,-apple-system,'Segoe UI',sans-serif;padding:20px 20px 60px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+h1{font-size:22px;margin:0}.sub{color:var(--muted);margin:2px 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.pad{padding:16px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.sp{flex:1}
+.tabs{display:inline-flex;background:var(--soft);padding:4px;border-radius:10px;gap:4px}
+.tabs span{padding:6px 14px;border-radius:7px;color:var(--muted);font-weight:500}
+.tabs .on{background:#fff;color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.sel{border:1px solid var(--line);border-radius:8px;padding:7px 12px;background:#fff;font:inherit}
+.lbl{font-weight:600}
+button{font:inherit}
+.btn{font-weight:600;border-radius:8px;padding:9px 16px;border:1px solid var(--line);background:#fff;color:var(--fg);cursor:pointer}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.danger{color:var(--bad);border-color:#f3c0c0}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.pill.draft{background:var(--warn-soft);color:var(--warn)}.pill.submitted{background:var(--info-soft);color:var(--info)}
+.pill.approved{background:var(--primary-soft);color:var(--primary)}.pill.rejected{background:var(--bad-soft);color:var(--bad)}
+/* status panel */
+.status{border-left:5px solid var(--c,var(--warn))}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+.step{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;gap:10px;align-items:flex-start;background:var(--soft)}
+.step.done{background:#fff;border-color:#bfe3cb}.step.cur{background:#fff;border-color:var(--info)}
+.av{width:36px;height:36px;border-radius:50%;background:#d7dee8;color:#475569;display:grid;place-items:center;font-weight:700;flex:none}
+.step.done .av{background:var(--primary);color:#fff}.step.cur .av{background:var(--info);color:#fff}
+.step small{color:var(--muted);display:block}.step b{display:block}
+.who{font-weight:700}
+.lockbar{display:flex;gap:8px;align-items:center;color:var(--primary);background:var(--primary-soft);border-radius:8px;padding:8px 12px;font-weight:600;margin-top:12px}
+.hint{color:var(--muted);font-size:13px}
+/* stats + table */
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 6px}
+.stat{border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:8px 12px}
+.stat small{display:block;color:var(--muted);font-size:12px}.stat b{font-size:15px}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:600;padding:10px 8px;white-space:nowrap}
+td{padding:9px 8px;border-top:1px solid var(--line);color:#334155}
+.n{text-align:right;font-variant-numeric:tabular-nums}.red{color:var(--bad);font-weight:600}.b{font-weight:600;color:var(--fg)}
+.badge{font-size:12px;font-weight:600;border-radius:999px;padding:1px 10px;border:1px solid}
+.badge.std{color:#15803d;border-color:#86d3a1;background:#f0faf3}.badge.lot{color:#b45309;border-color:#f1c36b;background:#fffbeb}
+input.cell{font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 8px;width:100%}
+input.num{width:90px;text-align:right}
+input.cell:disabled{border-color:transparent;background:transparent;color:#334155;padding-left:0;-webkit-text-fill-color:#334155}
+.demo{background:#fffbe6;border:1px dashed #e0b84c;border-radius:10px;padding:10px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:13px}
+.hist{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:13px;color:var(--muted)}
+.hist div{padding:2px 0}
+dialog{border:0;border-radius:12px;padding:20px;max-width:420px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(15,23,42,.4)}
+dialog textarea{width:100%;min-height:70px;border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
+@media(max-width:800px){.steps{grid-template-columns:1fr}.scroll{overflow-x:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="demo">
+    <b>Mockup controls</b>
+    <span>Logged in as:</span>
+    <select class="sel" id="user">
+      <option value="ali">Ali Raza – Store Incharge (can submit)</option>
+      <option value="sara">Sara Khan – Manager (can approve)</option>
+    </select>
+    <button class="btn" id="reset">Reset demo</button>
+    <span class="hint">Try: submit as Ali, then switch to Sara to approve or reject.</span>
+  </div>
+
+  <div>
+    <h1>Production Planning</h1>
+    <p class="sub">Weekly capacity planning with stock vs demand tracking</p>
+  </div>
+  <div class="tabs"><span>Weekly Planning</span><span class="on">👁 Daily Stock View</span></div>
+
+  <div class="card pad row">
+    <span class="lbl">Date:</span><span class="sel">📅 &nbsp;04 Dec 2026</span>
+    <span class="lbl">Department:</span><span class="sel">All Departments ⌄</span>
+    <span class="lbl">Stock Category:</span><span class="sel">All Stock Categories ⌄</span>
+  </div>
+
+  <!-- Status / who submitted / who approved -->
+  <div class="card pad status" id="status"></div>
+
+  <div class="card pad">
+    <h2 style="margin:0 0 4px;font-size:17px">Store department</h2>
+    <div class="stats">
+      <div class="stat"><small>Items</small><b>76</b></div>
+      <div class="stat"><small>Total Qty (bags)</small><b>1033.82</b></div>
+      <div class="stat"><small>Total Stock Value</small><b>8,406,726.00</b></div>
+      <div class="stat"><small>Below Threshold</small><b class="red">14</b></div>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th>Item Code</th><th>Item Name</th><th>Stock Category</th><th>Unit</th><th class="n">Closing Qty</th><th class="n">Stock Value</th><th class="n">Threshold</th><th class="n">Physical Qty</th><th>Remarks</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+  </div>
+</div>
+
+<dialog id="dlg"><h3 id="dlgT" style="margin-top:0"></h3><p class="hint" id="dlgP"></p><textarea id="dlgNote" placeholder="Reason (required)"></textarea>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="dlgNo">Cancel</button><button class="btn primary" id="dlgYes">Confirm</button></div></dialog>
+
+<script>
+const ROWS=[["A BALL","A BALL","Standard","15.2","114000.00","300",true],["AERO","AERO","Lot","0","0.00","0",false],["B BALL","B BALL","Standard","0","0.00","50",true],
+["C GRADE STOCK","SCRAP","Standard","26.4","0.00","0",false],["CANCON GAS","CANCON GAS","Standard","3.36","3024.00","15",true],["CANCON GOLD","CANCON GOLD","Standard","12","14400.00","10",false],
+["CANCON PRO 72","CANCON PRO 72","Standard","2.4","78000.00","4",true],["CANCON XTRA","CANCON XTRA","Standard","26.4","528000.00","40",true],["DOLPHIN","DOLPHIN","Standard","4.32","75600.00","5",true]];
+const USERS={ali:{name:"Ali Raza",role:"Store Incharge",can:"submit"},sara:{name:"Sara Khan",role:"Manager",can:"approve"}};
+let S={status:"draft",submittedBy:null,submittedAt:null,reviewedBy:null,reviewedAt:null,note:"",hist:[]};
+const $=id=>document.getElementById(id);
+const now=()=>"05 Dec 2026, "+new Date().toTimeString().slice(0,5);
+const ini=n=>n.split(" ").map(w=>w[0]).join("");
+const me=()=>USERS[$("user").value];
+
+function render(){
+  const u=me(), locked=S.status==="submitted"||S.status==="approved";
+  const label={draft:"Draft – not submitted",submitted:"Submitted – waiting for approval",approved:"Approved",rejected:"Rejected – needs changes"}[S.status];
+  const color={draft:"var(--warn)",submitted:"var(--info)",approved:"var(--primary)",rejected:"var(--bad)"}[S.status];
+  const st=$("status"); st.style.setProperty("--c",color);
+
+  const subDone=!!S.submittedBy, appDone=S.status==="approved";
+  const step1=`<div class="step done"><div class="av">${ini("Ali Raza")[0]}</div><div><small>Prepared</small><b>Closing as of 04 Dec 2026</b><small>Figures from stock ledger</small></div></div>`;
+  const step2=`<div class="step ${subDone?"done":"cur"}"><div class="av">${subDone?ini(S.submittedBy):"1"}</div><div><small>Submitted by</small><b>${subDone?S.submittedBy:"— not yet submitted"}</b><small>${subDone?S.submittedAt:"Waiting for Store Incharge"}</small></div></div>`;
+  const step3=`<div class="step ${appDone?"done":(S.status==="submitted"?"cur":"")}"><div class="av">${appDone?ini(S.reviewedBy):"2"}</div><div><small>${S.status==="rejected"?"Rejected by":"Approved by"}</small><b>${S.reviewedBy&&(appDone||S.status==="rejected")?S.reviewedBy:"— pending"}</b><small>${S.reviewedBy&&(appDone||S.status==="rejected")?S.reviewedAt:"Waiting for Manager"}</small></div></div>`;
+
+  let actions="", extra="";
+  if(S.status==="draft"||S.status==="rejected"){
+    const ok=u.can==="submit";
+    actions=`<button class="btn primary" id="bSubmit" ${ok?"":"disabled"}>Submit for approval</button>`;
+    if(!ok) extra=`<span class="hint">Only Store Incharge can submit.</span>`;
+  }else if(S.status==="submitted"){
+    const own=S.submittedBy===u.name, ok=u.can==="approve"&&!own;
+    actions=`<button class="btn primary" id="bApprove" ${ok?"":"disabled"}>Approve</button><button class="btn danger" id="bReject" ${ok?"":"disabled"}>Reject</button>`;
+    extra=own?`<span class="hint">You submitted this, so someone else must approve it.</span>`:(u.can!=="approve"?`<span class="hint">Waiting for a Manager to approve.</span>`:"");
+  }else{
+    actions=`<button class="btn" id="bReopen" ${u.can==="approve"?"":"disabled"}>Reopen (Manager only)</button>`;
+  }
+  st.innerHTML=`<div class="row"><b style="font-size:16px">Closing status</b><span class="pill ${S.status}">${label}</span><span class="sp"></span>${extra}${actions}</div>
+    ${S.status==="rejected"&&S.note?`<div class="hint" style="margin-top:8px">Reason: <b style="color:var(--bad)">${S.note}</b></div>`:""}
+    <div class="steps">${step1}${step2}${step3}</div>
+    ${locked?`<div class="lockbar">🔒 ${S.status==="approved"?"Approved – this day is locked. Editing is closed.":"Submitted – editing is closed while it waits for approval."}</div>`:""}
+    ${S.hist.length?`<div class="hist"><b>History</b>${S.hist.map(h=>`<div>${h}</div>`).join("")}</div>`:""}`;
+
+  $("rows").innerHTML=ROWS.map(r=>`<tr><td class="b">${r[0]}</td><td>${r[1]}</td><td><span class="badge ${r[2]=="Lot"?"lot":"std"}">${r[2]}</span></td><td>bags</td>
+    <td class="n ${r[6]?"red":"b"}">${r[3]}</td><td class="n b">${r[4]}</td><td class="n">${r[5]}</td>
+    <td class="n"><input class="cell num" ${locked?"disabled":""} value="${r[3]}"></td><td><input class="cell" ${locked?"disabled":""} placeholder="${locked?"–":"Add remark"}"></td></tr>`).join("");
+
+  const on=(id,fn)=>$(id)&&($(id).onclick=fn);
+  on("bSubmit",()=>{S.status="submitted";S.submittedBy=u.name;S.submittedAt=now();S.reviewedBy=null;S.note="";S.hist.push(`${S.submittedAt} – Submitted by ${u.name}`);render()});
+  on("bApprove",()=>{S.status="approved";S.reviewedBy=u.name;S.reviewedAt=now();S.hist.push(`${S.reviewedAt} – Approved by ${u.name}`);render()});
+  on("bReject",()=>ask("Reject this closing?","The submitter will be able to edit and submit again.",n=>{S.status="rejected";S.reviewedBy=u.name;S.reviewedAt=now();S.note=n;S.hist.push(`${S.reviewedAt} – Rejected by ${u.name}: ${n}`);render()}));
+  on("bReopen",()=>ask("Reopen approved closing?","This unlocks editing. The reason is saved in history.",n=>{S.status="draft";S.hist.push(`${now()} – Reopened by ${u.name}: ${n}`);S.submittedBy=null;S.reviewedBy=null;render()}));
+}
+function ask(t,p,cb){$("dlgT").textContent=t;$("dlgP").textContent=p;$("dlgNote").value="";$("dlg").showModal();
+  $("dlgNo").onclick=()=>$("dlg").close();$("dlgYes").onclick=()=>{const n=$("dlgNote").value.trim();if(!n){$("dlgNote").focus();return}$("dlg").close();cb(n)}}
+$("user").onchange=render;
+$("reset").onclick=()=>{S={status:"draft",submittedBy:null,submittedAt:null,reviewedBy:null,reviewedAt:null,note:"",hist:[]};$("user").value="ali";render()};
+render();
+</script>
+</body>
+</html>

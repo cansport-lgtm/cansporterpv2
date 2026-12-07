@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { format, subDays } from "date-fns";
+import { format, parseISO, subDays } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -23,6 +23,7 @@ export type ClosingItem = {
   code: string;
   name: string;
   unit: string | null;
+  category?: string | null;
   opening: number;
   closing: number;
   physical_qty: number;
@@ -37,6 +38,7 @@ export type ClosingFigures = { date: string; stages: ClosingStage[] };
 /** WIP ledger vs report check, as returned by scr_wip_check (also frozen on submit). */
 export const WIP_TOLERANCE = 2;
 export type WipLevelKey = "coly" | "jorr" | "final";
+export type WipLedgerRow = { date: string; ref: string; in: number; out: number; balance: number };
 export type WipLevel = {
   key: WipLevelKey;
   label: string;
@@ -47,8 +49,18 @@ export type WipLevel = {
   ledger_closing: number;
   report_total: number;
   variance: number;
+  /** Month start to report date; missing on checks frozen before it was added. */
+  ledger?: { opening: number; rows: WipLedgerRow[] } | null;
 };
-export type WipCheck = { date: string; levels: WipLevel[] };
+export type WipCheck = { date: string; from_date?: string; levels: WipLevel[] };
+/** One day of the variance trend: report total vs WIP ledger for each level, as calculated live for that date. */
+export type WipTrendDay = {
+  date: string;
+  /** false when no stock closing was entered that day, so the variance is not meaningful. */
+  hasClosing: boolean;
+  levels: Partial<Record<WipLevelKey, { ledger_closing: number; report_total: number; variance: number }>>;
+};
+export type WipRemarkHistory = { id: string; level_key: WipLevelKey; remark: string; created_at: string; actor: { full_name: string | null } | null };
 export type WipRemark = { level_key: WipLevelKey; remark: string; updated_at: string; updater: { full_name: string | null } | null };
 
 export type ClosingReport = {
@@ -60,6 +72,7 @@ export type ClosingReport = {
   totals: Record<StageKey, number> | null;
   wip_snapshot: WipCheck | null;
   submitted_at: string | null;
+  submitted_by: string | null;
   reviewed_at: string | null;
   review_note: string | null;
   submitter: { full_name: string | null } | null;
@@ -109,7 +122,6 @@ export type ClosingValues = {
 
 export type LineInput = { planning_item_id: string; physical_qty: number | null; remark: string };
 
-const WRITER_ROLES = ["closing_data_poster", "operational_manager", "super_admin"];
 const KEY = ["stock-closing-report"];
 
 /** The 30-day status list and the settings (also used by the dashboard widgets). */
@@ -186,16 +198,18 @@ export function useRecentClosingValues(limit = 4) {
 /** One day's report, figures and history, plus the 30-day status list and settings. */
 export function useStockClosingReport(dateStr: string) {
   const queryClient = useQueryClient();
-  const { roles } = useAuth();
+  const { roles, canAccessModule } = useAuth();
   const isSuperAdmin = roles.some((r) => r.role === "super_admin");
-  const canWrite = roles.some((r) => WRITER_ROLES.includes(r.role));
+  // Anyone with Production Planning access can submit, and a different such person can approve.
+  const canWrite = canAccessModule("planning");
+  const canApprove = canWrite;
 
   const report = useQuery<ClosingReport | null>({
     queryKey: [...KEY, "one", dateStr],
     queryFn: async () => {
       const { data, error } = await db
         .from("stock_closing_reports")
-        .select("report_date, overall_remark, confirmed_stages, status, snapshot, totals, wip_snapshot, submitted_at, reviewed_at, review_note, submitter:app_users!stock_closing_reports_submitted_by_fkey(full_name), reviewer:app_users!stock_closing_reports_reviewed_by_fkey(full_name)")
+        .select("report_date, overall_remark, confirmed_stages, status, snapshot, totals, wip_snapshot, submitted_at, submitted_by, reviewed_at, review_note, submitter:app_users!stock_closing_reports_submitted_by_fkey(full_name), reviewer:app_users!stock_closing_reports_reviewed_by_fkey(full_name)")
         .eq("report_date", dateStr)
         .maybeSingle();
       if (error) throw error;
@@ -241,6 +255,28 @@ export function useStockClosingReport(dateStr: string) {
   });
   const wip: WipCheck | null = (locked ? report.data?.wip_snapshot : null) ?? wipLive.data ?? null;
 
+  // Variance for the report date and the days before it, so a growing gap can be traced back.
+  // The first day is only the baseline for "change vs previous day".
+  const wipTrend = useQuery<WipTrendDay[]>({
+    queryKey: [...KEY, "wip-trend", dateStr],
+    queryFn: async () => {
+      const dates = [6, 5, 4, 3, 2, 1, 0].map((n) => format(subDays(parseISO(dateStr), n), "yyyy-MM-dd"));
+      const [levels, closing] = await Promise.all([
+        Promise.all(dates.map((d) => db.rpc("scr_wip_levels", { p_date: d }))),
+        db.from("daily_stock_closing").select("closing_date").in("closing_date", dates),
+      ]);
+      const withClosing = new Set<string>((closing.data ?? []).map((c: { closing_date: string }) => c.closing_date));
+      return dates.map((date, i) => {
+        if (levels[i].error) throw levels[i].error;
+        const out: WipTrendDay["levels"] = {};
+        ((levels[i].data?.levels ?? []) as WipLevel[]).forEach((l) => {
+          out[l.key] = { ledger_closing: l.ledger_closing, report_total: l.report_total, variance: l.variance };
+        });
+        return { date, hasClosing: withClosing.has(date), levels: out };
+      });
+    },
+  });
+
   const wipRemarks = useQuery<WipRemark[]>({
     queryKey: [...KEY, "wip-remarks", dateStr],
     queryFn: async () => {
@@ -248,6 +284,19 @@ export function useStockClosingReport(dateStr: string) {
         .from("stock_closing_wip_remarks")
         .select("level_key, remark, updated_at, updater:app_users!stock_closing_wip_remarks_updated_by_fkey(full_name)")
         .eq("report_date", dateStr);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const wipRemarkHistory = useQuery<WipRemarkHistory[]>({
+    queryKey: [...KEY, "wip-remark-history", dateStr],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("stock_closing_wip_remark_history")
+        .select("id, level_key, remark, created_at, actor:app_users!stock_closing_wip_remark_history_actor_id_fkey(full_name)")
+        .eq("report_date", dateStr)
+        .order("created_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
     },
@@ -308,11 +357,11 @@ export function useStockClosingReport(dateStr: string) {
   });
 
   return {
-    canWrite, isSuperAdmin,
+    canWrite, canApprove, isSuperAdmin,
     report: report.data ?? null, reportLoading: report.isLoading,
     figures, figuresLoading: live.isLoading && !figures,
     values: isSuperAdmin ? values.data ?? null : null,
-    wip, wipLoading: wipLive.isLoading && !wip, wipRemarks: wipRemarks.data ?? [],
+    wip, wipLoading: wipLive.isLoading && !wip, wipTrend: wipTrend.data ?? [], wipRemarks: wipRemarks.data ?? [], wipRemarkHistory: wipRemarkHistory.data ?? [],
     history: history.data ?? [],
     settings: settings.data ?? null,
     days: days.data ?? [],

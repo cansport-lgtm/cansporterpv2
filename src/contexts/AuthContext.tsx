@@ -21,7 +21,7 @@ interface AppUser {
 }
 
 interface UserRole {
-  role: 'super_admin' | 'admin' | 'manager' | 'supervisor' | 'operator' | 'viewer' | 'operational_manager' | 'qa_manager' | 'maintenance_manager' | 'sales_executive' | 'order_management' | 'floor_incharge' | 'private_label_distributor' | 'private_label_manager' | 'private_label_officer' | 'private_label_viewer' | 'pettycash_handler' | 'store_operator' | 'project_manager' | 'online_sales_packing' | 'online_sales_admin' | 'online_sales_manager' | 'online_sales_agent' | 'accounting_poster' | 'accounting_officer' | 'accounting_manager' | 'billing_officer' | 'purchase_officer' | 'purchase_manager' | 'purchase_qc_inspector' | 'dispatch_operator' | 'sales_order_manager' | 'production_operator' | 'closing_data_poster' | 'distributor_sales' | 'distributor_manager' | 'distributor_admin' | 'labour_productivity_approver' | 'labour_productivity_poster' | 'labour_productivity_viewer' | 'export_manager' | 'export_officer' | 'export_viewer' | 'master_data_manager' | 'master_data_officer' | 'master_data_viewer' | 'hr_manager' | 'hr_officer' | 'hr_viewer' | 'wip_manager' | 'wip_officer' | 'wip_viewer' | 'rejections_manager' | 'rejections_officer' | 'rejections_viewer' | 'quality_score_manager' | 'quality_score_officer' | 'quality_score_viewer' |'performance_manager' | 'performance_officer' | 'performance_viewer' | 'floor_inventory_manager' | 'floor_inventory_officer' | 'floor_inventory_viewer' | 'fixed_assets_manager' | 'fixed_assets_officer' | 'fixed_assets_viewer' | 'five_s_manager' | 'five_s_officer' | 'five_s_viewer' | 'hourly_production_manager' | 'hourly_production_officer' | 'hourly_production_viewer' | 'rd_manager' | 'rd_officer' | 'rd_viewer' | 'crm_manager' | 'crm_officer' | 'crm_viewer' | 'marketing_manager' | 'marketing_officer' | 'marketing_viewer' | 'projects_officer' | 'projects_viewer' | 'qa_officer' | 'qa_viewer' | 'maintenance_officer' | 'maintenance_viewer' | 'expenses_manager' | 'expenses_officer' | 'expenses_viewer' | 'material_consumption_manager' | 'material_consumption_officer' | 'material_consumption_viewer' | 'machine_monitor_manager' | 'machine_monitor_officer' | 'machine_monitor_viewer' | 'qa_inspector' | 'qa_super_manager' | 'helpdesk_manager' | 'projects_super_manager' | 'projects_daily_reporter' | 'gate_pass_manager' | 'gate_pass_officer' | 'gate_pass_viewer' | 'gate_security' | 'gate_pass_sample_manager' | 'gate_pass_returnable_manager' | 'gate_pass_jobwork_manager' | 'gate_pass_scrap_manager' | 'labour_gate_pass_approver' | 'staff_gate_pass_approver' | 'labour_attendance_delete_approver' | 'production_manager' | 'production_officer' | 'production_viewer' | 'store_pass_manager' | 'store_pass_officer' | 'store_pass_viewer' | 'dispatch_planner_manager' | 'dispatch_planner_officer' | 'dispatch_planner_viewer' | 'pr_office_officer' | 'pr_office_approver' | 'pr_raw_material_officer' | 'pr_raw_material_approver' | 'pr_production_officer' | 'pr_production_approver' | 'pr_spares_officer' | 'pr_spares_approver' | 'production_coordinator' | 'facilities_manager' | 'facilities_officer' | 'facilities_viewer' | 'facilities_technician' | 'cleaning_supervisor';
+  role: 'super_admin' | 'admin' | 'manager' | 'supervisor' | 'operator' | 'viewer' | 'operational_manager' | 'qa_manager' | 'maintenance_manager' | 'sales_executive' | 'order_management' | 'floor_incharge' | 'private_label_distributor' | 'private_label_manager' | 'private_label_officer' | 'private_label_viewer' | 'pettycash_handler' | 'store_operator' | 'project_manager' | 'online_sales_packing' | 'online_sales_admin' | 'online_sales_manager' | 'online_sales_agent' | 'accounting_poster' | 'accounting_officer' | 'accounting_manager' | 'billing_officer' | 'purchase_officer' | 'purchase_manager' | 'purchase_qc_inspector' | 'dispatch_operator' | 'sales_order_manager' | 'production_operator' | 'closing_data_poster' | 'distributor_sales' | 'distributor_manager' | 'distributor_admin' | 'labour_productivity_approver' | 'labour_productivity_poster' | 'labour_productivity_viewer' | 'export_manager' | 'export_officer' | 'export_viewer' | 'master_data_manager' | 'master_data_officer' | 'master_data_viewer' | 'hr_manager' | 'hr_officer' | 'hr_viewer' | 'wip_manager' | 'wip_officer' | 'wip_viewer' | 'rejections_manager' | 'rejections_officer' | 'rejections_viewer' | 'quality_score_manager' | 'quality_score_officer' | 'quality_score_viewer' |'performance_manager' | 'performance_officer' | 'performance_viewer' | 'floor_inventory_manager' | 'floor_inventory_officer' | 'floor_inventory_viewer' | 'fixed_assets_manager' | 'fixed_assets_officer' | 'fixed_assets_viewer' | 'five_s_manager' | 'five_s_officer' | 'five_s_viewer' | 'hourly_production_manager' | 'hourly_production_officer' | 'hourly_production_viewer' | 'rd_manager' | 'rd_officer' | 'rd_viewer' | 'crm_manager' | 'crm_officer' | 'crm_viewer' | 'marketing_manager' | 'marketing_officer' | 'marketing_viewer' | 'projects_officer' | 'projects_viewer' | 'qa_officer' | 'qa_viewer' | 'maintenance_officer' | 'maintenance_viewer' | 'expenses_manager' | 'expenses_officer' | 'expenses_viewer' | 'material_consumption_manager' | 'material_consumption_officer' | 'material_consumption_viewer' | 'machine_monitor_manager' | 'machine_monitor_officer' | 'machine_monitor_viewer' | 'qa_inspector' | 'qa_super_manager' | 'helpdesk_manager' | 'projects_super_manager' | 'projects_daily_reporter' | 'gate_pass_manager' | 'gate_pass_officer' | 'gate_pass_viewer' | 'gate_security' | 'gate_pass_sample_manager' | 'gate_pass_returnable_manager' | 'gate_pass_jobwork_manager' | 'gate_pass_scrap_manager' | 'labour_gate_pass_approver' | 'staff_gate_pass_approver' | 'labour_attendance_delete_approver' | 'production_manager' | 'production_officer' | 'production_viewer' | 'store_pass_manager' | 'store_pass_officer' | 'store_pass_viewer' | 'dispatch_planner_manager' | 'dispatch_planner_officer' | 'dispatch_planner_viewer' | 'pr_office_officer' | 'pr_office_approver' | 'pr_raw_material_officer' | 'pr_raw_material_approver' | 'pr_production_officer' | 'pr_production_approver' | 'pr_spares_officer' | 'pr_spares_approver' | 'production_coordinator' | 'facilities_manager' | 'facilities_officer' | 'facilities_viewer' | 'facilities_technician' | 'cleaning_supervisor' | 'inventory_audit_officer';
 }
 
 // Per-module access tiers. Every module that had no dedicated role of its own gets the
@@ -153,6 +153,8 @@ const ROLE_MODULE_ACCESS: Record<string, string[]> = {
   // (Material Consumption), and makes Company Product Job Orders (Production Planning).
   // Module access opens both sidebar groups; route restrictions below confine it to those pages.
   closing_data_poster: ['planning', 'material_consumption', 'dashboard'],
+  // Inventory Audit Officer: counts stock against the Daily Closing Report (Production Planning) and submits the audit.
+  inventory_audit_officer: ['planning', 'dashboard'],
   // Accounting access tiers — limited to the accounting module (+ dashboard landing)
   accounting_poster: ['accounting', 'dashboard'],
   // Accounting Officer: accounting (no P&L / Balance Sheet) + cross-module operational
@@ -273,6 +275,8 @@ const ROLE_ROUTE_RESTRICTIONS: Record<string, string[]> = {
     '/consumption/stock-closing',
     '/consumption/reorder-requirement',
   ],
+  // Inventory Audit Officer: ONLY the Daily Closing Report page (its Audit tab).
+  inventory_audit_officer: ['/planning/closing-report'],
   // Accounting Poster: post entries + review books/ledgers + read masters needed to post.
   // NO reports and NO accounting dashboard (it surfaces cash/bank/inventory balances).
   accounting_poster: [
@@ -491,6 +495,7 @@ const HARD_RESTRICTED_MODULE_ROLES = new Set([
   'sales_order_manager',
   'production_operator',
   'closing_data_poster',
+  'inventory_audit_officer',
   'distributor_sales',
   'distributor_manager',
   'distributor_admin',
@@ -515,6 +520,7 @@ const STRICT_LOCKED_ROLES = new Set([
   'sales_order_manager',
   'production_operator',
   'closing_data_poster',
+  'inventory_audit_officer',
   // Purchase QC Inspector must never gain price visibility or reach other purchase
   // pages, even if the user also holds a flexible role — enforce its lockdown always.
   'purchase_qc_inspector',
@@ -590,6 +596,10 @@ for (const r of ['sales_order_manager', 'dispatch_operator'] as const) {
   ROLE_MODULE_ACCESS[r].push('dispatch_planner');
   ROLE_ROUTE_RESTRICTIONS[r].push('/dispatch-planner');
 }
+// Dispatch Plan (Production Planning): the Production Officer tier may open and edit that one
+// page only. The rest of Planning stays closed to them (the sidebar shows just this entry).
+ROLE_MODULE_ACCESS['production_officer'].push('planning');
+ROLE_ROUTE_RESTRICTIONS['production_officer'].push('/planning/dispatch-plan');
 // Purchase Request roles (an Officer and an Approver per purchase category). Confined to
 // Purchase → Purchase Requests (+ dashboard shell); My Purchase Requests is open to every
 // role anyway. Which categories they see and approve: hasPurchaseCategoryPermission and
@@ -1143,6 +1153,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (roles.some(r => r.role === 'sales_order_manager') && grantsWithinScope(['sales', 'domestic'])) return true;
     if (roles.some(r => r.role === 'production_operator') && grantsWithinScope(['production', 'planning'])) return true;
     if (roles.some(r => r.role === 'closing_data_poster') && grantsWithinScope(['planning', 'material_consumption'])) return true;
+    if (roles.some(r => r.role === 'inventory_audit_officer') && grantsWithinScope(['planning'])) return true;
 
     // Distributor Order Management roles — grants within the 'distributor' module only.
     //   • distributor_sales   → view / create / edit (orders, customers, own catalog). No approve/delete.

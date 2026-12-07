@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inventory Audit on the Daily Closing Report: plan and mockups</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2430;--mut:#667085;--line:#e3e6eb;--blue:#2457c5;--green:#1c8a4a;--amber:#b7791f;--red:#c0392b;--grey:#d5d9e0}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:1060px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:34px 0 10px}h3{font-size:15px;margin:0 0 6px}
+p{margin:6px 0}.mut{color:var(--mut)}.small{font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.grid{display:grid;gap:12px}.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}.g3{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+ol.flow{list-style:none;padding:0;margin:0;display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));counter-reset:s}
+ol.flow li{counter-increment:s;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13.5px}
+ol.flow li:before{content:counter(s);display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--blue);color:#fff;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-right:6px}
+ol.flow b{display:block;margin:4px 0 2px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}th{background:#f1f3f6;font-weight:600;font-size:12.5px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.tabs button{border:1px solid var(--line);background:#fff;padding:7px 12px;border-radius:8px;cursor:pointer;font:inherit;font-size:13.5px}
+.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.shot{display:none}.shot.on{display:block}
+.frame{border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden}
+.bar{background:#eef0f4;padding:7px 12px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line)}
+.body{padding:16px}
+.pill{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12px;font-weight:600}
+.p-b{background:#e3ecfb;color:var(--blue)}.p-g{background:#dff3e6;color:var(--green)}.p-a{background:#fbefd5;color:var(--amber)}.p-r{background:#f9dedb;color:var(--red)}.p-x{background:#eceef2;color:var(--mut)}
+.btn{display:inline-block;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600}
+.btn.pri{background:var(--blue);color:#fff;border-color:var(--blue)}.btn.ok{background:var(--green);color:#fff;border-color:var(--green)}.btn.no{color:var(--red);border-color:var(--red)}
+.new{outline:2px dashed var(--blue);outline-offset:3px;border-radius:8px}
+.tag{font-size:11px;background:var(--blue);color:#fff;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:middle}
+.strip{display:grid;grid-template-columns:repeat(30,1fr);gap:3px;margin:8px 0}
+.strip i{height:22px;border-radius:4px;background:var(--grey);position:relative}
+.strip i.a{background:var(--green)}.strip i.p{background:var(--amber)}.strip i.s{background:#e8edf5}
+.strip i.a:after,.strip i.p:after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;background:#fff;border-radius:50%}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0}.kpi div{border:1px solid var(--line);border-radius:8px;padding:8px 10px}.kpi b{display:block;font-size:22px;line-height:1.1}
+.paper{background:#fff;border:1px solid #999;box-shadow:0 2px 8px #0002;padding:22px 26px;max-width:760px;margin:0 auto;font-size:12px;color:#111}
+.paper h4{margin:0;font-size:16px}.paper table th,.paper table td{border:1px solid #888;padding:4px 6px}.paper .blank{height:22px}
+.sig{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:34px;font-size:11.5px}.sig div{border-top:1px solid #111;padding-top:4px}
+.v-neg{color:var(--red);font-weight:600}.v-pos{color:var(--amber);font-weight:600}
+ul{margin:6px 0;padding-left:20px}li{margin:2px 0}
+.q li{margin:6px 0}
+</style></head><body><main>
+
+<h1>Inventory audit on the Daily Closing Report</h1>
+<p class="mut">Plan and mockups for review. Nothing is built yet. The mockups use sample numbers, and dashed blue outlines mark what is new.</p>
+
+<h2>1. What exists today</h2>
+<div class="grid g2">
+<div class="card"><h3>Daily Closing Report</h3><p class="small">One report per day in four stages (Coly, Jorr, Final Ball, Packed Balls). The submitter confirms each stage and can enter a physical count and remarks. A different person with access approves. The figures are frozen when submitted. It already has an A4 print.</p></div>
+<div class="card"><h3>Super admin dashboard</h3><p class="small">"Daily report submissions, last 30 days" shows a 30-day strip per report, with on-time, late and missing days. The audit tracker will sit directly beneath it and look the same.</p></div>
+</div>
+<p class="small mut">The existing "physical count" on the closing report is entered by the same team that submits it. The audit is a separate, independent count by a different person. It is stored separately and does not overwrite that number.</p>
+
+<h2>2. Proposed workflow</h2>
+<ol class="flow">
+<li><b>Closing report ready</b>Any day that is submitted or approved can be audited.</li>
+<li><b>Print audit sheet</b>The Inventory Audit Officer prints an A4 sheet with system quantity filled in and blank "Counted" and "Remark" columns.</li>
+<li><b>Physical count</b>The officer counts stock on the floor and writes the figures on the sheet, then signs it.</li>
+<li><b>Enter and submit</b>The officer keys the counted quantities into the Audit tab, with a remark on every difference, and submits.</li>
+<li><b>Super admin decision</b>A different person approves, or rejects with a reason. The officer corrects and resubmits.</li>
+<li><b>Tracked</b>The audit shows on the dashboard and in the 30-day history. Approved audits are locked.</li>
+</ol>
+
+<h2>3. Mockups</h2>
+<div class="tabs" id="tabs">
+<button data-t="a" class="on">A. Closing report with audit</button><button data-t="b">B. Printed audit sheet</button><button data-t="c">C. Audit entry and submit</button><button data-t="d">D. Super admin approval</button><button data-t="e">E. Dashboard tracking</button>
+</div>
+
+<!-- A -->
+<section class="shot on" id="a"><div class="frame"><div class="bar">Production Planning › Daily Closing Report › 06 Dec 2026</div><div class="body">
+<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center">
+<div><b style="font-size:17px">Daily Closing Report · 06 Dec 2026</b> <span class="pill p-g">Approved</span></div>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><span class="btn">Print A4</span><span class="btn new">Print audit sheet <span class="tag">new</span></span></div></div>
+<div class="tabs" style="margin-top:12px"><button class="on">Closing figures</button><button class="new">Audit <span class="tag">new</span></button></div>
+<div class="card new" style="margin-top:8px"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><b>Audit for this day</b><span class="pill p-a">Not audited yet</span></div>
+<p class="small mut">No audit has been done for 06 Dec. Last audit: 29 Nov 2026 (8 days ago), approved.</p>
+<span class="btn pri">Start audit</span></div>
+<p class="small mut" style="margin-top:10px">Closing figures, stage confirmation and approval work as today. Only the audit tab and the print button are added.</p>
+</div></div></section>
+
+<!-- B -->
+<section class="shot" id="b"><div class="paper">
+<div style="display:flex;justify-content:space-between"><div><h4>Stock Audit Sheet</h4><div>Daily Closing Report date: <b>06 Dec 2026</b> · Audit no: <b>AUD-2026-0042</b></div></div><div style="text-align:right">Printed 07 Dec 2026, 09:10<br>Report status: Approved</div></div>
+<p style="margin:10px 0 4px"><b>Stage 1 · Coly</b> (item codes starting with P)</p>
+<table><tr><th>Code</th><th>Item</th><th>Unit</th><th class="n">System qty</th><th class="n" style="width:90px">Counted</th><th class="n" style="width:70px">Diff</th><th style="width:120px">Remark</th></tr>
+<tr><td>P-101</td><td>Coly 32 panel</td><td>pcs</td><td class="n">12,400</td><td class="blank"></td><td></td><td></td></tr>
+<tr><td>P-104</td><td>Coly 26 panel</td><td>pcs</td><td class="n">8,150</td><td class="blank"></td><td></td><td></td></tr>
+<tr><td>P-110</td><td>Coly 32 black</td><td>pcs</td><td class="n">3,020</td><td class="blank"></td><td></td><td></td></tr>
+<tr><td colspan="3"><b>Coly total</b></td><td class="n"><b>23,570</b></td><td></td><td></td><td></td></tr></table>
+<p class="mut" style="margin:6px 0">Stages 2 to 4 (Jorr, Final Ball, Packed Balls) follow on the next pages, one table per stage.</p>
+<p style="margin-top:8px">Overall remarks:</p><div class="blank" style="border-bottom:1px solid #888"></div><div class="blank" style="border-bottom:1px solid #888"></div>
+<div class="sig"><div>Inventory Audit Officer<br>Name / signature / date</div><div>Store in-charge (witness)<br>Name / signature / date</div><div>Super Admin approval<br>Name / signature / date</div></div>
+<p class="mut" style="margin-top:14px">The sheet has the same layout as the existing closing print and shows system quantity only. The officer counts without seeing the physical figure the submitter entered, so the count stays independent. The page carries a QR code and the audit number so the signed sheet can be matched to the entry.</p>
+</div></section>
+
+<!-- C -->
+<section class="shot" id="c"><div class="frame"><div class="bar">Production Planning › Daily Closing Report › 06 Dec 2026 › Audit</div><div class="body">
+<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><div><b style="font-size:17px">Audit AUD-2026-0042</b> <span class="pill p-x">Draft</span></div><div class="small mut">Auditor: Bilal Ahmed · Counted on 07 Dec 2026</div></div>
+<div class="kpi"><div><span class="small mut">Items counted</span><b>38 / 41</b></div><div><span class="small mut">Items with a difference</span><b>4</b></div><div><span class="small mut">Net difference</span><b class="v-neg">-185 pcs</b></div><div><span class="small mut">Value of difference</span><b class="v-neg">-Rs 27,400</b></div></div>
+<p class="small"><b>Stage 1 · Coly</b></p>
+<table><tr><th>Code</th><th>Item</th><th class="n">System</th><th class="n">Counted</th><th class="n">Diff</th><th>Remark (needed when different)</th></tr>
+<tr><td>P-101</td><td>Coly 32 panel</td><td class="n">12,400</td><td class="n">12,400</td><td class="n">0</td><td class="mut">-</td></tr>
+<tr><td>P-104</td><td>Coly 26 panel</td><td class="n">8,150</td><td class="n new">8,090</td><td class="n v-neg">-60</td><td class="new">Damaged panels in rack 3</td></tr>
+<tr><td>P-110</td><td>Coly 32 black</td><td class="n">3,020</td><td class="n new">3,040</td><td class="n v-pos">+20</td><td class="new" style="color:var(--red)">Remark required</td></tr></table>
+<p class="small mut" style="margin-top:8px">Counted quantities can also be keyed in an Excel-style grid. Items that are not counted must be marked "Not counted" with a reason.</p>
+<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><span class="btn">Save draft</span><span class="btn">Print audit sheet</span><span class="btn pri">Submit to Super Admin</span></div>
+<p class="small mut" style="margin-top:6px">Submit stays disabled until every stage is counted and every difference has a remark. This is the same rule the closing report already uses for its four stage confirmations.</p>
+</div></div></section>
+
+<!-- D -->
+<section class="shot" id="d"><div class="frame"><div class="bar">Audit AUD-2026-0042 · review</div><div class="body">
+<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><div><b style="font-size:17px">Audit AUD-2026-0042</b> <span class="pill p-b">Submitted, waiting for approval</span></div><div class="small mut">For closing report 06 Dec 2026</div></div>
+<div class="grid g3" style="margin:10px 0">
+<div class="card"><div class="small mut">Audit officer</div><b>Bilal Ahmed</b><div class="small mut">Submitted 07 Dec, 11:42</div></div>
+<div class="card"><div class="small mut">Result</div><b class="v-neg">4 differences, -185 pcs</b><div class="small mut">Worth Rs -27,400 at frozen cost</div></div>
+<div class="card"><div class="small mut">Approval</div><b>Waiting for a Super Admin</b><div class="small mut">Not the person who submitted the closing report</div></div></div>
+<table><tr><th>Stage</th><th>Item</th><th class="n">System</th><th class="n">Counted</th><th class="n">Diff</th><th class="n">Value</th><th>Officer's remark</th></tr>
+<tr><td>Coly</td><td>P-104 Coly 26 panel</td><td class="n">8,150</td><td class="n">8,090</td><td class="n v-neg">-60</td><td class="n">-6,900</td><td>Damaged panels in rack 3</td></tr>
+<tr><td>Jorr</td><td>J-210 Jorr 32</td><td class="n">5,500</td><td class="n">5,390</td><td class="n v-neg">-110</td><td class="n">-19,800</td><td>Short in bin, recount done</td></tr>
+<tr><td>Packed</td><td>S-901 Ball size 5</td><td class="n">900</td><td class="n">925</td><td class="n v-pos">+25</td><td class="n">+2,500</td><td>Late dispatch return</td></tr></table>
+<p class="small mut" style="margin-top:6px">A photo or scan of the signed sheet is attached: <span class="pill p-x">AUD-2026-0042-signed.jpg</span></p>
+<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><span class="btn ok">Approve audit</span><span class="btn no">Reject with reason</span></div>
+<p class="small mut" style="margin-top:6px">Approving only closes the audit. It does not change stock. Any stock correction still goes through the normal adjustment route, which can be linked from the approved audit later.</p>
+</div></div></section>
+
+<!-- E -->
+<section class="shot" id="e"><div class="frame"><div class="bar">Super Admin Dashboard</div><div class="body">
+<div class="small mut" style="margin-bottom:6px">Directly beneath "Daily report submissions · last 30 days"</div>
+<div class="new" style="padding:10px">
+<b style="font-size:16px">Inventory audits · last 30 days</b>
+<p class="small mut">3 audits done in the last 30 days. The last approved audit was 8 days ago, and one audit is waiting for you.</p>
+<div class="kpi">
+<div><span class="small mut">Audits (30 days)</span><b>3</b></div>
+<div><span class="small mut">Days since last audit</span><b class="v-pos">8</b></div>
+<div><span class="small mut">Waiting for approval</span><b style="color:var(--blue)">1</b></div>
+<div><span class="small mut">Net difference</span><b class="v-neg">-Rs 41,200</b></div>
+<div><span class="small mut">Rejected</span><b>0</b></div></div>
+<div class="small mut">08 Nov</div>
+<div class="strip" id="strip"></div>
+<div class="small mut" style="display:flex;justify-content:space-between"><span>Each box is a closing report date. A dot means an audit was done on that day's report.</span><span>07 Dec</span></div>
+<div class="small mut" style="margin-top:6px"><i style="display:inline-block;width:12px;height:12px;background:var(--green);border-radius:3px"></i> Audited and approved &nbsp; <i style="display:inline-block;width:12px;height:12px;background:var(--amber);border-radius:3px"></i> Submitted or in progress &nbsp; <i style="display:inline-block;width:12px;height:12px;background:var(--grey);border-radius:3px"></i> No audit &nbsp; <i style="display:inline-block;width:12px;height:12px;background:#e8edf5;border-radius:3px"></i> Sunday</div>
+<table style="margin-top:12px"><tr><th>Audit</th><th>Report date</th><th>Officer</th><th>Counted on</th><th class="n">Differences</th><th class="n">Net value</th><th>Status</th></tr>
+<tr><td>AUD-2026-0042</td><td>06 Dec</td><td>Bilal Ahmed</td><td>07 Dec</td><td class="n">4</td><td class="n v-neg">-Rs 27,400</td><td><span class="pill p-b">Waiting</span> <span class="btn" style="padding:1px 8px">Review</span></td></tr>
+<tr><td>AUD-2026-0039</td><td>29 Nov</td><td>Bilal Ahmed</td><td>30 Nov</td><td class="n">2</td><td class="n v-neg">-Rs 8,300</td><td><span class="pill p-g">Approved</span></td></tr>
+<tr><td>AUD-2026-0034</td><td>20 Nov</td><td>Bilal Ahmed</td><td>21 Nov</td><td class="n">1</td><td class="n v-neg">-Rs 5,500</td><td><span class="pill p-g">Approved</span></td></tr></table>
+<p class="small mut" style="margin-top:8px">Health badge, same idea as the submission card: <span class="pill p-g">On track</span> an approved audit within the last 7 days, <span class="pill p-a">Watch</span> 8 to 14 days, <span class="pill p-r">Overdue</span> more than 14 days. The thresholds come from a setting.</p>
+</div></div></div></section>
+
+<h2>4. How it will be built</h2>
+<div class="grid g2">
+<div class="card"><h3>Database (one new migration, with a rollback file)</h3><ul class="small">
+<li><code>stock_closing_audits</code>: one row per audit with audit no, report date, status (draft, submitted, approved, rejected), officer, submitted and reviewed by and when, review note, overall remark, a frozen snapshot of system quantities and value, and totals. Several audits for one report date are allowed.</li>
+<li><code>stock_closing_audit_lines</code>: audit, item, stage, system qty, counted qty, difference, remark, not-counted flag and reason.</li>
+<li><code>stock_closing_audit_history</code>: every step, as the closing report does.</li>
+<li>Setting: <code>audit_expected_every_days</code> (default 7) on the closing report settings.</li>
+<li>Same security pattern as the closing report: tables are read-only to clients, all writes go through SECURITY DEFINER functions, and the approver must be a different person from the officer.</li>
+<li>One function returns the last 30 days for the dashboard.</li></ul></div>
+<div class="card"><h3>Screens and code</h3><ul class="small">
+<li>New hook <code>useStockClosingAudit</code>, next to <code>useStockClosingReport</code>.</li>
+<li><code>DailyClosingReportPage</code>: a new Audit tab and a "Print audit sheet" button, reusing the existing A4 print helper.</li>
+<li>New <code>ClosingAuditPanel</code> for entry, submit, approve and reject, modelled on <code>ClosingApprovalPanel</code>.</li>
+<li>New <code>AuditTrackingCard</code> on the Super Admin dashboard, beside <code>SubmissionStatusCard</code>, with the 30-day strip and a list of audits.</li>
+<li>New role <code>inventory_audit_officer</code> in the role catalog, with access to the closing report and audit tab only. It cannot approve.</li>
+<li>Notifications to the Super Admin on submit and to the officer on reject or approve, using the existing notification system.</li></ul></div>
+</div>
+
+<h2>5. Phases</h2>
+<table><tr><th style="width:90px">Phase</th><th>Content</th></tr>
+<tr><td>1</td><td>Database, role, hook, Audit tab, audit sheet print, entry and submit.</td></tr>
+<tr><td>2</td><td>Super admin approve and reject, history, notifications.</td></tr>
+<tr><td>3</td><td>Dashboard tracking card with 30-day strip, health badge and list.</td></tr>
+<tr><td>4 (optional)</td><td>Attach the signed sheet, link an approved audit to a stock adjustment, export to Excel.</td></tr></table>
+
+<h2>6. Questions for you</h2>
+<div class="card"><ol class="q">
+<li><b>Frequency.</b> Is an audit expected every 7 days, or on another schedule? This sets the dashboard health badge. It could also be a different number of days per stage.</li>
+<li><b>Scope.</b> Does each audit cover the whole report (all four stages), or may the officer audit one stage or a sample of items? The mockup assumes the whole report. A partial audit needs a "scope" field.</li>
+<li><b>Blind count.</b> The sheet hides the physical figure that the closing report submitter entered. Do you want that, or should the officer see it?</li>
+<li><b>Who approves.</b> Super Admin only (as you said), and never the officer. Should the closing report submitter be barred from approving the audit too?</li>
+<li><b>Stock effect.</b> Should an approved audit only record the difference, or also create a stock adjustment? The plan assumes it only records it, which is the safer start.</li>
+<li><b>Signed sheet.</b> Do you want the officer to upload a photo of the signed sheet (phase 4), or is keying in the figures enough?</li>
+<li><b>Valuation.</b> Show difference value in rupees on the audit and the dashboard? It uses the closing report's frozen cost and is visible to Super Admin only, as with the closing report values today.</li>
+</ol></div>
+
+</main>
+<script>
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');document.querySelectorAll('.shot').forEach(s=>s.classList.toggle('on',s.id===b.dataset.t))});
+(function(){var s=document.getElementById('strip'),h='';for(var i=0;i<30;i++){var c='';if(i==28)c="p";else if(i==21||i==12)c="a";var d=new Date(2026,10,8+i);if(d.getDay()===0)c='s';h+='<i class="'+c+'" title="'+d.toDateString()+'"></i>'}s.innerHTML=h})();
+</script></body></html>

@@ -114,6 +114,7 @@ const navigationItems: NavItem[] = [
       { title: "Weekly Planning", href: "/planning/weekly" },
       { title: "Production Requirement", href: "/planning/requirements" },
       { title: "Job Orders", href: "/planning/job-orders" },
+      { title: "Dispatch Plan", href: "/planning/dispatch-plan" },
       { title: "Private Label Job Orders", href: "/planning/private-label-job-orders" },
       { title: "Company Product Job Orders", href: "/planning/company-job-orders" },
       { title: "Job Order Departments", href: "/planning/job-order-departments", superAdminOnly: true },

@@ -155,6 +155,13 @@ export const ROLE_META: Record<AppRole, RoleMeta> = {
     description: "Posts Daily Stock Closing (Production Planning) and Stock Closing (Material Consumption), makes Company Product Job Orders (Production Planning), and views Reorder Requirement – limited to those pages only",
     color: "bg-purple-600/10 text-purple-600 border-purple-600/20",
   },
+  inventory_audit_officer: {
+    module: "production",
+    label: "Inventory Audit Officer (closing report audit)",
+    tier: "special",
+    description: "Prints the Daily Closing Report as an audit sheet, enters the physical stock count, uploads the signed sheet and submits the audit to Super Admin – limited to the Daily Closing Report page",
+    color: "bg-teal-600/10 text-teal-600 border-teal-600/20",
+  },
 
   // hourly_production
   hourly_production_manager: {

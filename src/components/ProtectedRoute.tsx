@@ -218,6 +218,14 @@ export function ProtectedRoute({
       }
     }
 
+    // Inventory audit officer: only the Daily Closing Report page (Audit tab).
+    if (roles.some((r) => (r.role as string) === 'inventory_audit_officer')
+        && !roles.some((r) => (r.role as string) === 'closing_data_poster')) {
+      if (location.pathname !== '/planning/closing-report') {
+        return <Navigate to="/planning/closing-report?tab=audit" replace />;
+      }
+    }
+
     // For closing data poster, redirect to the Planning Daily Stock Closing page when
     // accessing anything outside their stock-closing, reorder requirement and company job order pages.
     if (roles.some((r) => (r.role as string) === 'closing_data_poster')) {

@@ -31,6 +31,7 @@ import {
   Eye,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ClosingApprovalPanel } from "@/components/planning/ClosingApprovalPanel";
 import { StockCategoryFilter } from "@/components/shared/StockCategoryFilter";
 import { matchesStockCategory, stockCategoryMeta, type StockCategoryFilterValue } from "@/lib/stockCategories";
 
@@ -464,6 +465,9 @@ export default function ProductionPlanningDashboard() {
                 </div>
               </CardContent>
             </Card>
+
+            {/* Submit / approve status for this day */}
+            <ClosingApprovalPanel date={stockViewDate} />
 
             {/* Stock Closing Data View */}
             {stockClosingLoading ? (

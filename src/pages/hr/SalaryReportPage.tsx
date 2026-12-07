@@ -222,6 +222,53 @@ export default function SalaryReportPage() {
 
   const isLocked = !!salaryLock;
 
+  // For a locked month, loan deductions come from what was actually recorded at lock time
+  // (loan_payment_history), not from live balances — a loan that was completed by this
+  // month's lock would otherwise vanish from the report.
+  const { data: lockedLoanRows } = useQuery({
+    queryKey: ["hr-salary-locked-loans", selectedMonth, selectedYear, isLocked],
+    enabled: isLocked,
+    queryFn: async () => {
+      const { data: payments } = await supabase
+        .from("loan_payment_history" as any)
+        .select("loan_id, employee_id, amount")
+        .eq("payment_month", selectedMonth)
+        .eq("payment_year", selectedYear);
+      const pays = (payments as any[]) || [];
+      const ids = Array.from(new Set(pays.map((p) => p.loan_id)));
+      if (ids.length === 0) return [] as any[];
+      const { data: loanRecs } = await supabase
+        .from("employee_loans")
+        .select("id, paid_installments, total_installments, remaining_amount")
+        .in("id", ids);
+      const byId = new Map((loanRecs || []).map((l: any) => [l.id, l]));
+      return pays.map((p) => {
+        const l: any = byId.get(p.loan_id) || {};
+        return {
+          employee_id: p.employee_id as string,
+          monthly_installment: Number(p.amount),
+          paid_installments: l.paid_installments ?? 0,
+          total_installments: l.total_installments ?? 0,
+          remaining_amount: Number(l.remaining_amount ?? 0),
+        };
+      });
+    },
+  });
+
+  // Loan rows to show/deduct for the selected month.
+  const monthLoanRows = useMemo(() => {
+    if (isLocked) return lockedLoanRows || [];
+    return (loans || [])
+      .filter((l) => Number(l.remaining_amount) > 0)
+      .map((l) => ({
+        employee_id: l.employee_id,
+        monthly_installment: Number(l.monthly_installment),
+        paid_installments: l.paid_installments,
+        total_installments: l.total_installments,
+        remaining_amount: Number(l.remaining_amount),
+      }));
+  }, [isLocked, lockedLoanRows, loans]);
+
   const lockSalaryMutation = useMutation({
     mutationFn: async () => {
       // Lock salary
@@ -264,6 +311,7 @@ export default function SalaryReportPage() {
       toast.success(`Salary locked for ${MONTHS[selectedMonth]} ${selectedYear}`);
       queryClient.invalidateQueries({ queryKey: ["salary-lock"] });
       queryClient.invalidateQueries({ queryKey: ["hr-salary-loans"] });
+      queryClient.invalidateQueries({ queryKey: ["hr-salary-locked-loans"] });
     },
     onError: (e: any) => toast.error(e.message),
   });
@@ -312,6 +360,7 @@ export default function SalaryReportPage() {
       toast.success(`Salary unlocked for ${MONTHS[selectedMonth]} ${selectedYear}`);
       queryClient.invalidateQueries({ queryKey: ["salary-lock"] });
       queryClient.invalidateQueries({ queryKey: ["hr-salary-loans"] });
+      queryClient.invalidateQueries({ queryKey: ["hr-salary-locked-loans"] });
     },
     onError: (e: any) => toast.error(e.message),
   });
@@ -499,13 +548,11 @@ export default function SalaryReportPage() {
   // Build loan map
   const loanMap = useMemo(() => {
     const map: Record<string, number> = {};
-    loans?.forEach((l) => {
-      if (Number(l.remaining_amount) > 0) {
-        map[l.employee_id] = (map[l.employee_id] || 0) + Number(l.monthly_installment);
-      }
+    monthLoanRows.forEach((l) => {
+      map[l.employee_id] = (map[l.employee_id] || 0) + l.monthly_installment;
     });
     return map;
-  }, [loans]);
+  }, [monthLoanRows]);
 
   // Build paid leave map
   const paidLeaveMap = useMemo(() => {
@@ -762,7 +809,7 @@ export default function SalaryReportPage() {
       : `<tr><td colspan="4" style="text-align:center;color:#999">No overtime</td></tr>`;
 
     // Get loan details for this employee
-    const empLoans = (loans || []).filter((l) => l.employee_id === emp.id && Number(l.remaining_amount) > 0);
+    const empLoans = monthLoanRows.filter((l) => l.employee_id === emp.id);
     const loanRows = empLoans.length > 0
       ? empLoans.map((l) => `<tr><td>Rs. ${Number(l.monthly_installment).toLocaleString()}</td><td>${l.paid_installments}/${l.total_installments}</td><td>Rs. ${Number(l.remaining_amount).toLocaleString()}</td></tr>`).join("")
       : "";
@@ -901,7 +948,7 @@ export default function SalaryReportPage() {
       const otRows = shownOT.map((o: any) => `<tr><td>${format(new Date(o.overtime_date), "dd MMM yyyy")}</td><td class="r">${Number(o.hours)} hrs</td><td class="r">Rs. ${Number(o.amount).toLocaleString()}</td><td>${o.remarks || "-"}</td></tr>`).join("")
         + (extraOT > 0 ? `<tr><td colspan="4" style="color:#666">… and ${extraOT} more (included in total)</td></tr>` : "");
 
-      const empLoans = (loans || []).filter((l) => l.employee_id === emp.id && Number(l.remaining_amount) > 0);
+      const empLoans = monthLoanRows.filter((l) => l.employee_id === emp.id);
       const loanRows = empLoans.slice(0, maxDetailRows).map((l) => `<tr><td>Rs. ${Number(l.monthly_installment).toLocaleString()}</td><td>${l.paid_installments}/${l.total_installments}</td><td>Rs. ${Number(l.remaining_amount).toLocaleString()}</td></tr>`).join("");
 
       const leftSections = `

@@ -70,7 +70,17 @@ export default function DailyStockClosingPage() {
   const hasExistingData = existingData && existingData.length > 0;
 
   // Determine if fields should be locked (data exists and user is not super_admin)
-  const isLocked = hasExistingData && !isSuperAdmin;
+  // A submitted or approved daily closing report locks the day for everyone (super admin reopens it).
+  const { data: reportStatus } = useQuery({
+    queryKey: ["stock-closing-report", "status", format(selectedDate, "yyyy-MM-dd")],
+    queryFn: async () => {
+      const { data } = await (supabase as any)
+        .from("stock_closing_reports").select("status").eq("report_date", format(selectedDate, "yyyy-MM-dd")).maybeSingle();
+      return (data?.status ?? null) as string | null;
+    },
+  });
+  const dayLocked = reportStatus === "submitted" || reportStatus === "approved";
+  const isLocked = dayLocked || (hasExistingData && !isSuperAdmin);
 
   // Initialize stock entries when data loads
   useMemo(() => {
@@ -188,13 +198,15 @@ export default function DailyStockClosingPage() {
           <Alert variant="destructive" className="bg-destructive/10 border-destructive/30 text-destructive">
             <Lock className="h-4 w-4" />
             <AlertDescription>
-              Stock closing for {format(selectedDate, "dd MMM yyyy")} has already been entered and is now locked. Only Super Admin can edit or delete this data.
+              Stock closing for {format(selectedDate, "dd MMM yyyy")} {dayLocked
+                ? `has been ${reportStatus} in the daily closing report and is locked. A super admin must reopen the report to change it.`
+                : "has already been entered and is now locked. Only Super Admin can edit or delete this data."}
             </AlertDescription>
           </Alert>
         )}
 
         {/* Super Admin Edit Mode Notice */}
-        {hasExistingData && isSuperAdmin && (
+        {hasExistingData && isSuperAdmin && !dayLocked && (
           <Alert className="bg-primary/10 border-primary/30 text-primary">
             <AlertTriangle className="h-4 w-4" />
             <AlertDescription>
