@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Truck, Plus, Trash2, Pencil, Printer } from "lucide-react";
+import { Truck, Plus, Trash2, Pencil, Printer, Share2 } from "lucide-react";
 import { toast } from "sonner";
+import { printDispatchPlan, shareDispatchPlanJpeg } from "@/lib/dispatchPlanDoc";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -143,7 +144,7 @@ export default function DispatchPlanPage() {
           <DialogContent className="max-w-3xl">
             <DialogHeader><DialogTitle>{viewing.plan_no} · {format(new Date(viewing.dispatch_date), "EEE d MMM yyyy")}, {fmtTime(viewing.dispatch_time)}</DialogTitle></DialogHeader>
             {viewing.remarks && <p className="text-sm text-muted-foreground">{viewing.remarks}</p>}
-            <div className="print:block">
+            <div>
               <Table>
                 <TableHeader><TableRow><TableHead>Customer</TableHead><TableHead>Item</TableHead>
                   <TableHead>Qty</TableHead><TableHead>City</TableHead><TableHead>Adda</TableHead></TableRow></TableHeader>
@@ -157,7 +158,15 @@ export default function DispatchPlanPage() {
               </Table>
             </div>
             <DialogFooter className="gap-2 sm:justify-between">
-              <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4 mr-1" />Print</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={() => printDispatchPlan({ ...viewing, lines: viewing.dispatch_plan_lines })}><Printer className="h-4 w-4 mr-1" />Print</Button>
+                <Button variant="outline" onClick={async () => {
+                  try {
+                    const r = await shareDispatchPlanJpeg({ ...viewing, lines: viewing.dispatch_plan_lines });
+                    if (r === "downloaded") toast.success("Image downloaded - attach it in WhatsApp");
+                  } catch (e: any) { toast.error(e.message || "Could not share"); }
+                }}><Share2 className="h-4 w-4 mr-1" />Share JPEG (WhatsApp)</Button>
+              </div>
               <div className="flex flex-wrap gap-2">
                 {viewing.status === "draft" && <>
                   <Button variant="outline" onClick={() => { setEditing(viewing); setViewing(null); }}><Pencil className="h-4 w-4 mr-1" />Edit</Button>
