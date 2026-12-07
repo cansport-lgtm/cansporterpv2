@@ -121,6 +121,11 @@ export function RoleBasedRedirect() {
     return <Navigate to="/production/daily-entry" replace />;
   }
 
+  // Projects Daily Reporter goes straight to the daily work report
+  if (roles.some(r => r.role === 'projects_daily_reporter')) {
+    return <Navigate to="/projects/daily-report" replace />;
+  }
+
   // Project Manager / Projects Super Manager go to Projects Dashboard
   if (roles.some(r => r.role === 'project_manager' || r.role === 'projects_super_manager')) {
     return <Navigate to="/projects" replace />;

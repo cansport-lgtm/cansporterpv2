@@ -668,6 +668,8 @@ const navigationItems: NavItem[] = [
       { title: "Analysis", href: "/projects/analysis" },
       { title: "Projects List", href: "/projects/list" },
       { title: "Kanban Board", href: "/projects/kanban" },
+      { title: "Daily Work Report", href: "/projects/daily-report" },
+      { title: "Daily Reports Overview", href: "/projects/daily-reports" },
     ],
   },
   {

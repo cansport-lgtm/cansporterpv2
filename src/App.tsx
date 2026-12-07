@@ -301,6 +301,8 @@ import ProjectsListPage from "./pages/projects/ProjectsListPage";
 import ProjectKanbanPage from "./pages/projects/ProjectKanbanPage";
 import ProjectDetailPage from "./pages/projects/ProjectDetailPage";
 import ProjectAnalysisPage from "./pages/projects/ProjectAnalysisPage";
+import DailyWorkReportPage from "./pages/projects/DailyWorkReportPage";
+import DailyReportsOverviewPage from "./pages/projects/DailyReportsOverviewPage";
 
 // R&D pages
 import RDDashboard from "./pages/rd/RDDashboard";
@@ -990,6 +992,8 @@ const App = () => (
             <Route path="/projects/list" element={<ProtectedRoute><ProjectsListPage /></ProtectedRoute>} />
             <Route path="/projects/kanban" element={<ProtectedRoute><ProjectKanbanPage /></ProtectedRoute>} />
             <Route path="/projects/analysis" element={<ProtectedRoute><ProjectAnalysisPage /></ProtectedRoute>} />
+            <Route path="/projects/daily-report" element={<ProtectedRoute><DailyWorkReportPage /></ProtectedRoute>} />
+            <Route path="/projects/daily-reports" element={<ProtectedRoute><DailyReportsOverviewPage /></ProtectedRoute>} />
             <Route path="/projects/:id" element={<ProtectedRoute><ProjectDetailPage /></ProtectedRoute>} />
             <Route path="/projects/*" element={<ProtectedRoute><ComingSoon title="Project Management" /></ProtectedRoute>} />
 
