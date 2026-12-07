@@ -17314,6 +17314,7 @@ export type Database = {
         | "private_label_viewer"
         | "helpdesk_manager"
         | "projects_super_manager"
+        | "projects_daily_reporter"
         | "qa_super_manager"
         | "gate_pass_manager"
         | "gate_pass_officer"
@@ -17631,6 +17632,7 @@ export const Constants = {
         "private_label_viewer",
         "helpdesk_manager",
         "projects_super_manager",
+        "projects_daily_reporter",
         "qa_super_manager",
         "gate_pass_manager",
         "gate_pass_officer",
