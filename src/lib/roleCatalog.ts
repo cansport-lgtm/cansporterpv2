@@ -974,6 +974,13 @@ export const ROLE_META: Record<AppRole, RoleMeta> = {
     description: "Project Management – sees all users' projects and progress; can create projects, tasks and documents but cannot delete anything",
     color: "bg-blue-700/10 text-blue-700 border-blue-700/20",
   },
+  projects_daily_reporter: {
+    module: "projects",
+    label: "Daily Reporter (writes the daily work report)",
+    tier: "special",
+    description: "Project Management – writes and submits the daily work report for the whole team; can view all projects but cannot create, edit or delete them",
+    color: "bg-indigo-500/10 text-indigo-500 border-indigo-500/20",
+  },
   projects_officer: {
     module: "projects",
     label: "Officer",

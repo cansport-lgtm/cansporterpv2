@@ -14,6 +14,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Plus, Search, Edit, Eye, Trash2, Printer, ChevronDown, LayoutGrid } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useNavigate } from "react-router-dom";
+import { daysBetween, staleness, todayPk, useProjectLatest } from "@/hooks/useProjectDailyReport";
 import { format } from "date-fns";
 import { toast } from "sonner";
 
@@ -81,6 +82,10 @@ export default function ProjectsListPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("active");
+  const [attentionFilter, setAttentionFilter] = useState("all");
+  // Last daily-report entry per project. Empty for people who cannot read daily reports.
+  const latestQ = useProjectLatest();
+  const todayStr = todayPk();
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
@@ -200,6 +205,11 @@ export default function ProjectsListPage() {
     if (!matchesStatus(statusFilter, p.status)) return false;
     if (categoryFilter !== "all" && (categoryFilter === UNCATEGORIZED ? p.category_id : p.category_id !== categoryFilter)) return false;
     if (search && !p.title.toLowerCase().includes(search.toLowerCase()) && !p.project_number.toLowerCase().includes(search.toLowerCase())) return false;
+    if (attentionFilter === "missing" && !(!p.project_manager_id || !p.start_date || !p.target_end_date)) return false;
+    if (attentionFilter === "stale") {
+      const last = latestQ.data?.get(p.id)?.last_date;
+      if (last && daysBetween(last, todayStr) < 7) return false;
+    }
     return true;
   });
 
@@ -271,6 +281,9 @@ export default function ProjectsListPage() {
       <td className="p-2 text-xs">{p.start_date ? format(new Date(p.start_date), "dd MMM yy") : "-"}</td>
       <td className="p-2 text-xs">{p.target_end_date ? format(new Date(p.target_end_date), "dd MMM yy") : "-"}</td>
       <td className="p-2 text-xs">{users.find((u) => u.id === p.project_manager_id)?.full_name || "-"}</td>
+      <td className="p-2 text-xs">
+        {(() => { const s = staleness(latestQ.data?.get(p.id)?.last_date, todayStr); return <span className={s.cls}>{s.label}</span>; })()}
+      </td>
       <td className="p-2">
         <div className="flex gap-1">
           <Button variant="outline" size="sm" className="h-8 px-2 text-primary border-primary/40" title="Open Kanban board"
@@ -302,6 +315,7 @@ export default function ProjectsListPage() {
             <th className="p-2">Start</th>
             <th className="p-2">Target End</th>
             <th className="p-2">Manager</th>
+            <th className="p-2">Last update</th>
             <th className="p-2">Actions</th>
           </tr>
         </thead>
@@ -336,6 +350,14 @@ export default function ProjectsListPage() {
                 <SelectItem value="active">Active (hide completed)</SelectItem>
                 <SelectItem value="all">All Statuses</SelectItem>
                 {STATUSES.map((s) => <SelectItem key={s} value={s}>{s.replace("_", " ")}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={attentionFilter} onValueChange={setAttentionFilter}>
+              <SelectTrigger className="w-[210px]" aria-label="Needs attention"><SelectValue placeholder="Needs attention" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All projects</SelectItem>
+                <SelectItem value="missing">Missing owner or dates</SelectItem>
+                <SelectItem value="stale">No update in 7+ days</SelectItem>
               </SelectContent>
             </Select>
             <Select value={categoryFilter} onValueChange={setCategoryFilter}>

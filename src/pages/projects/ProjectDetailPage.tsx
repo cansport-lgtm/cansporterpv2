@@ -10,6 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { ArrowLeft, Upload, Download, Trash2, Flag, FileText, Printer, Pencil, LayoutGrid } from "lucide-react";
 import { TaskFormDialog, ProjectTask } from "@/components/projects/TaskDialogs";
+import { ProjectDailyUpdates } from "@/components/projects/ProjectDailyUpdates";
 import { format, differenceInDays, addDays } from "date-fns";
 import { toast } from "sonner";
 
@@ -220,7 +221,16 @@ export default function ProjectDetailPage() {
           <TabsTrigger value="gantt">Gantt Timeline</TabsTrigger>
           <TabsTrigger value="documents">Documents ({docs.length})</TabsTrigger>
           <TabsTrigger value="milestones">Milestones ({milestones.length})</TabsTrigger>
+          <TabsTrigger value="daily">Daily Updates</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="daily">
+          <Card>
+            <CardContent className="p-4">
+              <ProjectDailyUpdates projectId={project.id} />
+            </CardContent>
+          </Card>
+        </TabsContent>
 
         <TabsContent value="tasks">
           <Card>
