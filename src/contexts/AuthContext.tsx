@@ -590,6 +590,10 @@ for (const r of ['sales_order_manager', 'dispatch_operator'] as const) {
   ROLE_MODULE_ACCESS[r].push('dispatch_planner');
   ROLE_ROUTE_RESTRICTIONS[r].push('/dispatch-planner');
 }
+// Dispatch Plan (Production Planning): the Production Officer tier may open and edit that one
+// page only. The rest of Planning stays closed to them (the sidebar shows just this entry).
+ROLE_MODULE_ACCESS['production_officer'].push('planning');
+ROLE_ROUTE_RESTRICTIONS['production_officer'].push('/planning/dispatch-plan');
 // Purchase Request roles (an Officer and an Approver per purchase category). Confined to
 // Purchase → Purchase Requests (+ dashboard shell); My Purchase Requests is open to every
 // role anyway. Which categories they see and approve: hasPurchaseCategoryPermission and
