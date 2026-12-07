@@ -19,7 +19,13 @@ const whenText = (p: DispatchPlanDoc) =>
 
 // Fixed note printed on every plan (Urdu, blue, bold): arrange the vehicle half an hour before dispatch time.
 export const DISPATCH_NOTE_UR = "نوٹ: گاڑی ڈسپیچ ٹائم سے آدھا گھنٹہ پہلے ارینج کر لیں تاکہ ڈسپیچ ٹائم پر ہو۔";
+export const DISPATCH_NOTE2_UR = "DOCK پر مال 15 منٹ پہلے مل جائے گا، ان شاء اللہ۔";
 const NOTE_BLUE = "#1d4ed8";
+const NOTE_GREEN = "#15803d";
+const NOTES = [
+  { text: DISPATCH_NOTE_UR, color: NOTE_BLUE, bg: "#eef3ff", cls: "" },
+  { text: DISPATCH_NOTE2_UR, color: NOTE_GREEN, bg: "#eefaf1", cls: " green" },
+];
 const URDU_FONT = "Noto Nastaliq Urdu";
 const URDU_CSS = "https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap";
 const timeOnly = (p: DispatchPlanDoc) => format(new Date(`2000-01-01T${p.dispatch_time.slice(0, 5)}`), "h:mm a");
@@ -39,6 +45,7 @@ export function printDispatchPlan(p: DispatchPlanDoc): void {
       * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .dtime { display: inline-block; margin-top: 6px; background: #ffe45c; border: 2.5px solid #111; border-radius: 6px;
                padding: 3px 14px; font-size: 28px; font-weight: 800; letter-spacing: .5px; }
+      .note-ur.green { color: ${NOTE_GREEN}; border-color: ${NOTE_GREEN}; background: #eefaf1; }
       .note-ur { direction: rtl; text-align: right; color: ${NOTE_BLUE}; border: 2px solid ${NOTE_BLUE}; background: #eef3ff;
                  border-radius: 4px; padding: 6px 14px; margin: 0 0 14px; font-weight: 700; font-size: 20px; line-height: 2;
                  font-family: "${URDU_FONT}", "Jameel Noori Nastaleeq", "Noto Naskh Arabic", "Segoe UI", Tahoma, serif; }
@@ -46,7 +53,7 @@ export function printDispatchPlan(p: DispatchPlanDoc): void {
     <div class="wrap">
       <div class="head"><div><h1>Dispatch Plan</h1><div class="muted">${esc(p.plan_no)}</div></div>
         <div class="right"><div class="bold" style="font-size:15px">${esc(dateOnly(p))}</div><div class="dtime">${esc(timeOnly(p))}</div></div></div>
-      <p class="note-ur" lang="ur">${DISPATCH_NOTE_UR}</p>
+      ${NOTES.map((n) => `<p class="note-ur${n.cls}" lang="ur">${n.text}</p>`).join("")}
       ${p.remarks ? `<p><b>Remarks:</b> ${esc(p.remarks)}</p>` : ""}
       <table><thead><tr>${HEAD.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>
       <div class="sign"><div>Prepared by</div><div>Approved by</div></div>
@@ -55,7 +62,7 @@ export function printDispatchPlan(p: DispatchPlanDoc): void {
       beforePrint: async (doc) => {
         const link = doc.getElementById("urdu-font-css") as HTMLLinkElement | null;
         if (link && !link.sheet) await new Promise<void>((r) => { link.onload = () => r(); link.onerror = () => r(); });
-        await doc.fonts.load(`700 20px "${URDU_FONT}"`, DISPATCH_NOTE_UR);
+        await doc.fonts.load(`700 20px "${URDU_FONT}"`, DISPATCH_NOTE_UR + DISPATCH_NOTE2_UR);
       },
     },
   );
@@ -75,7 +82,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
 
 export async function dispatchPlanToJpeg(p: DispatchPlanDoc): Promise<Blob> {
   // The Urdu font is loaded by the app (index.html); make sure it is ready before drawing.
-  try { await document.fonts.load(`700 24px "${URDU_FONT}"`, DISPATCH_NOTE_UR); } catch { /* fall back to a system font */ }
+  try { await document.fonts.load(`700 24px "${URDU_FONT}"`, DISPATCH_NOTE_UR + DISPATCH_NOTE2_UR); } catch { /* fall back to a system font */ }
   const URDU = `"${URDU_FONT}", "Jameel Noori Nastaleeq", "Noto Naskh Arabic", "Segoe UI", Tahoma, serif`;
   const S = 2, W = 1000, PAD = 28, LH = 24;
   const colW = [40, 230, 230, 170, 150, 120]; // = 940
@@ -85,10 +92,14 @@ export async function dispatchPlanToJpeg(p: DispatchPlanDoc): Promise<Blob> {
     .map((t, c) => wrap(probe, t, colW[c] - 16)));
   const rowH = cells.map((r) => Math.max(...r.map((c) => c.length)) * LH + 16);
   probe.font = `bold 22px ${URDU}`;
-  const noteLines = wrap(probe, DISPATCH_NOTE_UR, W - 2 * PAD - 32);
-  const NLH = 46, noteH = noteLines.length * NLH + 12;
+  const NLH = 46;
+  const noteBlocks = NOTES.map((n) => {
+    const lines = wrap(probe, n.text, W - 2 * PAD - 32);
+    return { ...n, lines, h: lines.length * NLH + 12 };
+  });
   const noteTop = 122;
-  const remTop = noteTop + noteH + 14;
+  const notesH = noteBlocks.reduce((a, b) => a + b.h + 10, 0);
+  const remTop = noteTop + notesH + 4;
   const top = remTop + (p.remarks ? 34 : 6);
   const H = top + 38 + rowH.reduce((a, b) => a + b, 0) + 60;
 
@@ -109,11 +120,15 @@ export async function dispatchPlanToJpeg(p: DispatchPlanDoc): Promise<Blob> {
   ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 6); ctx.fill(); ctx.stroke();
   ctx.fillStyle = "#111"; ctx.fillText(timeOnly(p), W - PAD - 16, by + 6); ctx.textAlign = "left";
   ctx.fillStyle = "#222"; ctx.fillRect(PAD, 98 + 10, W - 2 * PAD, 2);
-  // Urdu note: blue, bold, boxed, right to left
-  ctx.fillStyle = "#eef3ff"; ctx.strokeStyle = NOTE_BLUE; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.roundRect(PAD, noteTop, W - 2 * PAD, noteH, 4); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = NOTE_BLUE; ctx.font = `bold 22px ${URDU}`; ctx.direction = "rtl"; ctx.textAlign = "right";
-  noteLines.forEach((t, k) => ctx.fillText(t, W - PAD - 16, noteTop + 10 + k * NLH));
+  // Urdu notes: bold, boxed, right to left (blue, then green)
+  let ny = noteTop;
+  noteBlocks.forEach((n) => {
+    ctx.fillStyle = n.bg; ctx.strokeStyle = n.color; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(PAD, ny, W - 2 * PAD, n.h, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = n.color; ctx.font = `bold 22px ${URDU}`; ctx.direction = "rtl"; ctx.textAlign = "right";
+    n.lines.forEach((t, k) => ctx.fillText(t, W - PAD - 16, ny + 10 + k * NLH));
+    ny += n.h + 10;
+  });
   ctx.direction = "ltr"; ctx.textAlign = "left";
   if (p.remarks) { ctx.fillStyle = "#111"; ctx.font = "bold 15px Arial, sans-serif"; ctx.fillText("Remarks:", PAD, remTop + 4);
     ctx.font = "15px Arial, sans-serif"; ctx.fillText(p.remarks, PAD + 80, remTop + 4); }

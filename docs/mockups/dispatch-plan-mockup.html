@@ -14,6 +14,7 @@
 .sheet .note{color:#1d4ed8;border:2px solid #1d4ed8;border-radius:4px;padding:9px 14px;margin:0 0 14px;font-weight:700;font-size:21px;line-height:1.9;background:#eef3ff;font-family:"Noto Nastaliq Urdu","Jameel Noori Nastaleeq","Noto Naskh Arabic","Segoe UI",Tahoma,serif}
 .sheet table th{color:#555;border-bottom:2px solid #222}.sheet table td{border-bottom:1px solid #ccc;color:#111;font-size:14px}
 .sheet .sign{display:flex;gap:40px;margin-top:46px}.sheet .sign div{flex:1;border-top:1px solid #999;padding-top:4px;font-size:11px;color:#555}
+.sheet .note.green{color:#15803d;border-color:#15803d;background:#eefaf1}
 .sheet .rem{margin:0 0 12px}
 /* MOCKUP ONLY — Production Planning > Dispatch Plan. Sample data, nothing is wired to the database.
    Screens: 1) Dispatch Plans list  2) Create dispatch plan  3) Plan detail / print. */
@@ -196,6 +197,7 @@ tr.grp td{background:var(--sub);font-weight:600}
         <div class="when"><div class="d">Tue 8 Dec 2026</div><div class="time">10:00 AM</div></div>
       </div>
       <p class="note" dir="rtl" lang="ur">نوٹ: گاڑی ڈسپیچ ٹائم سے آدھا گھنٹہ پہلے ارینج کر لیں تاکہ ڈسپیچ ٹائم پر ہو۔</p>
+      <p class="note green" dir="rtl" lang="ur">DOCK پر مال 15 منٹ پہلے مل جائے گا، ان شاء اللہ۔</p>
       <p class="rem"><b>Remarks:</b> Lahore load must leave before noon</p>
       <table>
         <thead><tr><th>#</th><th>Customer</th><th>Item</th><th>Qty</th><th>City</th><th>Adda</th></tr></thead>
@@ -207,7 +209,7 @@ tr.grp td{background:var(--sub);font-weight:600}
       </table>
       <div class="sign"><div>Prepared by</div><div>Approved by</div></div>
     </div>
-    <div class="note" style="text-align:center">Dispatch time is boxed and highlighted in yellow so it stands out on paper (prints as a bold black-bordered box on a mono printer). The note is in Urdu, bold, blue and boxed, the same wording on every plan; the plan's own remarks sit below it.</div>
+    <div class="note" style="text-align:center">Dispatch time is boxed and highlighted in yellow so it stands out on paper (prints as a bold black-bordered box on a mono printer). Two fixed Urdu notes, bold and boxed, the same wording on every plan: blue (arrange the vehicle half an hour early) and green (goods will be at the dock 15 minutes early, insha Allah); the plan's own remarks sit below it.</div>
   </section>
 </div>
 <script>
