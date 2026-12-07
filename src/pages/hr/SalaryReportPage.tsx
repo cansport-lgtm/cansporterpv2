@@ -222,12 +222,17 @@ export default function SalaryReportPage() {
 
   const isLocked = !!salaryLock;
 
+  // Salary lock no longer touches loans. Months up to Nov 2026 were locked under the old
+  // behaviour (loan deductions recorded in loan_payment_history at lock time), so those
+  // still read from history; from Dec 2026 the EMI is taken from live loan records.
+  const usesLoanHistory = isLocked && selectedYear * 12 + selectedMonth < 2026 * 12 + 11;
+
   // For a locked month, loan deductions come from what was actually recorded at lock time
   // (loan_payment_history), not from live balances — a loan that was completed by this
   // month's lock would otherwise vanish from the report.
   const { data: lockedLoanRows } = useQuery({
-    queryKey: ["hr-salary-locked-loans", selectedMonth, selectedYear, isLocked],
-    enabled: isLocked,
+    queryKey: ["hr-salary-locked-loans", selectedMonth, selectedYear, usesLoanHistory],
+    enabled: usesLoanHistory,
     queryFn: async () => {
       const { data: payments } = await supabase
         .from("loan_payment_history" as any)
@@ -257,7 +262,7 @@ export default function SalaryReportPage() {
 
   // Loan rows to show/deduct for the selected month.
   const monthLoanRows = useMemo(() => {
-    if (isLocked) return lockedLoanRows || [];
+    if (usesLoanHistory) return lockedLoanRows || [];
     return (loans || [])
       .filter((l) => Number(l.remaining_amount) > 0)
       .map((l) => ({
@@ -267,7 +272,7 @@ export default function SalaryReportPage() {
         total_installments: l.total_installments,
         remaining_amount: Number(l.remaining_amount),
       }));
-  }, [isLocked, lockedLoanRows, loans]);
+  }, [usesLoanHistory, lockedLoanRows, loans]);
 
   const lockSalaryMutation = useMutation({
     mutationFn: async () => {
@@ -283,29 +288,6 @@ export default function SalaryReportPage() {
         total_employees: totals.count,
       } as any);
       if (error) throw error;
-
-      // Auto-deduct loans
-      const activeLoans = (loans || []).filter((l) => Number(l.remaining_amount) > 0);
-      for (const loan of activeLoans) {
-        const newPaid = (loan.paid_installments || 0) + 1;
-        const newRemaining = Math.max(0, Number(loan.remaining_amount) - Number(loan.monthly_installment));
-        const newStatus = newPaid >= loan.total_installments ? "completed" : "active";
-
-        await supabase.from("employee_loans").update({
-          paid_installments: newPaid,
-          remaining_amount: newRemaining,
-          status: newStatus,
-        }).eq("id", loan.id);
-
-        // Record payment history
-        await supabase.from("loan_payment_history" as any).insert({
-          loan_id: loan.id,
-          employee_id: loan.employee_id,
-          payment_month: selectedMonth,
-          payment_year: selectedYear,
-          amount: Number(loan.monthly_installment),
-        } as any);
-      }
     },
     onSuccess: () => {
       toast.success(`Salary locked for ${MONTHS[selectedMonth]} ${selectedYear}`);
@@ -318,35 +300,6 @@ export default function SalaryReportPage() {
 
   const unlockSalaryMutation = useMutation({
     mutationFn: async () => {
-      // Reverse loan payments
-      const { data: payments } = await supabase
-        .from("loan_payment_history" as any)
-        .select("*")
-        .eq("payment_month", selectedMonth)
-        .eq("payment_year", selectedYear);
-
-      for (const payment of ((payments as any[]) || [])) {
-        // Restore loan
-        const { data: loan } = await supabase
-          .from("employee_loans")
-          .select("*")
-          .eq("id", payment.loan_id)
-          .maybeSingle();
-        
-        if (loan) {
-          const newPaid = Math.max(0, (loan.paid_installments || 0) - 1);
-          const newRemaining = Number(loan.remaining_amount) + Number(payment.amount);
-          await supabase.from("employee_loans").update({
-            paid_installments: newPaid,
-            remaining_amount: newRemaining,
-            status: newPaid < loan.total_installments ? "active" : "completed",
-          }).eq("id", payment.loan_id);
-        }
-
-        // Delete payment record
-        await supabase.from("loan_payment_history" as any).delete().eq("id", payment.id);
-      }
-
       // Unlock salary
       const { error } = await supabase
         .from("salary_locks" as any)
