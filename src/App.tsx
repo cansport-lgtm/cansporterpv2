@@ -11,6 +11,7 @@ import { RoleBasedRedirect } from "@/components/RoleBasedRedirect";
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
 import NotFound from "./pages/NotFound";
+import ReportStatusPage from "./pages/ReportStatusPage";
 import ComingSoon from "./pages/ComingSoon";
 import { PWAUpdatePrompt } from "@/components/PWAUpdatePrompt";
 import NotificationsPage from "./pages/NotificationsPage";
@@ -577,6 +578,8 @@ const App = () => (
                 </ProtectedRoute>
               } 
             />
+            {/* Daily report submission status — super_admin and allow-listed login IDs (checked in the page) */}
+            <Route path="/report-status" element={<ProtectedRoute><ReportStatusPage /></ProtectedRoute>} />
             {/* Own profile & account settings — available to every authenticated user */}
             <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
             <Route path="/account-settings" element={<ProtectedRoute><AccountSettingsPage /></ProtectedRoute>} />
