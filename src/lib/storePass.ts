@@ -280,6 +280,13 @@ export const STAGE_META: Record<TrackingStage, { label: string; tone: string; or
 };
 export const stageMeta = (s: string) => STAGE_META[s as TrackingStage] ?? STAGE_META.no_store_pass;
 
+/** An issued pass with no dispatch for this long is treated as stuck or abandoned (mirrors the 48h in the database). */
+export const UNLINKED_STALE_HOURS = 48;
+
+/** Whole hours since a timestamp. */
+export const hoursSince = (from: string | null | undefined): number =>
+  from ? Math.max(0, (Date.now() - new Date(from).getTime()) / 3600000) : 0;
+
 /** Hours between two timestamps as "2h 40m" (or "—"). */
 export function hoursBetween(from: string | null | undefined, to: string | null | undefined): string {
   if (!from || !to) return "—";
@@ -295,7 +302,7 @@ export function hoursBetween(from: string | null | undefined, to: string | null 
 
 export type DiscrepancyCode =
   | "OUT_NO_SP" | "SP_NOT_OUT" | "SP_VS_GP" | "SP_VS_DC" | "DC_CHANGED"
-  | "SP_CANCELLED_AFTER_ISSUE" | "CROSS_DAY" | "DC_PENDING" | "SP_UNLINKED";
+  | "SP_CANCELLED_AFTER_ISSUE" | "CROSS_DAY" | "DC_PENDING" | "SP_UNLINKED" | "SP_UNLINKED_OLD";
 
 export type Severity = "high" | "medium" | "info";
 
@@ -306,6 +313,7 @@ export const DISCREPANCY_META: Record<DiscrepancyCode, { label: string; severity
   SP_VS_DC: { label: "Store ≠ DC (dz)", severity: "medium", help: "The dozens the store handed over differ from the dispatch as it is now. Packages are not compared. The office corrects the dispatch, or the store explains." },
   DC_CHANGED: { label: "DC changed after issue", severity: "medium", help: "The office edited the dispatch after the store pass was issued." },
   SP_UNLINKED: { label: "Not linked to a dispatch", severity: "medium", help: "The store issued this pass but it is not linked to any system dispatch, so nothing can be compared yet. The dispatch operator links it from the Domestic Dispatch page (Store pass column)." },
+  SP_UNLINKED_OLD: { label: "Unlinked 48h+", severity: "high", help: "This issued store pass has had no dispatch for 48 hours or more. Link it to its dispatch, or cancel it if it was made in error or abandoned." },
   SP_CANCELLED_AFTER_ISSUE: { label: "Issued pass cancelled", severity: "info", help: "An issued store pass for this dispatch was cancelled by a manager." },
   CROSS_DAY: { label: "Cross-day", severity: "info", help: "Issued by the store on one day, out of the gate on another." },
   DC_PENDING: { label: "Pending", severity: "info", help: "Dispatch made; nothing issued or out yet." },

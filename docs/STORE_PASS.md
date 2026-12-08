@@ -109,6 +109,7 @@ per dispatch.
 | `SP_VS_GP` | Store ≠ gate | Store issued ≠ counted at the gate (printed figures when nothing was counted) | High |
 | `SP_VS_DC` | Store ≠ DC | Store handed over ≠ the dispatch as it is now (single-linked passes) | Medium |
 | `SP_UNLINKED` | Not linked to a dispatch | Issued pass with no linked dispatch; nothing to compare yet — the dispatch operator links it from the Domestic Dispatch page | Medium |
+| `SP_UNLINKED_OLD` | Unlinked 48h+ | The same pass still unlinked 48 hours after it was issued — likely made in error or abandoned: link it, or cancel it. The store pass managers get a daily notice while any exist (`20261217100000_store_pass_unlinked_aging.sql`) | High |
 | `SP_CANCELLED_AFTER_ISSUE` | Issued pass cancelled | An issued store pass was cancelled | Info |
 | `CROSS_DAY` | Cross-day | Issued on one day, out on another | Info |
 | `DC_PENDING` | Pending | Dispatch made, nothing issued or out yet | Info |
