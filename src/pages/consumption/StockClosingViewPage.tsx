@@ -31,7 +31,9 @@ export default function StockClosingViewPage() {
         .from("consumption_stock_closing")
         .select(`
           *,
-          raw_material:consumption_raw_materials(name, code, unit, cost_value, threshold)
+          raw_material:consumption_raw_materials(name, code, unit, cost_value, threshold),
+          creator:app_users!consumption_stock_closing_created_by_fkey(full_name),
+          editor:app_users!consumption_stock_closing_updated_by_fkey(full_name)
         `)
         .eq("closing_date", dateStr)
         .order("created_at");
@@ -147,16 +149,18 @@ export default function StockClosingViewPage() {
                     <TableHead className="text-right">Threshold</TableHead>
                     {isSuperAdmin && <TableHead className="text-right">Cost/Unit</TableHead>}
                     {isSuperAdmin && <TableHead className="text-right">Stock Value</TableHead>}
+                    <TableHead>Entered by</TableHead>
+                    <TableHead>Last edited by</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {isLoading ? (
                     <TableRow>
-                      <TableCell colSpan={isSuperAdmin ? 10 : 8} className="text-center">Loading...</TableCell>
+                      <TableCell colSpan={isSuperAdmin ? 12 : 10} className="text-center">Loading...</TableCell>
                     </TableRow>
                   ) : closingData?.length === 0 && notPosted.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={isSuperAdmin ? 10 : 8} className="text-center text-muted-foreground">
+                      <TableCell colSpan={isSuperAdmin ? 12 : 10} className="text-center text-muted-foreground">
                         No stock closing entries for this date.
                       </TableCell>
                     </TableRow>
@@ -179,6 +183,20 @@ export default function StockClosingViewPage() {
                           <TableCell className={cn("text-right", isBelowThreshold && "text-destructive font-semibold")}>{threshold > 0 ? threshold.toFixed(2) : "—"}</TableCell>
                           {isSuperAdmin && <TableCell className="text-right">{costValue.toFixed(2)}</TableCell>}
                           {isSuperAdmin && <TableCell className="text-right font-semibold">{stockVal.toFixed(2)}</TableCell>}
+                          <TableCell className="text-sm">
+                            {item.creator?.full_name || "—"}
+                            <div className="text-xs text-muted-foreground">
+                              {item.created_at ? format(new Date(item.created_at), "dd MMM, HH:mm") : ""}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-sm">
+                            {item.editor?.full_name || "—"}
+                            {item.editor && item.updated_at && (
+                              <div className="text-xs text-muted-foreground">
+                                {format(new Date(item.updated_at), "dd MMM, HH:mm")}
+                              </div>
+                            )}
+                          </TableCell>
                         </TableRow>
                       );
                     })
@@ -201,6 +219,8 @@ export default function StockClosingViewPage() {
                         <TableCell className="text-right text-muted-foreground">—</TableCell>
                         {isSuperAdmin && <TableCell className="text-right text-muted-foreground">—</TableCell>}
                         {isSuperAdmin && <TableCell className="text-right text-muted-foreground">—</TableCell>}
+                        <TableCell className="text-muted-foreground">—</TableCell>
+                        <TableCell className="text-muted-foreground">—</TableCell>
                       </TableRow>
                     ))}
                 </TableBody>
@@ -215,6 +235,7 @@ export default function StockClosingViewPage() {
                       <td className="py-2 px-4 text-right">—</td>
                       {isSuperAdmin && <td className="py-2 px-4 text-right">—</td>}
                       {isSuperAdmin && <td className="py-2 px-4 text-right font-bold">{totals.stockValue.toFixed(2)}</td>}
+                      <td className="py-2 px-4" colSpan={2}></td>
                     </tr>
                   </tfoot>
                 )}
