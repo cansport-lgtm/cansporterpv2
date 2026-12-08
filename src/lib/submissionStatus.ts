@@ -40,6 +40,13 @@ export type MonthSummary = {
   health: SubmissionHealth;
 };
 
+/** Login IDs (besides super admins) who can see the daily report submission status. */
+export const SUBMISSION_STATUS_USER_IDS = ["DA01"];
+
+export function canViewSubmissionStatus(loginId: string | null | undefined, isSuperAdmin: boolean): boolean {
+  return isSuperAdmin || SUBMISSION_STATUS_USER_IDS.includes((loginId ?? "").toUpperCase());
+}
+
 const KARACHI = "Asia/Karachi";
 
 /** yyyy-MM-dd for an instant, in Pakistan time. */
