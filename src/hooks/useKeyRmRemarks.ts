@@ -49,7 +49,7 @@ export type KeyRmSettings = {
   alert_time: string;
 };
 
-const WRITER_ROLES = ["material_consumption_manager", "super_admin"];
+const WRITER_ROLES = ["material_consumption_manager", "material_consumption_officer", "store_operator", "super_admin"];
 const KEY = ["key-rm-remarks"];
 
 /** One day's remark + history, the 30-day status list and the alert settings. */
