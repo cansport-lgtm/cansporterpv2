@@ -74,22 +74,42 @@ type LineRow = {
   amount: number;
 };
 
+// Fetch every row for an `.in(column, ids)` filter. Chunks the id list (keeps
+// the request URL short) and pages each chunk (PostgREST caps a response at
+// 1000 rows, which silently truncated totals before).
+async function fetchAllIn<T = any>(
+  ids: string[],
+  build: (chunk: string[], from: number, to: number) => any,
+): Promise<T[]> {
+  const CHUNK = 100;
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const chunk = ids.slice(i, i + CHUNK);
+    out.push(...(await fetchAllRows<T>((from, to) => build(chunk, from, to))));
+  }
+  return out;
+}
+
 async function fetchDispatchLines(fromDate: string, toDate: string, segment: string): Promise<LineRow[]> {
-  let dq = sb
-    .from("sales_dispatches")
-    .select("id, dispatch_number, dispatch_date, sales_segment, order_id")
-    .gte("dispatch_date", fromDate)
-    .lte("dispatch_date", toDate);
-  if (segment !== "all") dq = dq.eq("sales_segment", segment);
-  const { data: dispatches, error: dErr } = await dq;
-  if (dErr) throw dErr;
+  const dispatches = await fetchAllRows((from, to) => {
+    let dq = sb
+      .from("sales_dispatches")
+      .select("id, dispatch_number, dispatch_date, sales_segment, order_id")
+      .gte("dispatch_date", fromDate)
+      .lte("dispatch_date", toDate);
+    if (segment !== "all") dq = dq.eq("sales_segment", segment);
+    return dq.order("id", { ascending: true }).range(from, to);
+  });
   const dispatchIds = (dispatches || []).map((d: any) => d.id);
   if (!dispatchIds.length) return [];
-  const { data: items, error: iErr } = await sb
-    .from("sales_dispatch_items")
-    .select("id, dispatch_id, quantity_dozens, order_item:sales_order_items(price_per_dozen, product_id, products:product_id(name, code), sales_orders:order_id(id, order_number, order_date, customer_id, customers:customer_id(id, name)))")
-    .in("dispatch_id", dispatchIds);
-  if (iErr) throw iErr;
+  const items = await fetchAllIn(dispatchIds, (chunk, from, to) =>
+    sb
+      .from("sales_dispatch_items")
+      .select("id, dispatch_id, quantity_dozens, order_item:sales_order_items(price_per_dozen, product_id, products:product_id(name, code), sales_orders:order_id(id, order_number, order_date, customer_id, customers:customer_id(id, name)))")
+      .in("dispatch_id", chunk)
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
 
   // Prefer the actual invoiced price over the order-time price. A customer
   // invoice can be edited after dispatch (InvoiceEditDialog), and that edit is
@@ -105,18 +125,26 @@ async function fetchDispatchLines(fromDate: string, toDate: string, segment: str
   const priceByDispatchItem: Record<string, number> = {};
   const aggByDispatchProduct: Record<string, { amount: number; qty: number }> = {};
   try {
-    const { data: invoices } = await sb
-      .from("domestic_invoices")
-      .select("id, dispatch_id")
-      .in("dispatch_id", dispatchIds);
+    const invoices = await fetchAllIn(dispatchIds, (chunk, from, to) =>
+      sb
+        .from("domestic_invoices")
+        .select("id, dispatch_id")
+        .in("dispatch_id", chunk)
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
     const invoiceDispatch: Record<string, string> = {};
     (invoices || []).forEach((inv: any) => (invoiceDispatch[inv.id] = inv.dispatch_id));
     const invoiceIds = (invoices || []).map((inv: any) => inv.id);
     if (invoiceIds.length) {
-      const { data: invItems } = await sb
-        .from("domestic_invoice_items")
-        .select("invoice_id, dispatch_item_id, product_id, quantity_dozens, price_per_dozen, amount")
-        .in("invoice_id", invoiceIds);
+      const invItems = await fetchAllIn(invoiceIds, (chunk, from, to) =>
+        sb
+          .from("domestic_invoice_items")
+          .select("invoice_id, dispatch_item_id, product_id, quantity_dozens, price_per_dozen, amount")
+          .in("invoice_id", chunk)
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
       (invItems || []).forEach((li: any) => {
         const dId = invoiceDispatch[li.invoice_id];
         if (!dId) return;
