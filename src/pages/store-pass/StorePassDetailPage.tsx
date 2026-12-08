@@ -190,7 +190,7 @@ export default function StorePassDetailPage() {
 
         {pass.status === "cancelled" && (
           <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
-            <b>Cancelled</b> by {pass.canceller?.full_name ?? "—"} · {fmtDT(pass.cancelled_at)}{pass.cancel_reason && <> · {pass.cancel_reason}</>}.
+            <b>Cancelled</b> by {pass.canceller?.full_name ?? (pass.cancel_reason?.startsWith("Auto-abandoned") ? "the system" : "—")} · {fmtDT(pass.cancelled_at)}{pass.cancel_reason && <> · {pass.cancel_reason}</>}.
           </div>
         )}
         {unlinked && (

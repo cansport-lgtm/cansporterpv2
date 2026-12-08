@@ -47,6 +47,14 @@ and gate pass managers can also link, from the pass page (**Link to dispatch**).
 An issued pass with no link shows in the reconciliation as **Not linked to a
 dispatch** until it is.
 
+**Auto-abandon.** An issued pass still not linked **24 hours** after it was issued
+is cancelled by the system (reason "Auto-abandoned: not linked to a dispatch
+within 24 hours"; checked hourly) and the store pass managers get a notice listing
+it. A cancelled pass cannot be linked again, so if the goods did leave, the store
+issues a new pass and the dispatch operator links it
+(`20261217120000_store_pass_auto_abandon.sql`). The 48h flag and daily notice stay
+as a safety net if the job stops.
+
 **One to one.** A store pass links to **one** dispatch, a dispatch is on **one**
 live store pass, and a dispatch is on **one** sales gate pass (a sales gate pass
 covers one dispatch, see `docs/GATE_PASS.md`):
