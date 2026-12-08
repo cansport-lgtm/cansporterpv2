@@ -41,6 +41,7 @@ import { KeyRmRemarkAlerts } from "@/components/consumption/KeyRmRemarkAlerts";
 import { RwReportAlerts } from "@/components/rejections/RwReportAlerts";
 import { ClosingReportCard } from "@/components/planning/ClosingReportCard";
 import { SubmissionStatusCard } from "@/components/dashboard/SubmissionStatusCard";
+import { canViewSubmissionStatus } from "@/lib/submissionStatus";
 import { AuditTrackingCard } from "@/components/dashboard/AuditTrackingCard";
 import { DailyEmployeeProgress } from "@/components/dashboard/DailyEmployeeProgress";
 import { EmployeeComparisonChart } from "@/components/dashboard/EmployeeComparisonChart";
@@ -63,16 +64,13 @@ const CHART_COLORS = [
   "hsl(190 70% 45%)",
 ];
 
-const SUBMISSION_STATUS_USER_IDS = ["DA01"];
-
 type Period = "yesterday" | "today" | "week" | "month" | "custom";
 
 export default function Dashboard() {
   const navigate = useNavigate();
   const { hasRole, user } = useAuth();
   const isSuperAdmin = hasRole("super_admin");
-  // Besides super admins, these login IDs can also see the daily report submission status.
-  const canSeeSubmissionStatus = isSuperAdmin || SUBMISSION_STATUS_USER_IDS.includes(user?.user_id?.toUpperCase() ?? "");
+  const canSeeSubmissionStatus = canViewSubmissionStatus(user?.user_id, isSuperAdmin);
   const [isExporting, setIsExporting] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
   const [backupPassword, setBackupPassword] = useState("");

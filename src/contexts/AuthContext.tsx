@@ -1285,6 +1285,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // every role — including strictly route-locked ones — may open it.
     if (route === '/notifications') return true;
 
+    // Daily report submission status: the page itself only shows to the login IDs in
+    // SUBMISSION_STATUS_USER_IDS (and super admins), so the route whitelist must not hide it.
+    if (route === '/report-status') return true;
+
     // Every signed-in user may open their own profile and account settings.
     if (route === '/profile' || route === '/account-settings') return true;
 

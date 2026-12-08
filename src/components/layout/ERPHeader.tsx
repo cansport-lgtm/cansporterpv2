@@ -1,4 +1,7 @@
-import { Search, Menu } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Search, Menu, CalendarCheck } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { canViewSubmissionStatus } from "@/lib/submissionStatus";
 import { NotificationBell } from "@/components/layout/NotificationBell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +13,8 @@ interface ERPHeaderProps {
 }
 
 export function ERPHeader({ onMenuClick }: ERPHeaderProps) {
+  const { user, hasRole } = useAuth();
+  const showReportStatus = canViewSubmissionStatus(user?.user_id, hasRole("super_admin"));
   return (
     <header className="sticky top-0 z-30 border-b border-border/60 bg-background/70 backdrop-blur-xl supports-[backdrop-filter]:bg-background/60 pt-safe">
       <div className="flex h-14 sm:h-16 items-center justify-between gap-2 px-3 sm:px-4 lg:px-6">
@@ -47,6 +52,15 @@ export function ERPHeader({ onMenuClick }: ERPHeaderProps) {
 
         {/* Right section */}
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          {showReportStatus && (
+            <Button asChild variant="ghost" size="sm" className="gap-1.5">
+              <Link to="/report-status" aria-label="Daily report submission status">
+                <CalendarCheck className="h-4 w-4" />
+                <span className="hidden sm:inline">Report status</span>
+              </Link>
+            </Button>
+          )}
+
           {/* Notifications */}
           <NotificationBell />
 
