@@ -9,10 +9,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
-  SEVERITY_TONE, discrepancyMeta, fmtQty, hoursBetween, spDb, spStatusMeta, stageMeta, todayPk,
+  SEVERITY_TONE, UNLINKED_STALE_HOURS, discrepancyMeta, fmtQty, hoursBetween, hoursSince, spDb, spStatusMeta, stageMeta, todayPk,
   type ReconRow, type TrackingRow,
 } from "@/lib/storePass";
 
+type UnlinkedPass = { id: string; pass_number: string; issued_at: string | null; dispatch_plan_no: string | null; received_by_name: string | null; store_pass_dispatches: { dispatch_id: string }[] };
 type PassRow = { id: string; pass_number: string; status: string; vehicle_number: string | null; party_name: string; issued_at: string | null; created_at: string; issuer: { full_name: string | null } | null };
 
 export default function StorePassDashboardPage() {
@@ -42,6 +43,19 @@ export default function StorePassDashboardPage() {
       return (data ?? []) as ReconRow[];
     },
   });
+  // Every issued pass with no dispatch, whatever its date: waiting to be linked, or abandoned.
+  const { data: unlinked = [] } = useQuery<UnlinkedPass[]>({
+    queryKey: ["store-passes", "unlinked"],
+    queryFn: async () => {
+      const { data, error } = await spDb
+        .from("store_passes")
+        .select("id, pass_number, issued_at, dispatch_plan_no, received_by_name, store_pass_dispatches(dispatch_id)")
+        .eq("status", "issued")
+        .order("issued_at", { ascending: true });
+      if (error) throw error;
+      return ((data ?? []) as UnlinkedPass[]).filter((p) => (p.store_pass_dispatches ?? []).length === 0);
+    },
+  });
   const { data: recent = [] } = useQuery<PassRow[]>({
     queryKey: ["store-passes", "dashboard"],
     queryFn: async () => {
@@ -63,6 +77,7 @@ export default function StorePassDashboardPage() {
   const noPass = tracking.filter((r) => r.stage === "no_store_pass");
   const held = tracking.filter((r) => r.stage === "held");
   const openIssues = recon.filter((r) => r.open_high > 0 || r.open_medium > 0).sort((a, b) => b.open_high - a.open_high);
+  const staleUnlinked = unlinked.filter((p) => hoursSince(p.issued_at) >= UNLINKED_STALE_HOURS);
   const openHigh = recon.reduce((s, r) => s + r.open_high, 0);
 
   const kpis = [
@@ -71,6 +86,7 @@ export default function StorePassDashboardPage() {
     { label: "Gone out today", value: new Set(outToday.map((r) => r.gate_pass_id)).size, sub: `${outToday.length} dispatch(es)`, href: "/store-pass/tracking", tone: "" },
     { label: "Issued, waiting for gate pass", value: waiting.length, sub: "goods between store and gate", href: "/store-pass/tracking", tone: "text-indigo-700" },
     { label: "Dispatches with no store pass", value: noPass.length, sub: "pending at the office", href: "/store-pass/new", tone: noPass.length ? "text-red-700" : "" },
+    { label: "Passes not linked to a dispatch", value: unlinked.length, sub: staleUnlinked.length ? `${staleUnlinked.length} over ${UNLINKED_STALE_HOURS}h: link or cancel` : "none over 48h", href: "/store-pass/passes", tone: staleUnlinked.length ? "text-red-700" : unlinked.length ? "text-amber-700" : "" },
     { label: "Held at gate", value: held.length, sub: "", href: "/store-pass/tracking", tone: held.length ? "text-amber-700" : "" },
     { label: "Open discrepancies (7 days)", value: openHigh, sub: `${openIssues.length} dispatch(es)`, href: "/store-pass/reconciliation", tone: openHigh ? "text-red-700" : "" },
   ];
@@ -80,7 +96,7 @@ export default function StorePassDashboardPage() {
       <div className="w-full max-w-full overflow-x-hidden space-y-4">
         <PageHeader title="Store Pass Dashboard" description="What the store has handed over today, what is waiting for the gate, and what does not add up" icon={LayoutDashboard} />
 
-        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-4 gap-3">
           {kpis.map((k) => (
             <Link key={k.label} to={k.href}>
               <Card className="hover:border-primary/40 transition-colors h-full">
@@ -148,6 +164,28 @@ export default function StorePassDashboardPage() {
             </CardContent>
           </Card>
         </div>
+
+        {unlinked.length > 0 && (
+          <Card>
+            <CardHeader className="pb-2"><CardTitle className="text-base text-amber-700">Store passes not linked to a dispatch</CardTitle></CardHeader>
+            <CardContent className="space-y-2">
+              {unlinked.slice(0, 8).map((p) => {
+                const stale = hoursSince(p.issued_at) >= UNLINKED_STALE_HOURS;
+                return (
+                  <Link key={p.id} to={`/store-pass/passes/${p.id}`} className={cn("block rounded-lg border p-2 text-sm hover:bg-muted/50", stale && "border-red-200 bg-red-50/60")}>
+                    <div className="flex justify-between gap-2">
+                      <span className="font-semibold">{p.pass_number} · plan {p.dispatch_plan_no ?? "—"}</span>
+                      <span className={cn("text-xs font-semibold whitespace-nowrap", stale ? "text-red-700" : "text-amber-700")}>
+                        unlinked {hoursBetween(p.issued_at, new Date().toISOString())}{stale ? " · link or cancel" : ""}
+                      </span>
+                    </div>
+                    <div className="text-xs text-muted-foreground truncate">handed to {p.received_by_name ?? "—"}</div>
+                  </Link>
+                );
+              })}
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardHeader className="pb-2"><CardTitle className="text-base">Recent store passes</CardTitle></CardHeader>

@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/table";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
-import { SP_STATUS_META, fmtQty, spDb, spStatusMeta, todayPk, type StorePass } from "@/lib/storePass";
+import { SP_STATUS_META, UNLINKED_STALE_HOURS, fmtQty, hoursBetween, hoursSince, spDb, spStatusMeta, todayPk, type StorePass } from "@/lib/storePass";
 
 const LIST_SELECT =
   "id, pass_number, status, pass_date, dispatch_plan_no, received_by_name, party_name, created_at, issued_at, cancelled_at, cancel_reason," +
@@ -209,7 +209,11 @@ export default function StorePassListPage() {
                       <TableCell className="text-sm text-muted-foreground whitespace-nowrap">{format(new Date(r.pass_date), "dd MMM yyyy")}</TableCell>
                       <TableCell className="text-sm font-medium">{r.dispatch_plan_no || "—"}</TableCell>
                       <TableCell className="text-sm">
-                        <div className="font-mono max-w-[200px] truncate" title={dispatchesOf(r)}>{dispatchesOf(r) || <span className={r.status === "issued" ? "text-amber-700 font-medium" : "text-muted-foreground"}>{r.status === "issued" ? "Not linked" : "—"}</span>}</div>
+                        <div className="font-mono max-w-[200px] truncate" title={dispatchesOf(r)}>{dispatchesOf(r) || r.status === "issued" ? (
+                          <span className={hoursSince(r.issued_at) >= UNLINKED_STALE_HOURS ? "text-red-700 font-semibold" : "text-amber-700 font-medium"}>
+                            Not linked · {hoursBetween(r.issued_at, new Date().toISOString())}
+                          </span>
+                        ) : <span className="text-muted-foreground">—</span>}</div>
                         {dispatchesOf(r) && <div className="text-xs text-muted-foreground max-w-[200px] truncate" title={r.party_name}>{r.party_name}</div>}
                       </TableCell>
                       <TableCell className="text-sm max-w-[180px] truncate" title={r.received_by_name ?? ""}>{r.received_by_name || "—"}</TableCell>
