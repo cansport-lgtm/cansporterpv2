@@ -342,6 +342,7 @@ import AccountingTrialBalancePage from "./pages/accounting/TrialBalancePage";
 import AccountingProfitLossPage from "./pages/accounting/ProfitLossPage";
 import AccountingBalanceSheetPage from "./pages/accounting/BalanceSheetPage";
 import AccountingBalanceSheetStandardPage from "./pages/accounting/BalanceSheetStandardPage";
+import AccountingBalanceSheetAnalysisPage from "./pages/accounting/BalanceSheetAnalysisPage";
 import AccountingEquityChangesPage from "./pages/accounting/EquityChangesPage";
 import DefaultAccountsPage from "./pages/accounting/DefaultAccountsPage";
 import SalesReconciliationPage from "./pages/accounting/SalesReconciliationPage";
@@ -1132,6 +1133,7 @@ const App = () => (
             <Route path="/accounting/profit-loss" element={<ProtectedRoute><AccountingProfitLossPage /></ProtectedRoute>} />
             <Route path="/accounting/balance-sheet" element={<ProtectedRoute><AccountingBalanceSheetPage /></ProtectedRoute>} />
             <Route path="/accounting/balance-sheet/standard" element={<ProtectedRoute><AccountingBalanceSheetStandardPage /></ProtectedRoute>} />
+            <Route path="/accounting/balance-sheet/analysis" element={<ProtectedRoute><AccountingBalanceSheetAnalysisPage /></ProtectedRoute>} />
             <Route path="/accounting/equity-changes" element={<ProtectedRoute><AccountingEquityChangesPage /></ProtectedRoute>} />
             <Route path="/accounting/default-accounts" element={<ProtectedRoute><DefaultAccountsPage /></ProtectedRoute>} />
             <Route path="/accounting/sales-reconciliation" element={<ProtectedRoute><SalesReconciliationPage /></ProtectedRoute>} />

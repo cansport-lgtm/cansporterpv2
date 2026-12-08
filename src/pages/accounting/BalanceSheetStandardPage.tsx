@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Download, CheckCircle, AlertTriangle, Wallet, Building2, Briefcase, ChevronRight, ChevronDown } from "lucide-react";
 import { format, endOfMonth } from "date-fns";
 import * as XLSX from "xlsx";
+import { HEADS, mapAsset, mapLiability, mapEquity, fmt, type Section, type HeadRow } from "@/lib/accounting/standardHeads";
 
 const sb = supabase as any;
 
@@ -26,55 +27,6 @@ const sb = supabase as any;
  * Balance Sheet page, so both always agree.
  */
 
-type Section = "nca" | "ca" | "eq" | "ncl" | "cl";
-
-// Display order of heads inside each section.
-const HEADS: Record<Section, string[]> = {
-  nca: ["Property, Plant & Equipment", "Intangible Assets", "Long-term Investments & Deposits"],
-  ca: ["Inventories", "Trade Receivables", "Loans, Advances & Prepayments", "Cash & Bank Balances", "Other Current Assets"],
-  eq: ["Owners' Capital", "Owners' Drawings", "Reserves", "Retained Earnings"],
-  ncl: ["Long-term Borrowings"],
-  cl: ["Trade & Other Payables", "Accrued Liabilities", "Taxes Payable", "Advances from Customers", "Short-term Borrowings", "Other Current Liabilities"],
-};
-
-function mapAsset(sub: string, name: string): { section: Section; head: string } {
-  const t = `${sub} ${name}`.toLowerCase();
-  if (/intangible|goodwill|software|licen[cs]e/.test(t)) return { section: "nca", head: "Intangible Assets" };
-  if (/long.?term (invest|deposit|advance)|security deposit|investment/.test(t)) return { section: "nca", head: "Long-term Investments & Deposits" };
-  if (/fixed|non.?current|property|plant|machin|building|vehicle|furniture|equipment|depreciation|land/.test(t))
-    return { section: "nca", head: "Property, Plant & Equipment" };
-  if (/inventor|stock|raw material|finished|work in progress|wip/.test(t)) return { section: "ca", head: "Inventories" };
-  if (/receivable|debtor/.test(t)) return { section: "ca", head: "Trade Receivables" };
-  if (/cash|bank|cheque|petty/.test(t)) return { section: "ca", head: "Cash & Bank Balances" };
-  if (/advance|loan|prepaid|prepayment|deposit|staff/.test(t)) return { section: "ca", head: "Loans, Advances & Prepayments" };
-  return { section: "ca", head: "Other Current Assets" };
-}
-
-function mapLiability(sub: string, name: string): { section: Section; head: string } {
-  const t = `${sub} ${name}`.toLowerCase();
-  if (/short.?term|overdraft|running finance/.test(t)) return { section: "cl", head: "Short-term Borrowings" };
-  if (/long.?term|non.?current|loan|lease/.test(t)) return { section: "ncl", head: "Long-term Borrowings" };
-  if (/tax|wht|withholding/.test(t)) return { section: "cl", head: "Taxes Payable" };
-  if (/customer advance|advances? from customer/.test(t)) return { section: "cl", head: "Advances from Customers" };
-  if (/accru|wage|salar|utilit/.test(t)) return { section: "cl", head: "Accrued Liabilities" };
-  if (/payable|creditor|supplier|vendor/.test(t)) return { section: "cl", head: "Trade & Other Payables" };
-  return { section: "cl", head: "Other Current Liabilities" };
-}
-
-function mapEquity(sub: string, name: string): { section: Section; head: string } {
-  const t = `${sub} ${name}`.toLowerCase();
-  if (/drawing|withdraw/.test(t)) return { section: "eq", head: "Owners' Drawings" };
-  if (/retained|accumulated profit|current year/.test(t)) return { section: "eq", head: "Retained Earnings" };
-  if (/reserve|surplus/.test(t)) return { section: "eq", head: "Reserves" };
-  return { section: "eq", head: "Owners' Capital" };
-}
-
-const fmt = (n: number) => {
-  const s = Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return n < 0 ? `(${s})` : s;
-};
-
-type HeadRow = { section: Section; head: string; total: number; accounts: any[] };
 
 export default function BalanceSheetStandardPage() {
   const [asOfDate, setAsOfDate] = useState(format(endOfMonth(new Date()), "yyyy-MM-dd"));
