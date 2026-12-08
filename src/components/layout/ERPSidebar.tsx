@@ -558,6 +558,7 @@ const navigationItems: NavItem[] = [
       { title: "Stock Closing", href: "/consumption/stock-closing" },
       { title: "Stock Closing Dashboard", href: "/consumption/stock-closing-dashboard" },
       { title: "Stock Closing View", href: "/consumption/stock-closing-view" },
+      { title: "Stock Ledger", href: "/consumption/stock-ledger" },
       { title: "Monthly Receipt View", href: "/consumption/monthly-receipts" },
       { title: "Production Entry", href: "/consumption/production-entry" },
       { title: "Analysis", href: "/consumption/analysis" },

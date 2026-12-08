@@ -261,6 +261,7 @@ import ConsumptionProductsPage from "./pages/consumption/ConsumptionProductsPage
 import ConsumptionBOMPage from "./pages/consumption/ConsumptionBOMPage";
 import StockClosingPage from "./pages/consumption/StockClosingPage";
 import StockClosingViewPage from "./pages/consumption/StockClosingViewPage";
+import StockLedgerPage from "./pages/consumption/StockLedgerPage";
 import ConsumptionStockClosingDashboard from "./pages/consumption/ConsumptionStockClosingDashboard";
 import ProductionEntryPage from "./pages/consumption/ProductionEntryPage";
 import ConsumptionAnalysisPage from "./pages/consumption/ConsumptionAnalysisPage";
@@ -942,6 +943,7 @@ const App = () => (
             <Route path="/consumption/bom" element={<ProtectedRoute><ConsumptionBOMPage /></ProtectedRoute>} />
             <Route path="/consumption/stock-closing" element={<ProtectedRoute><StockClosingPage /></ProtectedRoute>} />
             <Route path="/consumption/stock-closing-view" element={<ProtectedRoute><StockClosingViewPage /></ProtectedRoute>} />
+            <Route path="/consumption/stock-ledger" element={<ProtectedRoute><StockLedgerPage /></ProtectedRoute>} />
             <Route path="/consumption/stock-closing-dashboard" element={<ProtectedRoute><ConsumptionStockClosingDashboard /></ProtectedRoute>} />
             <Route path="/consumption/monthly-receipts" element={<ProtectedRoute><MonthlyReceiptViewPage /></ProtectedRoute>} />
             <Route path="/consumption/production-entry" element={<ProtectedRoute><ProductionEntryPage /></ProtectedRoute>} />
