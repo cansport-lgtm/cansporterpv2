@@ -203,7 +203,12 @@ export default function StockClosingPage() {
                 ? WEEKLY_GROUP
                 : mat.category || "Uncategorized",
             value_category: mat.value_category,
-            opening_quantity: existing ? String(existing.opening_quantity) : String(prevClose),
+            // Opening always carries forward from the previous closing
+            opening_quantity: previousClosing?.[mat.id]
+              ? String(prevClose)
+              : existing
+                ? String(existing.opening_quantity)
+                : "0",
             receipt_quantity: receiptsFromGRN
               ? String(periodReceipt(mat.id))
               : existing
@@ -506,13 +511,9 @@ function CategoryGroup({
             <TableCell className="font-medium">{entry.name}</TableCell>
             <TableCell>{entry.unit}</TableCell>
             <TableCell className="text-right">
-              <Input
-                type="number"
-                step="0.01"
-                className="w-24 text-right ml-auto"
-                value={entry.opening_quantity}
-                onChange={(e) => onUpdateEntry(indices[i], "opening_quantity", e.target.value)}
-              />
+              <span className="inline-block w-24 text-right font-medium tabular-nums">
+                {(parseFloat(entry.opening_quantity) || 0).toFixed(2)}
+              </span>
             </TableCell>
             <TableCell className="text-right">
               {receiptsReadOnly ? (
