@@ -228,6 +228,7 @@ import LabourGatePassApprovalsPage from "./pages/labour/LabourGatePassApprovalsP
 import LabourAttendanceDeleteRequestsPage from "./pages/labour/LabourAttendanceDeleteRequestsPage";
 import LabourOvertimePage from "./pages/labour/LabourOvertimePage";
 import LabourOvertimeApprovalsPage from "./pages/labour/LabourOvertimeApprovalsPage";
+import LabourCompanyAbsentPage from "./pages/labour/LabourCompanyAbsentPage";
 
 // Fixed Assets pages
 import FixedAssetsDashboard from "./pages/fixed-assets/FixedAssetsDashboard";
@@ -888,6 +889,7 @@ const App = () => (
             <Route path="/labour/gate-pass/:id" element={<ProtectedRoute><LabourGatePassDetailPage /></ProtectedRoute>} />
             <Route path="/labour/overtime" element={<ProtectedRoute requiredRoles={["super_admin", "hr_manager"]}><LabourOvertimePage /></ProtectedRoute>} />
             <Route path="/labour/overtime/approvals" element={<ProtectedRoute requiredRoles={["super_admin"]}><LabourOvertimeApprovalsPage /></ProtectedRoute>} />
+            <Route path="/labour/company-absent" element={<ProtectedRoute requiredRoles={["super_admin", "admin", "manager", "supervisor", "operational_manager", "floor_incharge", "labour_productivity_approver", "labour_productivity_poster", "hr_manager"]}><LabourCompanyAbsentPage /></ProtectedRoute>} />
             <Route path="/labour/attendance-delete-requests" element={<ProtectedRoute requiredRoles={["super_admin", "admin", "manager", "supervisor", "operational_manager", "floor_incharge", "labour_productivity_approver", "labour_productivity_poster", "labour_attendance_delete_approver"]}><LabourAttendanceDeleteRequestsPage /></ProtectedRoute>} />
             <Route path="/labour/*" element={<ProtectedRoute><ComingSoon title="Labour Productivity" /></ProtectedRoute>} />
 

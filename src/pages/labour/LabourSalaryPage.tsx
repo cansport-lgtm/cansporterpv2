@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO, getDay, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, getDaysInMonth, subMonths } from "date-fns";
 import { Search, Printer, Banknote, CalendarIcon, Clock, Download, Receipt, MapPin, Award, Lock, Unlock, ShieldAlert } from "lucide-react";
@@ -21,6 +21,7 @@ import { AttendanceAllowanceDialog } from "@/components/labour/AttendanceAllowan
 import { OvertimeDialog } from "@/components/labour/OvertimeDialog";
 import { computeOvertimeAdjustment } from "@/lib/labourOvertimeAdjustment";
 import { useApprovedOvertime } from "@/lib/labourOvertime";
+import { CA_CELL_CLASS, useCompanyAbsentDays, withCompanyAbsentDates } from "@/lib/labourCompanyAbsent";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -264,6 +265,22 @@ const LabourSalaryPage = () => {
   // Overtime cases approved by the super admin (Overtime Management), on top of any overtime on daily entries.
   const { data: approvedOvertime = [] } = useApprovedOvertime(effectiveStartDate, effectiveEndDate);
 
+  // Company Absent (CA) days approved by the super admin, keyed "employeeId|date". A CA day is
+  // unpaid (like an absence); the only pay effect is that it counts as attended for the paid-Sunday
+  // check (a CA on the Saturday / Monday keeps that Sunday paid). Fetched over the same widened
+  // range as the entries so the first / last Sunday of the month are covered.
+  const caDayMap = useCompanyAbsentDays(queryStartDate, queryEndDate);
+  const caDatesByEmployee = useMemo(() => {
+    const byEmp = new Map<string, string[]>();
+    caDayMap.forEach((_req, key) => {
+      const [employeeId, date] = key.split("|");
+      const list = byEmp.get(employeeId);
+      if (list) list.push(date);
+      else byEmp.set(employeeId, [date]);
+    });
+    return byEmp;
+  }, [caDayMap]);
+
   // Get productivity entries for the selected date range
   const { data: productivityEntries = [], isLoading: isLoadingProductivity, isFetching: isFetchingProductivity } = useQuery({
     queryKey: ["labour-productivity-month", queryStartDate, queryEndDate],
@@ -362,7 +379,7 @@ const LabourSalaryPage = () => {
   };
 
   // Helper function to calculate paid Sundays & public holidays based on adjacent working day attendance
-  const calculatePaidSundays = (empEntries: ProductivityEntry[], monthStr: string, joiningDateRaw?: string | null) => {
+  const calculatePaidSundays = (empEntries: ProductivityEntry[], monthStr: string, joiningDateRaw?: string | null, caDates: string[] = []) => {
     const monthStart = startOfMonth(parseISO(`${monthStr}-01`));
     const monthEnd = endOfMonth(monthStart);
 
@@ -370,8 +387,9 @@ const LabourSalaryPage = () => {
     // Sundays/holidays before the employee's joining date are never paid
     const joiningDate = joiningDateRaw?.slice(0, 10) || null;
 
-    // Create a set of dates the employee worked
-    const workedDates = new Set(empEntries.map(e => e.target_date));
+    // Create a set of dates the employee worked. A Company Absent day counts as attended here,
+    // so a CA on the Saturday / Monday around a Sunday leaves that Sunday paid.
+    const workedDates = withCompanyAbsentDates(new Set(empEntries.map(e => e.target_date)), caDates);
 
     let paidDays = 0;
 
@@ -463,7 +481,7 @@ const LabourSalaryPage = () => {
       : (emp.per_day_wages || 0);
     
     // Calculate paid Sundays - only for salary-based employees
-    const paidSundays = isSalaryBased ? calculatePaidSundays(allEmpEntries, referenceMonth, emp.joining_date) : 0;
+    const paidSundays = isSalaryBased ? calculatePaidSundays(allEmpEntries, referenceMonth, emp.joining_date, caDatesByEmployee.get(emp.id) || []) : 0;
     
     // Calculate total advances for this employee in selected date range
     const totalAdvance = advances
@@ -502,7 +520,11 @@ const LabourSalaryPage = () => {
     const otAdj = computeOvertimeAdjustment([...empEntries, ...approvedOtRows], publicHolidaySet, fullDayAbsences, isSalaryBased);
     const totalOvertime = otAdj.payableOvertime;
     const otAdjustedDays = otAdj.adjustedDays;
-    const absentDaysFinal = Math.max(0, absentDays - otAdjustedDays);
+    // Company Absent days inside the month: shown as CA, not as Absent. Pay is unchanged (0 for the day).
+    const caDays = (caDatesByEmployee.get(emp.id) || []).filter(
+      (d) => d >= effectiveStartDate && d <= effectiveEndDate && getDay(parseISO(d)) !== 0 && !publicHolidaySet.has(d),
+    ).length;
+    const absentDaysFinal = Math.max(0, absentDays - otAdjustedDays - caDays);
     const remainingFullDayAbsences = fullDayAbsences - otAdjustedDays;
 
     // Auto-add attendance allowance if employee has no full-day absence and max 2 half days
@@ -526,6 +548,7 @@ const LabourSalaryPage = () => {
       halfDays,
       paidSundays,
       absentDays: absentDaysFinal,
+      caDays,
       otAdjustedDays,
       dailyRate,
       totalAdvance,
@@ -557,6 +580,7 @@ const LabourSalaryPage = () => {
     halfDays: Number(s.half_days || 0),
     paidSundays: Number(s.paid_sundays || 0),
     absentDays: Number(s.absent_days || 0),
+    caDays: 0,
     dailyRate: 0,
     totalAdvance: Number(s.total_advance || 0),
     totalTravelAdvance: Number(s.total_travel_advance || 0),
@@ -946,6 +970,15 @@ const LabourSalaryPage = () => {
       render: (item) => (
         <Badge variant={item.absentDays > 0 ? "destructive" : "secondary"}>
           {item.absentDays}
+        </Badge>
+      ),
+    },
+    {
+      key: "ca_days",
+      header: "CA Days",
+      render: (item) => (
+        <Badge variant="secondary" className={item.caDays > 0 ? CA_CELL_CLASS : undefined} title="Company Absent: unpaid">
+          {item.caDays ?? 0}
         </Badge>
       ),
     },
