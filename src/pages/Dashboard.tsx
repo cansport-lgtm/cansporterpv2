@@ -63,12 +63,16 @@ const CHART_COLORS = [
   "hsl(190 70% 45%)",
 ];
 
+const SUBMISSION_STATUS_USER_IDS = ["DA01"];
+
 type Period = "yesterday" | "today" | "week" | "month" | "custom";
 
 export default function Dashboard() {
   const navigate = useNavigate();
   const { hasRole, user } = useAuth();
   const isSuperAdmin = hasRole("super_admin");
+  // Besides super admins, these login IDs can also see the daily report submission status.
+  const canSeeSubmissionStatus = isSuperAdmin || SUBMISSION_STATUS_USER_IDS.includes(user?.user_id?.toUpperCase() ?? "");
   const [isExporting, setIsExporting] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
   const [backupPassword, setBackupPassword] = useState("");
@@ -1426,7 +1430,7 @@ export default function Dashboard() {
       <div className="space-y-6 animate-fade-in">
         <KeyRmRemarkAlerts />
         <RwReportAlerts />
-        {isSuperAdmin && <SubmissionStatusCard />}
+        {canSeeSubmissionStatus && <SubmissionStatusCard />}
         {isSuperAdmin && <AuditTrackingCard />}
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
