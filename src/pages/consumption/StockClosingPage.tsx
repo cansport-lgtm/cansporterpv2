@@ -328,6 +328,37 @@ export default function StockClosingPage() {
     return a.localeCompare(b);
   });
 
+  // Row order exactly as displayed (collapsed groups excluded) so a pasted
+  // column lands on the rows the user sees, top to bottom.
+  const visibleIndices = categoryNames.flatMap((cat) =>
+    !search && collapsedCategories.has(cat) ? [] : groupedEntries[cat].indices,
+  );
+
+  // Paste a column (e.g. copied from Excel) into Closing, starting at `startIdx`.
+  const pasteClosingColumn = (startIdx: number, text: string) => {
+    const values = text
+      .split(/\r?\n/)
+      .map((v) => v.trim().replace(/,/g, ""))
+      .filter((v, i, arr) => !(v === "" && i === arr.length - 1));
+    const start = visibleIndices.indexOf(startIdx);
+    if (start < 0) return;
+    const next = [...entries];
+    let filled = 0;
+    values.forEach((v, k) => {
+      const idx = visibleIndices[start + k];
+      if (idx === undefined) return;
+      if (v === "") return;
+      if (Number.isNaN(Number(v))) return;
+      next[idx] = { ...next[idx], closing_quantity: v };
+      filled++;
+    });
+    setEntries(next);
+    toast.success(`Pasted ${filled} closing value${filled === 1 ? "" : "s"}`);
+    if (values.length > visibleIndices.length - start) {
+      toast.warning("Some pasted values were beyond the last visible row and were ignored");
+    }
+  };
+
   return (
     <ERPLayout>
       <div className="space-y-6">
@@ -452,6 +483,7 @@ export default function StockClosingPage() {
                         isCollapsed={isCollapsed}
                         onToggle={() => toggleCategory(category)}
                         onUpdateEntry={updateEntry}
+                        onPasteClosing={pasteClosingColumn}
                         calculateConsumption={calculateConsumption}
                         receiptsReadOnly={receiptsFromGRN}
                       />
@@ -474,6 +506,7 @@ function CategoryGroup({
   isCollapsed,
   onToggle,
   onUpdateEntry,
+  onPasteClosing,
   calculateConsumption,
   receiptsReadOnly,
 }: {
@@ -483,6 +516,7 @@ function CategoryGroup({
   isCollapsed: boolean;
   onToggle: () => void;
   onUpdateEntry: (idx: number, field: keyof StockEntry, value: string) => void;
+  onPasteClosing: (startIdx: number, text: string) => void;
   calculateConsumption: (entry: StockEntry) => string;
   receiptsReadOnly: boolean;
 }) {
@@ -539,6 +573,14 @@ function CategoryGroup({
                 className="w-24 text-right ml-auto"
                 value={entry.closing_quantity}
                 onChange={(e) => onUpdateEntry(indices[i], "closing_quantity", e.target.value)}
+                onPaste={(e) => {
+                  const text = e.clipboardData.getData("text");
+                  // Only intercept multi-row pastes; single values paste normally.
+                  if (text.trim().includes("\n")) {
+                    e.preventDefault();
+                    onPasteClosing(indices[i], text);
+                  }
+                }}
                 placeholder="Enter"
               />
             </TableCell>
