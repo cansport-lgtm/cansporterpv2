@@ -244,6 +244,8 @@ export default function StockClosingPage() {
               opening_quantity: entry.opening_quantity,
               receipt_quantity: entry.receipt_quantity,
               closing_quantity: entry.closing_quantity,
+              updated_by: user?.id,
+              updated_at: new Date().toISOString(),
             })
             .eq("id", entry.id);
           if (error) throw error;
