@@ -3,7 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Calendar, Printer } from "lucide-react";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDate, getDay } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
+import { Link } from "react-router-dom";
 import { useGatePassHalfDays } from "@/lib/labourGatePass";
+import { CA_CELL_CLASS, COMPANY_ABSENT_ROUTE, useCompanyAbsentAccess, useCompanyAbsentDays } from "@/lib/labourCompanyAbsent";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -127,6 +129,11 @@ const LabourAttendancePage = () => {
   // Dates marked Half day by a worker gate pass this month, keyed "employeeId|date".
   const gatePassHalfDays = useGatePassHalfDays(format(monthStart, "yyyy-MM-dd"), format(monthEnd, "yyyy-MM-dd"));
 
+  // Company Absent (CA): approved days the company declared the worker absent, keyed "employeeId|date".
+  // Shown as CA instead of A; not paid.
+  const caDays = useCompanyAbsentDays(format(monthStart, "yyyy-MM-dd"), format(monthEnd, "yyyy-MM-dd"));
+  const { canRequest: canRequestCA } = useCompanyAbsentAccess();
+
   // Create a map of employee attendance by date
   const attendanceMap = useMemo(() => {
     const map: Record<string, Record<string, { workType: string; totalMph: number; checkIn: string | null; checkOut: string | null }>> = {};
@@ -176,6 +183,7 @@ const LabourAttendancePage = () => {
     let totalPresent = 0;
     let totalHalfDays = 0;
     let totalAbsent = 0;
+    let totalCA = 0;
     let totalPH = 0;
 
     employees.forEach((emp) => {
@@ -193,14 +201,16 @@ const LabourAttendancePage = () => {
         if (attendance) {
           if (attendance.totalMph >= 12) totalPresent++;
           else totalHalfDays++;
+        } else if (caDays.has(`${emp.id}|${dateKey}`)) {
+          totalCA++;
         } else {
           totalAbsent++;
         }
       });
     });
 
-    return { totalPresent, totalHalfDays, totalAbsent, totalPH };
-  }, [attendanceMap, employees, daysInMonth, publicHolidayMap]);
+    return { totalPresent, totalHalfDays, totalAbsent, totalCA, totalPH };
+  }, [attendanceMap, employees, daysInMonth, publicHolidayMap, caDays]);
 
   // Calculate daily stats
   const dailyStats = useMemo(() => {
@@ -209,6 +219,7 @@ const LabourAttendancePage = () => {
     let present = 0;
     let halfDay = 0;
     let absent = 0;
+    let ca = 0;
 
     employees.forEach((emp) => {
       if (isPH) return;
@@ -216,13 +227,15 @@ const LabourAttendancePage = () => {
       if (attendance) {
         if (attendance.totalMph >= 12) present++;
         else halfDay++;
+      } else if (caDays.has(`${emp.id}|${dateKey}`)) {
+        ca++;
       } else {
         absent++;
       }
     });
 
-    return { present, halfDay, absent, isPH };
-  }, [attendanceMap, employees, selectedDate, publicHolidayMap]);
+    return { present, halfDay, absent, ca, isPH };
+  }, [attendanceMap, employees, selectedDate, publicHolidayMap, caDays]);
 
   const navigateMonth = (direction: "prev" | "next") => {
     setCurrentMonth((prev) => {
@@ -247,6 +260,7 @@ const LabourAttendancePage = () => {
     let present = 0;
     let halfDays = 0;
     let absent = 0;
+    let ca = 0;
     let ph = 0;
 
     daysInMonth.forEach((day) => {
@@ -263,12 +277,14 @@ const LabourAttendancePage = () => {
       if (attendance) {
         if (attendance.totalMph >= 12) present++;
         else halfDays++;
+      } else if (caDays.has(`${employeeId}|${dateKey}`)) {
+        ca++;
       } else {
         absent++;
       }
     });
 
-    return { present, halfDays, absent, ph };
+    return { present, halfDays, absent, ca, ph };
   };
 
   // Get employee attendance for selected date (daily view)
@@ -297,6 +313,7 @@ const LabourAttendancePage = () => {
         .present { background-color: #dcfce7; color: #16a34a; }
         .half-day { background-color: #fef3c7; color: #d97706; }
         .absent { background-color: #fee2e2; color: #dc2626; }
+        .company-absent { background-color: #dbeafe; color: #2563eb; }
         .public-holiday { background-color: #f3e8ff; color: #7c3aed; }
         .sunday { background-color: #f1f5f9; color: #64748b; }
         .summary-cell { font-size: 9px; }
@@ -324,7 +341,9 @@ const LabourAttendancePage = () => {
           `;
         }
         const attendance = attendanceMap[employee.id]?.[dateKey];
-        let statusCell = '<td class="absent">Absent</td>';
+        let statusCell = caDays.has(`${employee.id}|${dateKey}`)
+          ? '<td class="company-absent">Company Absent (CA)</td>'
+          : '<td class="absent">Absent</td>';
         let mphCell = '<td>0</td>';
         if (attendance) {
           const isFullDay = attendance.totalMph >= 12;
@@ -361,6 +380,7 @@ const LabourAttendancePage = () => {
             <span><span class="legend-box" style="background:#dcfce7"></span> Present: ${dailyStats.present}</span>
             <span><span class="legend-box" style="background:#fef3c7"></span> Half Day: ${dailyStats.halfDay}</span>
             <span><span class="legend-box" style="background:#fee2e2"></span> Absent: ${dailyStats.absent}</span>
+            <span><span class="legend-box" style="background:#dbeafe"></span> Company Absent (CA): ${dailyStats.ca}</span>
             <span><span class="legend-box" style="background:#f3e8ff"></span> PH = Public Holiday</span>
           </div>
         </body></html>
@@ -380,6 +400,7 @@ const LabourAttendancePage = () => {
               ? '<td class="present">P</td>'
               : '<td class="half-day">H</td>';
           }
+          if (caDays.has(`${employee.id}|${dateKey}`)) return '<td class="company-absent">CA</td>';
           return '<td class="absent">A</td>';
         }).join("");
         return `
@@ -389,7 +410,7 @@ const LabourAttendancePage = () => {
               <div class="employee-code">${employee.employee_code}</div>
             </td>
             ${dayCells}
-            <td class="summary-cell">${summary.present}P / ${summary.halfDays}H / ${summary.absent}A / ${summary.ph}PH</td>
+            <td class="summary-cell">${summary.present}P / ${summary.halfDays}H / ${summary.absent}A / ${summary.ca}CA / ${summary.ph}PH</td>
           </tr>
         `;
       }).join("");
@@ -416,6 +437,7 @@ const LabourAttendancePage = () => {
             <span><span class="legend-box" style="background:#dcfce7"></span> P = Present (Full Day)</span>
             <span><span class="legend-box" style="background:#fef3c7"></span> H = Half Day</span>
             <span><span class="legend-box" style="background:#fee2e2"></span> A = Absent</span>
+            <span><span class="legend-box" style="background:#dbeafe"></span> CA = Company Absent</span>
             <span><span class="legend-box" style="background:#f3e8ff"></span> PH = Public Holiday</span>
           </div>
         </body></html>
@@ -488,6 +510,22 @@ const LabourAttendancePage = () => {
       );
     }
 
+    const caRequest = caDays.get(`${employeeId}|${dateKey}`);
+    if (caRequest) {
+      return (
+        <div
+          className={cn(
+            "w-8 h-8 flex items-center justify-center rounded text-xs font-medium",
+            CA_CELL_CLASS,
+            isToday && "ring-2 ring-primary"
+          )}
+          title={`Company Absent (${caRequest}) · not paid`}
+        >
+          CA
+        </div>
+      );
+    }
+
     const absentMark = gatePassHalfDays.get(`${employeeId}|${dateKey}`);
     return (
       <div
@@ -532,6 +570,10 @@ const LabourAttendancePage = () => {
           <div className="flex items-center gap-2">
             <div className="w-4 h-4 rounded bg-red-500/10" />
             <span className="text-sm">A = Absent</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-4 h-4 rounded bg-blue-500/20" />
+            <span className="text-sm">CA = Company Absent (unpaid)</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="w-4 h-4 rounded bg-purple-500/20" />
@@ -579,7 +621,7 @@ const LabourAttendancePage = () => {
           </div>
 
           {/* Summary Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">Total Employees</CardTitle>
@@ -610,6 +652,14 @@ const LabourAttendancePage = () => {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-red-500">{summaryStats.totalAbsent}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">Company Absent (CA)</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-blue-600">{summaryStats.totalCA}</div>
               </CardContent>
             </Card>
             <Card>
@@ -682,6 +732,11 @@ const LabourAttendancePage = () => {
                                 <Badge variant="secondary" className="bg-red-500/10 text-red-500 text-xs">
                                   {summary.absent}A
                                 </Badge>
+                                {summary.ca > 0 && (
+                                  <Badge variant="secondary" className={`${CA_CELL_CLASS} text-xs`}>
+                                    {summary.ca}CA
+                                  </Badge>
+                                )}
                                 {summary.ph > 0 && (
                                   <Badge variant="secondary" className="bg-purple-500/20 text-purple-600 text-xs">
                                     {summary.ph}PH
@@ -722,10 +777,15 @@ const LabourAttendancePage = () => {
             <Button variant="outline" size="sm" onClick={() => setSelectedDate(new Date())}>
               Today
             </Button>
+            {canRequestCA && !dailyStats.isPH && selectedDate <= new Date() && (
+              <Button variant="outline" size="sm" asChild>
+                <Link to={`${COMPANY_ABSENT_ROUTE}?date=${format(selectedDate, "yyyy-MM-dd")}`}>Request Company Absent</Link>
+              </Button>
+            )}
           </div>
 
           {/* Daily Summary Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">Total Employees</CardTitle>
@@ -756,6 +816,14 @@ const LabourAttendancePage = () => {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-red-500">{dailyStats.isPH ? "-" : dailyStats.absent}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">Company Absent (CA)</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-blue-600">{dailyStats.isPH ? "-" : dailyStats.ca}</div>
               </CardContent>
             </Card>
           </div>
@@ -809,6 +877,10 @@ const LabourAttendancePage = () => {
                               )}
                             >
                               {attendance.totalMph >= 12 ? "Present" : "Half Day"}
+                            </Badge>
+                          ) : caDays.has(`${employee.id}|${dateKey}`) ? (
+                            <Badge variant="secondary" className={CA_CELL_CLASS} title={`Company Absent (${caDays.get(`${employee.id}|${dateKey}`)}) · not paid`}>
+                              Company Absent
                             </Badge>
                           ) : (
                             <Badge variant="secondary" className="bg-red-500/10 text-red-500">

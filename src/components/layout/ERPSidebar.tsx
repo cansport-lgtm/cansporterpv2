@@ -589,6 +589,7 @@ const navigationItems: NavItem[] = [
       { title: "Gate Pass Approvals", href: "/labour/gate-pass/approvals", allowedRoles: ["super_admin", "labour_gate_pass_approver"] },
       { title: "Overtime Management", href: "/labour/overtime", allowedRoles: ["super_admin", "hr_manager"] },
       { title: "Overtime Approvals", href: "/labour/overtime/approvals", allowedRoles: ["super_admin"] },
+      { title: "Company Absent (CA)", href: "/labour/company-absent", allowedRoles: ["super_admin", "admin", "manager", "supervisor", "operational_manager", "floor_incharge", "labour_productivity_approver", "labour_productivity_poster", "hr_manager"] },
       { title: "Attendance Delete Requests", href: "/labour/attendance-delete-requests", allowedRoles: ["super_admin", "admin", "manager", "supervisor", "operational_manager", "floor_incharge", "labour_productivity_approver", "labour_productivity_poster", "labour_attendance_delete_approver"] },
       { title: "Process Dashboard", href: "/labour/process-dashboard" },
       { title: "Category Dashboard", href: "/labour/category-dashboard" },

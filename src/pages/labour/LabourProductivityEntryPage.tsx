@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format, startOfMonth, endOfMonth } from "date-fns";
 import { lgpDb } from "@/lib/labourGatePass";
+import { caDb } from "@/lib/labourCompanyAbsent";
 import { Plus, Search, Pencil, Trash2, UserPlus, CheckCircle, ChevronsUpDown, Check, Printer, Upload, X, Loader2, Download, Clock, FileEdit, FileX2 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { supabase } from "@/integrations/supabase/client";
@@ -547,6 +548,24 @@ const LabourProductivityEntryPage = () => {
         .select("pass_number, gate_out_at, effect")
         .eq("employee_id", formData.employee_id)
         .eq("pass_date", formData.target_date)
+        .limit(1)
+        .maybeSingle();
+      if (error) return null;
+      return data ?? null;
+    },
+  });
+  // Approved Company Absent on the entry date: the worker is CA, so no entry can be posted
+  // (the database refuses it too; a super admin has to revoke the CA first).
+  const { data: companyAbsent } = useQuery<{ request_number: string } | null>({
+    queryKey: ["labour-company-absent-entry", formData.employee_id, formData.target_date],
+    enabled: Boolean(formData.employee_id && formData.target_date),
+    queryFn: async () => {
+      const { data, error } = await caDb
+        .from("labour_company_absent_requests")
+        .select("request_number")
+        .eq("employee_id", formData.employee_id)
+        .eq("absent_date", formData.target_date)
+        .eq("status", "approved")
         .limit(1)
         .maybeSingle();
       if (error) return null;
@@ -1960,6 +1979,11 @@ const LabourProductivityEntryPage = () => {
                       Half day: left on gate pass {halfDayPass.pass_number}{halfDayPass.gate_out_at ? ` at ${format(new Date(halfDayPass.gate_out_at), "HH:mm")}` : ""}.
                     </p>
                   )}
+                  {companyAbsent && (
+                    <p className="text-xs font-semibold text-blue-700 mt-1">
+                      Company Absent ({companyAbsent.request_number}) on this date. No entry can be posted; a super admin must revoke the CA first.
+                    </p>
+                  )}
                   {halfDayPass?.effect === "absent" && (
                     <p className="text-xs font-semibold text-red-700 mt-1">
                       Absent on this date: outside over the limit on short leave (gate pass {halfDayPass.pass_number}). No entry can be posted.
@@ -2028,7 +2052,7 @@ const LabourProductivityEntryPage = () => {
               <Button type="button" variant="outline" onClick={resetForm} className="w-full sm:w-auto">
                 Cancel
               </Button>
-              <Button type="submit" disabled={saveMutation.isPending || halfDayPass?.effect === "absent"} className="w-full sm:w-auto">
+              <Button type="submit" disabled={saveMutation.isPending || halfDayPass?.effect === "absent" || !!companyAbsent} className="w-full sm:w-auto">
                 {saveMutation.isPending ? "Saving..." : "Save"}
               </Button>
             </DialogFooter>
