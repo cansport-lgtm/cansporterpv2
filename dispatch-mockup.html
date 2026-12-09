@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dispatch – Date filter & summary mockup</title>
+<meta name="claude:search" content="Mockup of an ERP Dispatch list page with a new summary strip (invoiced, cancelled, delivered) and a date range filter above a dispatch table. Click the date presets to see the cards and rows update. Looks like a clean indigo and white admin dashboard.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,sans-serif;background:#f6f7fb;color:#111827;font-size:14px}
+.wrap{padding:24px 16px;max-width:1280px;margin:auto}
+h1{margin:0;font-size:24px}.sub{color:#6b7280;margin:2px 0 20px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:16px}
+.card{background:#fff;border-radius:14px;padding:16px 18px;box-shadow:0 1px 3px rgba(0,0,0,.06);display:flex;gap:14px;align-items:center;border:2px solid transparent;cursor:pointer}
+.card.on{border-color:#4f46e5}
+.ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:20px}
+.lbl{color:#6b7280;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.num{font-size:28px;font-weight:700;line-height:1.1}
+.meta{font-size:12px;color:#6b7280}
+.panel{background:#fff;border-radius:18px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.bar h2{margin:0;font-size:17px;margin-right:auto}
+.inp,select{height:40px;border:1px solid #e5e7eb;border-radius:10px;padding:0 12px;background:#f9fafb;font:inherit}
+.btn{height:40px;border:0;border-radius:10px;background:#4f46e5;color:#fff;font:inherit;font-weight:600;padding:0 18px}
+.dates{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:16px;padding:10px 12px;background:#f9fafb;border-radius:12px}
+.chip{border:1px solid #e5e7eb;background:#fff;border-radius:999px;padding:6px 14px;font:inherit;cursor:pointer}
+.chip.on{background:#4f46e5;border-color:#4f46e5;color:#fff}
+.dates input{height:34px;border:1px solid #e5e7eb;border-radius:8px;padding:0 8px;font:inherit}
+.dates .sp{margin-left:auto;color:#6b7280;font-size:12px}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;color:#6b7280;font-weight:500;padding:10px 8px;border-bottom:1px solid #e5e7eb}
+td{padding:12px 8px;border-bottom:1px solid #f0f1f4;vertical-align:middle}
+.mono{font-family:ui-monospace,monospace;font-size:12px}
+.st{padding:3px 12px;border-radius:999px;color:#fff;font-weight:600;font-size:12px}
+.delivered{background:#22c55e}.cancelled{background:#ef4444}.pending{background:#f59e0b}
+.draft{border:1px solid #e5e7eb;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:600;margin-left:6px}
+.inv{color:#4f46e5;font-family:ui-monospace,monospace;font-size:12px}
+.unpaid{color:#d97706}
+.note{margin:14px 0 0;color:#6b7280;font-size:12px}
+@media(max-width:800px){.cards{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Dispatch</h1><div class="sub">Manage dispatches and track deliveries</div>
+
+<div class="cards" id="cards"></div>
+
+<div class="panel">
+ <div class="bar">
+  <h2>🚚 Dispatch List</h2>
+  <input class="inp" placeholder="Search dispatches, invoice…">
+  <select><option>All Status</option><option>Delivered</option><option>Cancelled</option><option>Invoiced</option></select>
+  <button class="btn">+ New Dispatch</button>
+ </div>
+ <div class="dates">
+  <span>📅</span>
+  <button class="chip on" data-p="today">Today</button>
+  <button class="chip" data-p="yest">Yesterday</button>
+  <button class="chip" data-p="7">Last 7 days</button>
+  <button class="chip" data-p="month">This month</button>
+  <button class="chip" data-p="custom">Custom</button>
+  <span id="cust" style="display:none;gap:6px;align-items:center"><input type="date" value="2026-12-01"> to <input type="date" value="2026-12-09"></span>
+  <span class="sp" id="range"></span>
+ </div>
+ <table>
+  <thead><tr><th>Dispatch #</th><th>Order(s)</th><th>Customer(s)</th><th>Date</th><th>Vehicle</th><th>Status</th><th>Invoice #</th><th>Freight</th></tr></thead>
+  <tbody id="rows"></tbody>
+ </table>
+ <p class="note">Mockup only – cards act as quick status filters; the date range drives both the cards and the table.</p>
+</div>
+</div>
+<script>
+const D={
+ today:{r:"Wed, 09 Dec 2026",c:[7,1,9],m:["Rs 8,190 freight · 4 unpaid","1 this period","of 10 dispatches"]},
+ yest:{r:"Tue, 08 Dec 2026",c:[5,0,6],m:["Rs 3,420 freight · 3 unpaid","none","of 6 dispatches"]},
+ 7:{r:"03 Dec – 09 Dec 2026",c:[41,3,52],m:["Rs 61,300 freight · 18 unpaid","3 this period","of 56 dispatches"]},
+ month:{r:"01 Dec – 09 Dec 2026",c:[58,4,71],m:["Rs 84,950 freight · 25 unpaid","4 this period","of 76 dispatches"]},
+ custom:{r:"01 Dec – 09 Dec 2026",c:[58,4,71],m:["Rs 84,950 freight · 25 unpaid","4 this period","of 76 dispatches"]}
+};
+const rows=[
+ ["DC-00668","SO-01652, S…","Osama Trad…","09 Dec 2026","KQ 0034","delivered","INV-202612-0042<span class=draft>Draft</span>","FV-000134 · Rs 2,970 <span class=unpaid>Unpaid</span>","today"],
+ ["DC-00667","SO-01650","The Bounda…","09 Dec 2026","POST EX","delivered","INV-202612-0036<span class=draft>Draft</span>","Customer paid","today"],
+ ["DC-00666","SO-01645","Osama Trader","09 Dec 2026","KQ 0034","delivered","INV-202612-0035<span class=draft>Draft</span>","FV-000132 · Rs 2,900 <span class=unpaid>Unpaid</span>","today"],
+ ["DC-00669","SO-01653","Hassan Padel","09 Dec 2026","-","cancelled","—","—","today"],
+ ["DC-00665","SO-01644","Osama Trader","08 Dec 2026","-","delivered","INV-202612-0034<span class=draft>Draft</span>","FV-000131 · Rs 320 <span class=unpaid>Unpaid</span>","yest"],
+ ["DC-00664","SO-01643","Hassan Padel","08 Dec 2026","---","delivered","INV-202612-0033<span class=draft>Draft</span>","FV-000130 · Rs 350 <span class=unpaid>Unpaid</span>","yest"]
+];
+let p="today";
+function render(){
+ const d=D[p];
+ const defs=[["🧾","Dispatch Invoiced","#eef2ff","#4f46e5",0],["⛔","Dispatch Cancelled","#fef2f2","#ef4444",1],["✅","Delivered","#ecfdf5","#22c55e",2]];
+ document.getElementById("cards").innerHTML=defs.map(x=>`<div class="card"><div class="ic" style="background:${x[2]}">${x[0]}</div><div><div class="lbl">${x[1]}</div><div class="num" style="color:${x[3]}">${d.c[x[4]]}</div><div class="meta">${d.m[x[4]]}</div></div></div>`).join("");
+ document.getElementById("range").textContent=d.r;
+ document.getElementById("cust").style.display=p=="custom"?"inline-flex":"none";
+ const show=rows.filter(r=>p=="today"?r[8]=="today":p=="yest"?r[8]=="yest":true);
+ document.getElementById("rows").innerHTML=show.map(r=>`<tr><td class=mono>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td><td><span class="st ${r[5]}">${r[5]}</span></td><td class=inv>${r[6]}</td><td style="font-size:12px">${r[7]}</td></tr>`).join("");
+}
+document.querySelectorAll(".chip").forEach(b=>b.onclick=()=>{document.querySelectorAll(".chip").forEach(x=>x.classList.remove("on"));b.classList.add("on");p=b.dataset.p;render()});
+render();
+</script>
+</body>
+</html>
