@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Download, CheckCircle, AlertTriangle } from "lucide-react";
+import { Download, CheckCircle, AlertTriangle, BookOpen } from "lucide-react";
+import { Link } from "react-router-dom";
 import { format, endOfMonth } from "date-fns";
 import * as XLSX from "xlsx";
 
@@ -136,10 +137,11 @@ export default function TrialBalancePage() {
               <TableHead>Sub-category</TableHead>
               <TableHead className="text-right">Debit</TableHead>
               <TableHead className="text-right">Credit</TableHead>
+              <TableHead className="w-12" />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {!rows.length && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">No postings up to this date</TableCell></TableRow>}
+            {!rows.length && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">No postings up to this date</TableCell></TableRow>}
             {rows.map((r: any) => (
               <TableRow key={r.id}>
                 <TableCell className="font-mono text-xs">{r.code}</TableCell>
@@ -148,12 +150,18 @@ export default function TrialBalancePage() {
                 <TableCell className="text-xs text-muted-foreground">{r.sub_category}</TableCell>
                 <TableCell className="text-right text-xs">{r.netDr > 0 ? `Rs. ${r.netDr.toLocaleString()}` : "—"}</TableCell>
                 <TableCell className="text-right text-xs">{r.netCr > 0 ? `Rs. ${r.netCr.toLocaleString()}` : "—"}</TableCell>
+                <TableCell>
+                  <Button asChild size="icon" variant="ghost" className="h-7 w-7" title="Open ledger">
+                    <Link to={`/accounting/general-ledger?account=${r.id}`}><BookOpen className="h-4 w-4" /></Link>
+                  </Button>
+                </TableCell>
               </TableRow>
             ))}
             <TableRow className="bg-muted/40 font-semibold">
               <TableCell colSpan={4}>TOTALS</TableCell>
               <TableCell className="text-right">Rs. {totalDr.toLocaleString()}</TableCell>
               <TableCell className="text-right">Rs. {totalCr.toLocaleString()}</TableCell>
+              <TableCell />
             </TableRow>
           </TableBody>
         </Table>
