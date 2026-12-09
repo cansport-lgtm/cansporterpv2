@@ -18,12 +18,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 const sb = supabase as any; // dispatch_plans tables are newer than the generated types
 
-type Status = "draft" | "confirmed" | "at_dock" | "dispatched" | "cancelled";
+type Status = "draft" | "confirmed" | "store_ready" | "at_dock" | "dispatched" | "cancelled";
 const STATUS_LABEL: Record<Status, string> = {
-  draft: "Draft", confirmed: "Confirmed", at_dock: "Stock at DOCK", dispatched: "Stock dispatched", cancelled: "Cancelled",
+  draft: "Draft", confirmed: "Confirmed", store_ready: "Stock ready at store", at_dock: "Stock at DOCK", dispatched: "Stock dispatched", cancelled: "Cancelled",
 };
 // A plan stays editable until it is marked dispatched (or cancelled).
-const isOpen = (s: Status) => s === "draft" || s === "confirmed" || s === "at_dock";
+const isOpen = (s: Status) => s === "draft" || s === "confirmed" || s === "store_ready" || s === "at_dock";
 interface Line { customer_name: string; item_name: string; qty: string; city: string; adda: string }
 interface Plan {
   id: string; plan_no: string; dispatch_date: string; dispatch_time: string; status: Status; at_dock_at: string | null; remarks: string;
@@ -33,6 +33,7 @@ interface Plan {
 const STATUS_STYLE: Record<Status, string> = {
   draft: "bg-blue-100 text-blue-800",
   confirmed: "bg-amber-100 text-amber-800",
+  store_ready: "bg-sky-100 text-sky-800",
   at_dock: "bg-purple-100 text-purple-800",
   dispatched: "bg-green-100 text-green-800",
   cancelled: "bg-gray-200 text-gray-600",
@@ -85,7 +86,7 @@ export default function DispatchPlanPage() {
         status,
         updated_at: new Date().toISOString(),
         // Time the stock reached the DOCK: stamped on entering that status, cleared if it goes back.
-        ...(status === "at_dock" ? { at_dock_at: new Date().toISOString() } : status === "draft" || status === "confirmed" ? { at_dock_at: null } : {}),
+        ...(status === "at_dock" ? { at_dock_at: new Date().toISOString() } : status === "draft" || status === "confirmed" || status === "store_ready" ? { at_dock_at: null } : {}),
       }).eq("id", id);
       if (error) throw error;
     },
@@ -109,7 +110,7 @@ export default function DispatchPlanPage() {
             <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All</SelectItem>
-              {(["draft", "confirmed", "at_dock", "dispatched", "cancelled"] as Status[]).map((s) => (
+              {(["draft", "confirmed", "store_ready", "at_dock", "dispatched", "cancelled"] as Status[]).map((s) => (
                 <SelectItem key={s} value={s} >{STATUS_LABEL[s]}</SelectItem>))}
             </SelectContent>
           </Select></div>
@@ -186,9 +187,12 @@ export default function DispatchPlanPage() {
                   <Button onClick={() => setStatus.mutate({ id: viewing.id, status: "confirmed" })}>Confirm plan</Button></>}
                 {viewing.status === "confirmed" && <>
                   <Button variant="outline" onClick={() => setStatus.mutate({ id: viewing.id, status: "draft" })}>Back to draft</Button>
+                  <Button onClick={() => setStatus.mutate({ id: viewing.id, status: "store_ready" })}>Stock ready at store</Button></>}
+                {viewing.status === "store_ready" && <>
+                  <Button variant="outline" onClick={() => setStatus.mutate({ id: viewing.id, status: "confirmed" })}>Back to confirmed</Button>
                   <Button onClick={() => setStatus.mutate({ id: viewing.id, status: "at_dock" })}>Stock at DOCK</Button></>}
                 {viewing.status === "at_dock" && <>
-                  <Button variant="outline" onClick={() => setStatus.mutate({ id: viewing.id, status: "confirmed" })}>Back to confirmed</Button>
+                  <Button variant="outline" onClick={() => setStatus.mutate({ id: viewing.id, status: "store_ready" })}>Back to ready at store</Button>
                   <Button onClick={() => setStatus.mutate({ id: viewing.id, status: "dispatched" })}>Stock dispatched</Button></>}
                 {isOpen(viewing.status) &&
                   <Button variant="destructive" onClick={() => setStatus.mutate({ id: viewing.id, status: "cancelled" })}>Cancel plan</Button>}
@@ -283,7 +287,7 @@ function PlanDialog({ plan, items, customers, onClose, onSaved }: {
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          {plan && (plan.status === "confirmed" || plan.status === "at_dock") ? (
+          {plan && (plan.status === "confirmed" || plan.status === "store_ready" || plan.status === "at_dock") ? (
             // Editing keeps the current status; a plan stays editable until it is marked dispatched.
             <Button disabled={save.isPending} onClick={() => save.mutate(plan.status)}>Save changes</Button>
           ) : (<>
