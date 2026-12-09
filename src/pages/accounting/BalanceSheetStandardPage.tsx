@@ -238,6 +238,7 @@ export default function BalanceSheetStandardPage() {
             </div>
           </CardContent></Card>
         </div>
+      </HiddenFigures>
 
         <div className="mx-auto max-w-3xl rounded-lg border p-3 sm:p-5">
           <div className="mb-2 flex justify-end text-xs font-semibold text-muted-foreground">Rs.</div>
@@ -267,7 +268,6 @@ export default function BalanceSheetStandardPage() {
             Heads are assigned automatically from each account's sub-category. Click a head to see the accounts inside it. Accounts that match no rule fall under “Other Current Assets / Liabilities”.
           </p>
         </div>
-      </HiddenFigures>
     </ERPLayout>
   );
 }
