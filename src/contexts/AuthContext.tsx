@@ -600,6 +600,11 @@ for (const r of ['sales_order_manager', 'dispatch_operator'] as const) {
 // page only. The rest of Planning stays closed to them (the sidebar shows just this entry).
 ROLE_MODULE_ACCESS['production_officer'].push('planning');
 ROLE_ROUTE_RESTRICTIONS['production_officer'].push('/planning/dispatch-plan');
+// Daily Closing Report: the Production Officer submits it and the Production Manager approves it
+// (the database lets a different person approve). Each gets that one Planning page only.
+ROLE_ROUTE_RESTRICTIONS['production_officer'].push('/planning/closing-report');
+ROLE_MODULE_ACCESS['production_manager'].push('planning');
+ROLE_ROUTE_RESTRICTIONS['production_manager'].push('/planning/closing-report');
 // Purchase Request roles (an Officer and an Approver per purchase category). Confined to
 // Purchase → Purchase Requests (+ dashboard shell); My Purchase Requests is open to every
 // role anyway. Which categories they see and approve: hasPurchaseCategoryPermission and
