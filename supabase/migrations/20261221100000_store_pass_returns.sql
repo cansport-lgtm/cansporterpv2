@@ -266,6 +266,49 @@ BEGIN
 END;
 $$;
 
+-- 4. Daily notification: returns the store has not confirmed ----------------
+-- Same function as 20261008120200_store_pass_reconciliation.sql, plus a count
+-- of returns still waiting for the store keeper. It now also fires when the
+-- only thing open is an unconfirmed return.
+CREATE OR REPLACE FUNCTION public.store_pass_notify_discrepancies()
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_today date := (now() AT TIME ZONE 'Asia/Karachi')::date;
+  v_rows integer;
+  v_out_no_sp integer;
+  v_not_out integer;
+  v_sp_vs_gp integer;
+  v_returns integer;
+BEGIN
+  SELECT count(*),
+         count(*) FILTER (WHERE 'OUT_NO_SP' = ANY (r.codes)),
+         count(*) FILTER (WHERE 'SP_NOT_OUT' = ANY (r.codes)),
+         count(*) FILTER (WHERE 'SP_VS_GP' = ANY (r.codes))
+    INTO v_rows, v_out_no_sp, v_not_out, v_sp_vs_gp
+    FROM public.store_pass_reconcile(v_today, v_today) r
+   WHERE r.open_high > 0;
+  SELECT count(*) INTO v_returns FROM public.store_pass_returns WHERE status = 'pending';
+  IF v_rows = 0 AND v_returns = 0 THEN
+    RETURN 0;
+  END IF;
+  PERFORM public.notify_role(ARRAY['super_admin','store_pass_manager','gate_pass_manager']::app_role[],
+    'Store ↔ gate discrepancies today',
+    CASE WHEN v_rows > 0 THEN
+      v_rows || ' dispatch(es) on ' || to_char(v_today, 'DD Mon') || ' need a look: '
+      || v_out_no_sp || ' out with no store pass, ' || v_not_out || ' issued but not out, '
+      || v_sp_vs_gp || ' store ≠ gate count.'
+    ELSE '' END
+    || CASE WHEN v_returns > 0 THEN
+      CASE WHEN v_rows > 0 THEN ' ' ELSE '' END
+      || v_returns || ' return(s) of leftover cartons not yet confirmed by the store keeper.'
+    ELSE '' END,
+    'warning', 'store_pass', '/store-pass/reconciliation?date=' || to_char(v_today, 'YYYY-MM-DD'),
+    'store_pass_reconciliation', NULL, NULL, NULL);
+  RETURN v_rows + v_returns;
+END;
+$$;
+
 GRANT EXECUTE ON FUNCTION
   public.store_pass_return_can_record(),
   public.store_pass_return_create(uuid, jsonb, text, text, uuid),
