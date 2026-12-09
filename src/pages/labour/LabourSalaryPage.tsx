@@ -545,7 +545,17 @@ const LabourSalaryPage = () => {
       (d) => d >= effectiveStartDate && d <= effectiveEndDate && halfDaysByDate.get(d) === 1 && !fullDayDates.has(d),
     ).length;
     const absentDaysFinal = Math.max(0, absentDays - otAdjustedDays - caDays - caHalfDays * 0.5);
-    const remainingFullDayAbsences = fullDayAbsences - otAdjustedDays;
+    // Company-declared days (CA, or CH dates with no entry at all) are not the worker's fault, so
+    // they must not block the attendance allowance. Only count dates that actually have no entry,
+    // since those are the ones included in fullDayAbsences.
+    const hasEntryOn = (d: string) => fullDayDates.has(d) || halfDaysByDate.has(d);
+    const isCountedWorkingDay = (d: string) =>
+      d >= effectiveStartDate && d <= effectiveEndDate && getDay(parseISO(d)) !== 0 && !publicHolidaySet.has(d) && !hasEntryOn(d);
+    const companyExcusedAbsences = new Set([
+      ...(caDatesByEmployee.get(emp.id) || []).filter(isCountedWorkingDay),
+      ...(chDatesByEmployee.get(emp.id) || []).filter(isCountedWorkingDay),
+    ]).size;
+    const remainingFullDayAbsences = Math.max(0, fullDayAbsences - otAdjustedDays - companyExcusedAbsences);
 
     // Auto-add attendance allowance if employee has no full-day absence and max 2 half days
     const autoAttAllowance = (remainingFullDayAbsences === 0 && halfDays - caHalfDays <= 2 && daysWorked + otAdjustedDays > 0)
