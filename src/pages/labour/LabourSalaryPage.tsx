@@ -281,6 +281,21 @@ const LabourSalaryPage = () => {
     return byEmp;
   }, [caDayMap]);
 
+  // Company Half Days (CH): the worker worked a half day (paid as that half-day entry) and the company
+  // declared the other half absent (unpaid). A CH half day is not held against the worker in the
+  // "max 2 half days" attendance-allowance rule, and the missing half is not shown as absent.
+  const chDayMap = useCompanyAbsentDays(queryStartDate, queryEndDate, "half");
+  const chDatesByEmployee = useMemo(() => {
+    const byEmp = new Map<string, string[]>();
+    chDayMap.forEach((_req, key) => {
+      const [employeeId, date] = key.split("|");
+      const list = byEmp.get(employeeId);
+      if (list) list.push(date);
+      else byEmp.set(employeeId, [date]);
+    });
+    return byEmp;
+  }, [chDayMap]);
+
   // Get productivity entries for the selected date range
   const { data: productivityEntries = [], isLoading: isLoadingProductivity, isFetching: isFetchingProductivity } = useQuery({
     queryKey: ["labour-productivity-month", queryStartDate, queryEndDate],
@@ -524,11 +539,16 @@ const LabourSalaryPage = () => {
     const caDays = (caDatesByEmployee.get(emp.id) || []).filter(
       (d) => d >= effectiveStartDate && d <= effectiveEndDate && getDay(parseISO(d)) !== 0 && !publicHolidaySet.has(d),
     ).length;
-    const absentDaysFinal = Math.max(0, absentDays - otAdjustedDays - caDays);
+    // Company Half Days inside the month that are really half days on the sheet (a CH date whose entry
+    // is a single half day). They are not counted against the worker for the attendance allowance.
+    const caHalfDays = (chDatesByEmployee.get(emp.id) || []).filter(
+      (d) => d >= effectiveStartDate && d <= effectiveEndDate && halfDaysByDate.get(d) === 1 && !fullDayDates.has(d),
+    ).length;
+    const absentDaysFinal = Math.max(0, absentDays - otAdjustedDays - caDays - caHalfDays * 0.5);
     const remainingFullDayAbsences = fullDayAbsences - otAdjustedDays;
 
     // Auto-add attendance allowance if employee has no full-day absence and max 2 half days
-    const autoAttAllowance = (remainingFullDayAbsences === 0 && halfDays <= 2 && daysWorked + otAdjustedDays > 0)
+    const autoAttAllowance = (remainingFullDayAbsences === 0 && halfDays - caHalfDays <= 2 && daysWorked + otAdjustedDays > 0)
       ? Number(emp.attendance_allowance || 0)
       : 0;
     const totalAttAllowance = manualAttAllowance + autoAttAllowance;
@@ -549,6 +569,7 @@ const LabourSalaryPage = () => {
       paidSundays,
       absentDays: absentDaysFinal,
       caDays,
+      caHalfDays,
       otAdjustedDays,
       dailyRate,
       totalAdvance,
@@ -581,6 +602,7 @@ const LabourSalaryPage = () => {
     paidSundays: Number(s.paid_sundays || 0),
     absentDays: Number(s.absent_days || 0),
     caDays: 0,
+    caHalfDays: 0,
     dailyRate: 0,
     totalAdvance: Number(s.total_advance || 0),
     totalTravelAdvance: Number(s.total_travel_advance || 0),
@@ -977,8 +999,13 @@ const LabourSalaryPage = () => {
       key: "ca_days",
       header: "CA Days",
       render: (item) => (
-        <Badge variant="secondary" className={item.caDays > 0 ? CA_CELL_CLASS : undefined} title="Company Absent: unpaid">
+        <Badge
+          variant="secondary"
+          className={item.caDays > 0 || item.caHalfDays > 0 ? CA_CELL_CLASS : undefined}
+          title="Company Absent: unpaid. ×½ = Company Half Days (the other half is unpaid; not counted against the attendance allowance)"
+        >
           {item.caDays ?? 0}
+          {(item.caHalfDays ?? 0) > 0 ? ` + ${item.caHalfDays}×½` : ""}
         </Badge>
       ),
     },

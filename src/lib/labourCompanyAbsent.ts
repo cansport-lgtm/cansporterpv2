@@ -2,7 +2,9 @@
 //
 // A worker absent on a day the company itself declared them absent is shown as
 // "CA" instead of "A". A CA day is NOT paid (0, like an absence); only the
-// status changes. Users with access raise a request for workers who were
+// status changes. A request is either a FULL day (no entry that day) or a HALF
+// day (Company Half Day, CH): the worker has a half-day entry (6 MPH) and the
+// company declared the other half absent. The missing half is not paid. Users with access raise a request for workers who were
 // absent on a date; only a super admin approves. Approved rows are the CA
 // records read by Attendance, Salary and the daily entry form.
 //
@@ -36,6 +38,7 @@ export const COMPANY_ABSENT_REQUEST_ROLES = [
 /** Only a super admin approves, rejects or revokes. */
 export const COMPANY_ABSENT_APPROVE_ROLES = ["super_admin"] as const;
 
+export type CompanyAbsentDayPart = "full" | "half";
 export type CompanyAbsentStatus = "pending" | "approved" | "rejected" | "cancelled" | "revoked";
 
 export interface CompanyAbsentRequest {
@@ -48,6 +51,7 @@ export interface CompanyAbsentRequest {
   department_name: string | null;
   absent_date: string;
   reason: string;
+  day_part: CompanyAbsentDayPart;
   status: CompanyAbsentStatus;
   requested_by: string | null;
   requested_by_name: string | null;
@@ -83,6 +87,11 @@ export const STATUS_CLASS: Record<CompanyAbsentStatus, string> = {
   revoked: "bg-purple-600 text-white",
 };
 
+export const DAY_PART_LABEL: Record<CompanyAbsentDayPart, string> = {
+  full: "Full day (CA)",
+  half: "Half day (CH)",
+};
+
 /** Cell style for a CA day on the attendance sheet. */
 export const CA_CELL_CLASS = "bg-blue-500/20 text-blue-600";
 
@@ -102,14 +111,19 @@ export const useCompanyAbsentAccess = () => {
 };
 
 /** Workers that can be put forward as CA on a date (same rules the database enforces). */
-export const useCompanyAbsentCandidates = (date: string, departmentId: string | null) =>
+export const useCompanyAbsentCandidates = (
+  date: string,
+  departmentId: string | null,
+  dayPart: CompanyAbsentDayPart = "full",
+) =>
   useQuery({
-    queryKey: [COMPANY_ABSENT_CANDIDATES_KEY, date, departmentId],
+    queryKey: [COMPANY_ABSENT_CANDIDATES_KEY, date, departmentId, dayPart],
     enabled: Boolean(date),
     queryFn: async () => {
       const { data, error } = await caDb.rpc("labour_company_absent_candidates", {
         p_date: date,
         p_department_id: departmentId,
+        p_day_part: dayPart,
       });
       if (error) throw error;
       return (data || []) as CompanyAbsentCandidate[];
@@ -132,11 +146,12 @@ export const useCompanyAbsentRequests = () =>
 
 /**
  * Approved CA days in a date range, keyed "employeeId|yyyy-MM-dd" → request number.
- * (Same key shape as the gate-pass half-day marks.)
+ * (Same key shape as the gate-pass half-day marks.) `dayPart` picks the full-day
+ * CA days (default) or the Company Half Days (CH).
  */
-export const useCompanyAbsentDays = (start: string, end: string) => {
+export const useCompanyAbsentDays = (start: string, end: string, dayPart: CompanyAbsentDayPart = "full") => {
   const query = useQuery({
-    queryKey: [COMPANY_ABSENT_APPROVED_KEY, start, end],
+    queryKey: [COMPANY_ABSENT_APPROVED_KEY, start, end, dayPart],
     enabled: Boolean(start && end),
     queryFn: async () => {
       const PAGE = 1000;
@@ -146,6 +161,7 @@ export const useCompanyAbsentDays = (start: string, end: string) => {
           .from("labour_company_absent_requests")
           .select("employee_id, absent_date, request_number")
           .eq("status", "approved")
+          .eq("day_part", dayPart)
           .gte("absent_date", start)
           .lte("absent_date", end)
           .order("absent_date", { ascending: true })
@@ -172,11 +188,13 @@ export const submitCompanyAbsentRequest = async (
   employeeIds: string[],
   date: string,
   reason: string,
+  dayPart: CompanyAbsentDayPart = "full",
 ): Promise<number> => {
   const { data, error } = await caDb.rpc("labour_company_absent_request", {
     p_employee_ids: employeeIds,
     p_date: date,
     p_reason: reason,
+    p_day_part: dayPart,
   });
   if (error) throw error;
   return data as number;

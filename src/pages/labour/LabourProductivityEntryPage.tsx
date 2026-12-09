@@ -556,13 +556,14 @@ const LabourProductivityEntryPage = () => {
   });
   // Approved Company Absent on the entry date: the worker is CA, so no entry can be posted
   // (the database refuses it too; a super admin has to revoke the CA first).
-  const { data: companyAbsent } = useQuery<{ request_number: string } | null>({
+  // A Company Half Day (CH) caps the day at a half day instead: the other half is the company's absent.
+  const { data: companyAbsent } = useQuery<{ request_number: string; day_part: "full" | "half" } | null>({
     queryKey: ["labour-company-absent-entry", formData.employee_id, formData.target_date],
     enabled: Boolean(formData.employee_id && formData.target_date),
     queryFn: async () => {
       const { data, error } = await caDb
         .from("labour_company_absent_requests")
-        .select("request_number")
+        .select("request_number, day_part")
         .eq("employee_id", formData.employee_id)
         .eq("absent_date", formData.target_date)
         .eq("status", "approved")
@@ -572,6 +573,14 @@ const LabourProductivityEntryPage = () => {
       return data ?? null;
     },
   });
+  const companyAbsentFull = companyAbsent?.day_part !== "half" ? companyAbsent : null;
+  const companyHalfDay = companyAbsent?.day_part === "half" ? companyAbsent : null;
+  useEffect(() => {
+    if (companyHalfDay && formData.work_type !== "half_day") {
+      setFormData((f) => ({ ...f, work_type: "half_day", target_quantity: getProcessTarget(f.process_id, f.department_id, "half_day") || f.target_quantity }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyHalfDay]);
   useEffect(() => {
     if (halfDayPass && halfDayPass.effect !== "absent" && formData.work_type !== "half_day") {
       setFormData((f) => ({ ...f, work_type: "half_day", target_quantity: getProcessTarget(f.process_id, f.department_id, "half_day") || f.target_quantity }));
@@ -1979,9 +1988,14 @@ const LabourProductivityEntryPage = () => {
                       Half day: left on gate pass {halfDayPass.pass_number}{halfDayPass.gate_out_at ? ` at ${format(new Date(halfDayPass.gate_out_at), "HH:mm")}` : ""}.
                     </p>
                   )}
-                  {companyAbsent && (
+                  {companyAbsentFull && (
                     <p className="text-xs font-semibold text-blue-700 mt-1">
-                      Company Absent ({companyAbsent.request_number}) on this date. No entry can be posted; a super admin must revoke the CA first.
+                      Company Absent ({companyAbsentFull.request_number}) on this date. No entry can be posted; a super admin must revoke the CA first.
+                    </p>
+                  )}
+                  {companyHalfDay && (
+                    <p className="text-xs font-semibold text-blue-700 mt-1">
+                      Company Half Day ({companyHalfDay.request_number}) on this date: the day is limited to a half day (6 MPH in total).
                     </p>
                   )}
                   {halfDayPass?.effect === "absent" && (
@@ -2052,7 +2066,7 @@ const LabourProductivityEntryPage = () => {
               <Button type="button" variant="outline" onClick={resetForm} className="w-full sm:w-auto">
                 Cancel
               </Button>
-              <Button type="submit" disabled={saveMutation.isPending || halfDayPass?.effect === "absent" || !!companyAbsent} className="w-full sm:w-auto">
+              <Button type="submit" disabled={saveMutation.isPending || halfDayPass?.effect === "absent" || !!companyAbsentFull} className="w-full sm:w-auto">
                 {saveMutation.isPending ? "Saving..." : "Save"}
               </Button>
             </DialogFooter>
