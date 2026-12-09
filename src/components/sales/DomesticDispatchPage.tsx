@@ -15,7 +15,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { usePackingTypes, dozensForLabel } from "@/hooks/usePackingTypes";
 import { toast } from "sonner";
-import { Plus, Search, Truck, Eye, X, Printer, Pencil, FileText, Trash2, CalendarDays, Receipt, Ban, CheckCircle2 } from "lucide-react";
+import { Plus, Search, Truck, Eye, X, Printer, Pencil, FileText, Trash2, CalendarDays, Receipt, Ban, CheckCircle2, Clock } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -712,6 +712,7 @@ export default function DomesticDispatchPage() {
 
   const summary = {
     total: inRange?.length ?? 0,
+    pending: inRange?.filter(d => d.delivery_status === 'pending').length ?? 0,
     invoiced: inRange?.filter(d => d.delivery_status !== 'cancelled' && hasLiveInvoice(d.id)).length ?? 0,
     cancelled: inRange?.filter(d => d.delivery_status === 'cancelled').length ?? 0,
     delivered: inRange?.filter(d => d.delivery_status === 'delivered').length ?? 0,
@@ -732,6 +733,7 @@ export default function DomesticDispatchPage() {
   });
 
   const summaryCards = [
+    { key: 'pending', label: 'Pending Dispatch', value: summary.pending, icon: Clock, tone: 'text-amber-600 bg-amber-50' },
     { key: 'invoiced', label: 'Dispatch Invoiced', value: summary.invoiced, icon: Receipt, tone: 'text-indigo-600 bg-indigo-50' },
     { key: 'cancelled', label: 'Dispatch Cancelled', value: summary.cancelled, icon: Ban, tone: 'text-red-600 bg-red-50' },
     { key: 'delivered', label: 'Delivered', value: summary.delivered, icon: CheckCircle2, tone: 'text-green-600 bg-green-50' },
@@ -934,7 +936,7 @@ export default function DomesticDispatchPage() {
           description="Manage dispatches and track deliveries"
         />
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {summaryCards.map(({ key, label, value, icon: Icon, tone }) => (
             <Card
               key={key}
