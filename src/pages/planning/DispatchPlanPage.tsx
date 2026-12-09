@@ -24,6 +24,9 @@ const STATUS_LABEL: Record<Status, string> = {
 };
 // A plan stays editable until it is marked dispatched (or cancelled).
 const isOpen = (s: Status) => s === "draft" || s === "confirmed" || s === "store_ready" || s === "at_dock";
+interface GroupItem { item_name: string; qty: string }
+interface Group { key?: string; customer_name: string; city: string; adda: string; items: GroupItem[] }
+const blankGroup = (): Group => ({ customer_name: "", city: "", adda: "", items: [{ item_name: "", qty: "" }] });
 interface Line { customer_name: string; item_name: string; qty: string; city: string; adda: string }
 interface Plan {
   id: string; plan_no: string; dispatch_date: string; dispatch_time: string; status: Status; store_ready_at: string | null; at_dock_at: string | null; remarks: string;
@@ -39,7 +42,6 @@ const STATUS_STYLE: Record<Status, string> = {
   cancelled: "bg-gray-200 text-gray-600",
 };
 const today = () => format(new Date(), "yyyy-MM-dd");
-const blankLine = (): Line => ({ customer_name: "", item_name: "", qty: "", city: "", adda: "" });
 const fmtTime = (t: string) => format(new Date(`2000-01-01T${t.slice(0, 5)}`), "h:mm a");
 
 export default function DispatchPlanPage() {
@@ -214,14 +216,30 @@ function PlanDialog({ plan, items, customers, onClose, onSaved }: {
   const [date, setDate] = useState(plan?.dispatch_date ?? today());
   const [time, setTime] = useState(plan?.dispatch_time?.slice(0, 5) ?? "10:00");
   const [remarks, setRemarks] = useState(plan?.remarks ?? "");
-  const [lines, setLines] = useState<Line[]>(
-    plan ? plan.dispatch_plan_lines.map((l) => ({ ...l })) : [blankLine()],
-  );
-  const patch = (i: number, p: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l)));
+  // Lines are edited grouped by customer (customer / city / adda entered once); they are flattened again on save.
+  const [groups, setGroups] = useState<Group[]>(() => {
+    if (!plan) return [blankGroup()];
+    const out: Group[] = [];
+    for (const l of plan.dispatch_plan_lines) {
+      const key = [l.customer_name, l.city, l.adda ?? ""].map((x) => x.trim().toLowerCase()).join("|");
+      let g = out.find((x) => x.key === key);
+      if (!g) { g = { key, customer_name: l.customer_name, city: l.city, adda: l.adda ?? "", items: [] }; out.push(g); }
+      g.items.push({ item_name: l.item_name, qty: l.qty });
+    }
+    return out.length ? out : [blankGroup()];
+  });
+  const patchGroup = (gi: number, p: Partial<Group>) => setGroups((gs) => gs.map((g, j) => (j === gi ? { ...g, ...p } : g)));
+  const patchItem = (gi: number, ii: number, p: Partial<GroupItem>) =>
+    setGroups((gs) => gs.map((g, j) => (j === gi ? { ...g, items: g.items.map((it, k) => (k === ii ? { ...it, ...p } : it)) } : g)));
+  const addItem = (gi: number) => setGroups((gs) => gs.map((g, j) => (j === gi ? { ...g, items: [...g.items, { item_name: "", qty: "" }] } : g)));
+  const removeItem = (gi: number, ii: number) =>
+    setGroups((gs) => gs.map((g, j) => (j === gi ? { ...g, items: g.items.filter((_, k) => k !== ii) } : g)));
+  const lines: Line[] = groups.flatMap((g) => g.items.map((it) => ({ customer_name: g.customer_name, city: g.city, adda: g.adda, ...it })));
 
   const save = useMutation({
     mutationFn: async (status: Status) => {
       if (!date || !time) throw new Error("Dispatch date and time are required");
+      if (groups.some((g) => g.items.length === 0)) throw new Error("Every customer needs at least one item");
       if (lines.some((l) => !l.item_name.trim() || !l.qty.trim() || !l.customer_name.trim() || !l.city.trim()))
         throw new Error("Every line needs customer, item, qty and city");
       let id = plan?.id;
@@ -258,35 +276,43 @@ function PlanDialog({ plan, items, customers, onClose, onSaved }: {
         </div>
         <datalist id="dp-item-list">{items.map((it) => <option key={it.id} value={it.name} />)}</datalist>
         <datalist id="dp-customer-list">{customers.map((c) => <option key={c.id} value={c.name} />)}</datalist>
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader><TableRow>
-              <TableHead className="min-w-48">Customer *</TableHead><TableHead className="min-w-52">Item *</TableHead>
-              <TableHead className="w-40">Qty *</TableHead><TableHead className="w-40">City *</TableHead>
-              <TableHead className="w-40">Adda</TableHead><TableHead className="w-10" />
-            </TableRow></TableHeader>
-            <TableBody>
-              {lines.map((l, i) => (
-                <TableRow key={i}>
-                  <TableCell><Input list="dp-customer-list" placeholder="Customer" value={l.customer_name} onChange={(e) => {
-                    const v = e.target.value;
-                    const c = customers.find((x) => x.name.toLowerCase() === v.trim().toLowerCase());
-                    patch(i, { customer_name: v, city: l.city || c?.city || "" });
-                  }} /></TableCell>
-                  <TableCell><Input list="dp-item-list" placeholder="Item" value={l.item_name} onChange={(e) => patch(i, { item_name: e.target.value })} /></TableCell>
-                  <TableCell><Input placeholder="e.g. 120 or 10 cartons" value={l.qty} onChange={(e) => patch(i, { qty: e.target.value })} /></TableCell>
-                  <TableCell><Input value={l.city} onChange={(e) => patch(i, { city: e.target.value })} /></TableCell>
-                  <TableCell><Input placeholder="Optional" value={l.adda} onChange={(e) => patch(i, { adda: e.target.value })} /></TableCell>
-                  <TableCell><Button variant="ghost" size="icon" disabled={lines.length === 1} aria-label="Remove line"
-                    onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
-                </TableRow>))}
-            </TableBody>
-          </Table>
+        <div className="space-y-3">
+          {groups.map((g, gi) => (
+            <div key={gi} className="rounded-lg border bg-muted/30 p-3 space-y-3">
+              <div className="grid sm:grid-cols-[1fr_1fr_1fr_auto] gap-3 items-end">
+                <div><Label>Customer *</Label><Input list="dp-customer-list" placeholder="Customer" value={g.customer_name} onChange={(e) => {
+                  const v = e.target.value;
+                  const c = customers.find((x) => x.name.toLowerCase() === v.trim().toLowerCase());
+                  patchGroup(gi, { customer_name: v, city: g.city || c?.city || "" });
+                }} /></div>
+                <div><Label>City *</Label><Input value={g.city} onChange={(e) => patchGroup(gi, { city: e.target.value })} /></div>
+                <div><Label>Adda</Label><Input placeholder="Optional" value={g.adda} onChange={(e) => patchGroup(gi, { adda: e.target.value })} /></div>
+                <Button variant="ghost" size="sm" disabled={groups.length === 1} onClick={() => setGroups((gs) => gs.filter((_, j) => j !== gi))}>
+                  <Trash2 className="h-4 w-4 mr-1 text-destructive" />Remove customer</Button>
+              </div>
+              <div className="space-y-2">
+                <div className="grid grid-cols-[1fr_10rem_2.5rem] gap-2 text-xs font-medium text-muted-foreground"><span>Item *</span><span>Qty *</span><span /></div>
+                {g.items.map((it, ii) => (
+                  <div key={ii} className="grid grid-cols-[1fr_10rem_2.5rem] gap-2">
+                    <Input data-dp-item={gi} list="dp-item-list" placeholder="Item" value={it.item_name} onChange={(e) => patchItem(gi, ii, { item_name: e.target.value })} />
+                    <Input placeholder="e.g. 5×12" value={it.qty} onChange={(e) => patchItem(gi, ii, { qty: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && ii === g.items.length - 1) {
+                          e.preventDefault(); addItem(gi);
+                          setTimeout(() => { const el = document.querySelectorAll<HTMLInputElement>(`[data-dp-item="${gi}"]`); el[el.length - 1]?.focus(); }, 0);
+                        }
+                      }} />
+                    <Button variant="ghost" size="icon" disabled={g.items.length === 1} aria-label="Remove item" onClick={() => removeItem(gi, ii)}>
+                      <Trash2 className="h-4 w-4 text-destructive" /></Button>
+                  </div>))}
+                <Button variant="outline" size="sm" onClick={() => addItem(gi)}><Plus className="h-4 w-4 mr-1" />Add item</Button>
+              </div>
+            </div>))}
         </div>
         <div className="flex justify-between items-center text-sm">
-          <Button variant="outline" size="sm" onClick={() => setLines((ls) => [...ls, blankLine()])}>
-            <Plus className="h-4 w-4 mr-1" />Add line</Button>
-          <span><b>{lines.length}</b> lines</span>
+          <Button variant="outline" size="sm" onClick={() => setGroups((gs) => [...gs, blankGroup()])}>
+            <Plus className="h-4 w-4 mr-1" />Add another customer</Button>
+          <span><b>{groups.length}</b> customers · <b>{lines.length}</b> items</span>
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
