@@ -120,6 +120,32 @@ export default function DomesticDispatchPage() {
   const freight = useGatePassFreight([...gatePasses.values()].map((g) => g.gate_pass_id));
   const storePasses = useDispatchStorePasses((dispatches ?? []).map((d) => d.id));
 
+  // Invoice(s) raised for each dispatch (a dispatch can have more than one, e.g. multi-order).
+  const dispatchIds = (dispatches ?? []).map((d) => d.id);
+  const { data: invoicesByDispatch } = useQuery({
+    queryKey: ['dispatch-invoices', dispatchIds],
+    queryFn: async () => {
+      const map = new Map<string, { id: string; invoice_number: string | null; status: string }[]>();
+      // Chunk the id list to keep the request URL short.
+      for (let i = 0; i < dispatchIds.length; i += 200) {
+        const { data, error } = await supabase
+          .from('domestic_invoices')
+          .select('id, invoice_number, status, dispatch_id')
+          .in('dispatch_id', dispatchIds.slice(i, i + 200))
+          .order('invoice_number');
+        if (error) throw error;
+        for (const inv of data ?? []) {
+          if (!inv.dispatch_id) continue;
+          const list = map.get(inv.dispatch_id) ?? [];
+          list.push(inv);
+          map.set(inv.dispatch_id, list);
+        }
+      }
+      return map;
+    },
+    enabled: dispatchIds.length > 0,
+  });
+
   // Fetch dispatch items for viewing
   const { data: dispatchItems } = useQuery({
     queryKey: ['dispatch-items', viewDispatch?.id],
@@ -652,7 +678,8 @@ export default function DomesticDispatchPage() {
     const matchesSearch = 
       d.dispatch_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
       orderNumbers.includes(searchTerm.toLowerCase()) ||
-      customers.includes(searchTerm.toLowerCase());
+      customers.includes(searchTerm.toLowerCase()) ||
+      (invoicesByDispatch?.get(d.id) ?? []).some((inv) => (inv.invoice_number ?? '').toLowerCase().includes(searchTerm.toLowerCase()));
     const matchesStatus = statusFilter === 'all' || d.delivery_status === statusFilter;
     return matchesSearch && matchesStatus;
   });
@@ -864,7 +891,7 @@ export default function DomesticDispatchPage() {
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Search dispatches..."
+                  placeholder="Search dispatches, invoices..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="pl-9 w-48"
@@ -1117,6 +1144,7 @@ export default function DomesticDispatchPage() {
                     <TableHead>Date</TableHead>
                     <TableHead>Vehicle</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Invoice #</TableHead>
                     <TableHead>Store pass</TableHead>
                     <TableHead>Gate pass</TableHead>
                     <TableHead>Gate out</TableHead>
@@ -1127,11 +1155,11 @@ export default function DomesticDispatchPage() {
                 <TableBody>
                   {isLoading ? (
                     <TableRow>
-                      <TableCell colSpan={11} className="text-center py-8">Loading...</TableCell>
+                      <TableCell colSpan={12} className="text-center py-8">Loading...</TableCell>
                     </TableRow>
                   ) : filteredDispatches?.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={11} className="text-center py-8 text-muted-foreground">
+                      <TableCell colSpan={12} className="text-center py-8 text-muted-foreground">
                         No dispatches found
                       </TableCell>
                     </TableRow>
@@ -1175,6 +1203,24 @@ export default function DomesticDispatchPage() {
                               {dispatch.delivery_status.replace('_', ' ')}
                             </Badge>
                           )}
+                        </TableCell>
+                        <TableCell>
+                          {(() => {
+                            const invs = invoicesByDispatch?.get(dispatch.id);
+                            if (!invs) return invoicesByDispatch ? <Badge variant="destructive" className="text-[11px]">Not invoiced</Badge> : null;
+                            return (
+                              <div className="flex flex-col gap-0.5">
+                                {invs.map((inv) => (
+                                  <div key={inv.id} className="flex items-center gap-1.5">
+                                    <Link to={`/domestic/invoices?invoice=${inv.id}`} className="font-mono text-xs text-primary hover:underline">
+                                      {inv.invoice_number || 'Draft'}
+                                    </Link>
+                                    <Badge variant="outline" className="text-[10px] px-1.5 py-0 capitalize">{inv.status}</Badge>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })()}
                         </TableCell>
                         <TableCell>
                           <StorePassNoCell sp={storePasses.get(dispatch.id)} dispatch={canLinkStore ? { id: dispatch.id, dispatch_number: dispatch.dispatch_number } : undefined} />
