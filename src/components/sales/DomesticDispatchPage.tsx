@@ -15,11 +15,11 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { usePackingTypes, dozensForLabel } from "@/hooks/usePackingTypes";
 import { toast } from "sonner";
-import { Plus, Search, Truck, Eye, X, Printer, Pencil, FileText, Trash2 } from "lucide-react";
+import { Plus, Search, Truck, Eye, X, Printer, Pencil, FileText, Trash2, CalendarDays, Receipt, Ban, CheckCircle2 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { format } from "date-fns";
+import { format, subDays, startOfMonth } from "date-fns";
 import { postDispatchVoucher } from "@/lib/accounting/postDispatchVoucher";
 import { postCOGSForDispatch } from "@/lib/accounting/postCOGSForDispatch";
 import { createInvoiceForDispatch } from "@/lib/sales/createInvoiceForDispatch";
@@ -35,8 +35,33 @@ const STATUS_COLORS: Record<string, string> = {
   in_transit: 'bg-blue-500',
   delivered: 'bg-green-500',
   returned: 'bg-red-500',
+  cancelled: 'bg-gray-500',
   acknowledged: 'bg-purple-500',
 };
+
+type DatePreset = 'today' | 'yesterday' | '7d' | 'month' | 'all' | 'custom';
+const DATE_PRESETS: { value: DatePreset; label: string }[] = [
+  { value: 'today', label: 'Today' },
+  { value: 'yesterday', label: 'Yesterday' },
+  { value: '7d', label: 'Last 7 days' },
+  { value: 'month', label: 'This month' },
+  { value: 'all', label: 'All time' },
+  { value: 'custom', label: 'Custom' },
+];
+
+/** Inclusive yyyy-MM-dd bounds for a preset (null = unbounded). */
+function presetRange(preset: DatePreset, customFrom: string, customTo: string): { from: string | null; to: string | null } {
+  const fmt = (d: Date) => format(d, 'yyyy-MM-dd');
+  const now = new Date();
+  switch (preset) {
+    case 'today': return { from: fmt(now), to: fmt(now) };
+    case 'yesterday': return { from: fmt(subDays(now, 1)), to: fmt(subDays(now, 1)) };
+    case '7d': return { from: fmt(subDays(now, 6)), to: fmt(now) };
+    case 'month': return { from: fmt(startOfMonth(now)), to: fmt(now) };
+    case 'custom': return { from: customFrom || null, to: customTo || null };
+    default: return { from: null, to: null };
+  }
+}
 
 interface OrderItem {
   order_item_id: string;
@@ -57,6 +82,9 @@ export default function DomesticDispatchPage() {
   const { user, roles, hasModulePermission } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [datePreset, setDatePreset] = useState<DatePreset>('month');
+  const [customFrom, setCustomFrom] = useState<string>(format(startOfMonth(new Date()), 'yyyy-MM-dd'));
+  const [customTo, setCustomTo] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedOrders, setSelectedOrders] = useState<string[]>([]);
   const [viewDispatch, setViewDispatch] = useState<any>(null);
@@ -672,7 +700,24 @@ export default function DomesticDispatchPage() {
     return dispatch.sales_orders?.customers?.name || '-';
   };
 
-  const filteredDispatches = dispatches?.filter(d => {
+  // Dispatches inside the chosen date range — drives both the summary cards and the table.
+  const { from: rangeFrom, to: rangeTo } = presetRange(datePreset, customFrom, customTo);
+  const inRange = dispatches?.filter(d => {
+    const day = String(d.dispatch_date).slice(0, 10);
+    return (!rangeFrom || day >= rangeFrom) && (!rangeTo || day <= rangeTo);
+  });
+
+  const hasLiveInvoice = (id: string) =>
+    (invoicesByDispatch?.get(id) ?? []).some((inv) => !['cancelled', 'void', 'voided'].includes((inv.status ?? '').toLowerCase()));
+
+  const summary = {
+    total: inRange?.length ?? 0,
+    invoiced: inRange?.filter(d => d.delivery_status !== 'cancelled' && hasLiveInvoice(d.id)).length ?? 0,
+    cancelled: inRange?.filter(d => d.delivery_status === 'cancelled').length ?? 0,
+    delivered: inRange?.filter(d => d.delivery_status === 'delivered').length ?? 0,
+  };
+
+  const filteredDispatches = inRange?.filter(d => {
     const orderNumbers = getDispatchOrdersDisplay(d).toLowerCase();
     const customers = getDispatchCustomersDisplay(d).toLowerCase();
     const matchesSearch = 
@@ -680,9 +725,17 @@ export default function DomesticDispatchPage() {
       orderNumbers.includes(searchTerm.toLowerCase()) ||
       customers.includes(searchTerm.toLowerCase()) ||
       (invoicesByDispatch?.get(d.id) ?? []).some((inv) => (inv.invoice_number ?? '').toLowerCase().includes(searchTerm.toLowerCase()));
-    const matchesStatus = statusFilter === 'all' || d.delivery_status === statusFilter;
+    const matchesStatus =
+      statusFilter === 'all' ||
+      (statusFilter === 'invoiced' ? d.delivery_status !== 'cancelled' && hasLiveInvoice(d.id) : d.delivery_status === statusFilter);
     return matchesSearch && matchesStatus;
   });
+
+  const summaryCards = [
+    { key: 'invoiced', label: 'Dispatch Invoiced', value: summary.invoiced, icon: Receipt, tone: 'text-indigo-600 bg-indigo-50' },
+    { key: 'cancelled', label: 'Dispatch Cancelled', value: summary.cancelled, icon: Ban, tone: 'text-red-600 bg-red-50' },
+    { key: 'delivered', label: 'Delivered', value: summary.delivered, icon: CheckCircle2, tone: 'text-green-600 bg-green-50' },
+  ];
 
   const DispatchSheet = ({ dispatch, items }: { dispatch: any; items: any[] }) => {
     const customerGroups = items.reduce((acc: Record<string, any[]>, item: any) => {
@@ -881,6 +934,28 @@ export default function DomesticDispatchPage() {
           description="Manage dispatches and track deliveries"
         />
 
+        <div className="grid gap-4 sm:grid-cols-3">
+          {summaryCards.map(({ key, label, value, icon: Icon, tone }) => (
+            <Card
+              key={key}
+              role="button"
+              onClick={() => setStatusFilter(statusFilter === key ? 'all' : key)}
+              className={`cursor-pointer transition-shadow hover:shadow-md ${statusFilter === key ? 'ring-2 ring-primary' : ''}`}
+            >
+              <CardContent className="flex items-center gap-4 p-4">
+                <div className={`h-11 w-11 rounded-xl flex items-center justify-center ${tone}`}>
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+                  <p className="text-2xl font-bold leading-tight">{isLoading ? '…' : value}</p>
+                  <p className="text-xs text-muted-foreground">of {summary.total} dispatches</p>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0">
             <CardTitle className="text-lg flex items-center gap-2">
@@ -907,6 +982,8 @@ export default function DomesticDispatchPage() {
                   <SelectItem value="in_transit">In Transit</SelectItem>
                   <SelectItem value="delivered">Delivered</SelectItem>
                   <SelectItem value="returned">Returned</SelectItem>
+                  <SelectItem value="cancelled">Cancelled</SelectItem>
+                  <SelectItem value="invoiced">Invoiced</SelectItem>
                 </SelectContent>
               </Select>
               {canCreate && (
@@ -1134,6 +1211,33 @@ export default function DomesticDispatchPage() {
             </div>
           </CardHeader>
           <CardContent>
+            <div className="flex flex-wrap items-center gap-2 mb-4 rounded-lg bg-muted/40 p-2">
+              <CalendarDays className="h-4 w-4 text-muted-foreground ml-1" />
+              {DATE_PRESETS.map((p) => (
+                <Button
+                  key={p.value}
+                  type="button"
+                  size="sm"
+                  variant={datePreset === p.value ? 'default' : 'outline'}
+                  className="rounded-full h-8"
+                  onClick={() => setDatePreset(p.value)}
+                >
+                  {p.label}
+                </Button>
+              ))}
+              {datePreset === 'custom' && (
+                <div className="flex items-center gap-2 text-sm">
+                  <Input type="date" value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)} className="h-8 w-36" />
+                  <span>to</span>
+                  <Input type="date" value={customTo} min={customFrom || undefined} onChange={(e) => setCustomTo(e.target.value)} className="h-8 w-36" />
+                </div>
+              )}
+              <span className="ml-auto text-xs text-muted-foreground">
+                {rangeFrom || rangeTo
+                  ? `${rangeFrom ? format(new Date(rangeFrom + 'T00:00:00'), 'dd MMM yyyy') : '…'} – ${rangeTo ? format(new Date(rangeTo + 'T00:00:00'), 'dd MMM yyyy') : '…'}`
+                  : 'All dates'}
+              </span>
+            </div>
             <div className="border rounded-lg overflow-hidden">
               <Table>
                 <TableHeader>
