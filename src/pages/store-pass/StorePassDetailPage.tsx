@@ -19,6 +19,7 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
+import { StorePassReturns } from "@/components/store-pass/StorePassReturns";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,9 @@ const EVENT_LABEL: Record<string, string> = {
   cancelled: "Cancelled",
   linked: "Dispatch link changed",
   refreshed: "Refreshed from dispatches",
+  return_recorded: "Goods returned to store — recorded",
+  return_received: "Returned goods received by store",
+  return_cancelled: "Return cancelled",
 };
 const fmtDT = (s: string | null) => (s ? format(new Date(s), "dd MMM yyyy, HH:mm") : "—");
 const customersOf = (d: DispatchRow) => {
@@ -235,6 +239,17 @@ export default function StorePassDetailPage() {
                 </Table>
               </CardContent>
             </Card>
+
+            <StorePassReturns
+              storePassId={pass.id}
+              issued={pass.status === "issued"}
+              items={items}
+              gatePassId={gate.find((g) => g.status !== "out")?.gate_pass_id ?? null}
+              canRecord={canCreate || roles.some((r) => ["gate_pass_manager", "gate_security"].includes(r.role))}
+              canReceive={canCreate}
+              canManage={canManage}
+              onChanged={refresh}
+            />
 
             <Card>
               <CardHeader className="pb-2"><CardTitle className="text-base">Linked dispatches · and the gate</CardTitle></CardHeader>
