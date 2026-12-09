@@ -22,6 +22,7 @@ import {
   COMPANY_ABSENT_APPROVED_KEY,
   COMPANY_ABSENT_CANDIDATES_KEY,
   COMPANY_ABSENT_KEY,
+  DAY_PART_LABEL,
   STATUS_CLASS,
   STATUS_LABEL,
   cancelCompanyAbsentRequest,
@@ -31,6 +32,7 @@ import {
   useCompanyAbsentAccess,
   useCompanyAbsentCandidates,
   useCompanyAbsentRequests,
+  type CompanyAbsentDayPart,
   type CompanyAbsentRequest,
   type CompanyAbsentStatus,
 } from "@/lib/labourCompanyAbsent";
@@ -43,7 +45,9 @@ type Action = { kind: "reject" | "revoke" | "cancel"; items: CompanyAbsentReques
 /**
  * Company Absent (CA): workers absent on a day the company declared them absent.
  * Users with access raise requests; only a super admin approves. A CA day is
- * shown as "CA" on the attendance sheet and is not paid.
+ * shown as "CA" on the attendance sheet and is not paid. A request is a full day
+ * or a half day (CH): the worker worked a half day and the company declared the
+ * other half absent (the missing half is not paid).
  */
 export default function LabourCompanyAbsentPage() {
   const queryClient = useQueryClient();
@@ -54,6 +58,7 @@ export default function LabourCompanyAbsentPage() {
   // --- New request ---------------------------------------------------------
   const initialDate = /^\d{4}-\d{2}-\d{2}$/.test(params.get("date") || "") ? (params.get("date") as string) : todayKey();
   const [date, setDate] = useState(initialDate > todayKey() ? todayKey() : initialDate);
+  const [dayPart, setDayPart] = useState<CompanyAbsentDayPart>("full");
   const [department, setDepartment] = useState("all");
   const [workerSearch, setWorkerSearch] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -70,6 +75,7 @@ export default function LabourCompanyAbsentPage() {
   const { data: candidates = [], isLoading: loadingCandidates, error: candidatesError } = useCompanyAbsentCandidates(
     date,
     department === "all" ? null : department,
+    dayPart,
   );
   const wq = workerSearch.trim().toLowerCase();
   const shownCandidates = candidates.filter(
@@ -84,9 +90,9 @@ export default function LabourCompanyAbsentPage() {
   };
 
   const submit = useMutation({
-    mutationFn: () => submitCompanyAbsentRequest(pickedShown.map((c) => c.employee_id), date, reason),
+    mutationFn: () => submitCompanyAbsentRequest(pickedShown.map((c) => c.employee_id), date, reason, dayPart),
     onSuccess: (n) => {
-      toast.success(`${n} Company Absent request${n === 1 ? "" : "s"} sent for approval`);
+      toast.success(`${n} Company ${dayPart === "half" ? "Half Day" : "Absent"} request${n === 1 ? "" : "s"} sent for approval`);
       setPicked(new Set());
       setReason("");
       refreshAll();
@@ -207,6 +213,21 @@ export default function LabourCompanyAbsentPage() {
             <CardContent className="space-y-4">
               <div className="flex flex-wrap items-end gap-3">
                 <div>
+                  <div className="mb-1 text-sm text-muted-foreground">Type</div>
+                  <Tabs
+                    value={dayPart}
+                    onValueChange={(v) => {
+                      setDayPart(v as CompanyAbsentDayPart);
+                      setPicked(new Set());
+                    }}
+                  >
+                    <TabsList>
+                      <TabsTrigger value="full">Full day (CA)</TabsTrigger>
+                      <TabsTrigger value="half">Half day (CH)</TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                </div>
+                <div>
                   <div className="mb-1 text-sm text-muted-foreground">Absent date</div>
                   <Input
                     type="date"
@@ -244,8 +265,10 @@ export default function LabourCompanyAbsentPage() {
               </div>
 
               <p className="text-xs text-muted-foreground">
-                Listed: active workers with no daily entry on this date (Sundays and public holidays excluded). Workers who
-                already have a pending or approved request are not shown.
+                {dayPart === "half"
+                  ? "Company Half Day: listed are active workers with a half-day entry (6 MPH) on this date. The company declared the other half absent; it is not paid."
+                  : "Company Absent: listed are active workers with no daily entry on this date. The whole day is unpaid."}{" "}
+                Sundays and public holidays are excluded, and workers who already have a pending or approved request are not shown.
               </p>
 
               <div className="max-h-80 overflow-y-auto rounded-md border">
@@ -284,7 +307,7 @@ export default function LabourCompanyAbsentPage() {
                     {!loadingCandidates && !candidatesError && shownCandidates.length === 0 && (
                       <TableRow>
                         <TableCell colSpan={4} className="text-center text-muted-foreground">
-                          No absent workers can be marked Company Absent on this date.
+                          {dayPart === "half" ? "No workers with a half-day entry can be marked Company Half Day on this date." : "No absent workers can be marked Company Absent on this date."}
                         </TableCell>
                       </TableRow>
                     )}
@@ -308,7 +331,7 @@ export default function LabourCompanyAbsentPage() {
 
               <Textarea
                 rows={2}
-                placeholder="Reason the company gave these workers absent (required)"
+                placeholder={dayPart === "half" ? "Reason the company gave these workers a half day (required)" : "Reason the company gave these workers absent (required)"}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
@@ -317,7 +340,7 @@ export default function LabourCompanyAbsentPage() {
                   disabled={pickedShown.length === 0 || reason.trim().length < 5 || submit.isPending}
                   onClick={() => submit.mutate()}
                 >
-                  Request Company Absent ({pickedShown.length})
+                  Request Company {dayPart === "half" ? "Half Day" : "Absent"} ({pickedShown.length})
                 </Button>
                 {reason.trim().length > 0 && reason.trim().length < 5 && (
                   <span className="text-xs text-muted-foreground">Reason needs at least 5 characters.</span>
@@ -390,6 +413,7 @@ export default function LabourCompanyAbsentPage() {
                   <TableHead>Request</TableHead>
                   <TableHead>Worker</TableHead>
                   <TableHead>Absent date</TableHead>
+                  <TableHead>Type</TableHead>
                   <TableHead>Reason</TableHead>
                   <TableHead>Requested by</TableHead>
                   <TableHead>Status</TableHead>
@@ -399,14 +423,14 @@ export default function LabourCompanyAbsentPage() {
               <TableBody>
                 {isLoading && (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center text-muted-foreground">
+                    <TableCell colSpan={9} className="text-center text-muted-foreground">
                       Loading...
                     </TableCell>
                   </TableRow>
                 )}
                 {!isLoading && visible.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center text-muted-foreground">
+                    <TableCell colSpan={9} className="text-center text-muted-foreground">
                       No {STATUS_LABEL[tab].toLowerCase()} requests.
                     </TableCell>
                   </TableRow>
@@ -431,6 +455,7 @@ export default function LabourCompanyAbsentPage() {
                       </div>
                     </TableCell>
                     <TableCell>{fmtDate(r.absent_date)}</TableCell>
+                    <TableCell className="whitespace-nowrap">{DAY_PART_LABEL[r.day_part || "full"]}</TableCell>
                     <TableCell className="max-w-[240px] truncate" title={r.reason}>
                       {r.reason}
                     </TableCell>
