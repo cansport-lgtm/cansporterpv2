@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Dispatch list – Invoice # mockup</title>
+<style>
+body{font-family:Inter,system-ui,sans-serif;background:#f6f7fb;margin:0;padding:24px;color:#111827;font-size:13px}
+h1{margin:0 0 2px;font-size:22px}.sub{color:#6b7280;margin-bottom:16px}
+.card{background:#fff;border-radius:12px;padding:20px;box-shadow:0 1px 3px #0001}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;color:#6b7280;font-weight:500;padding:12px 8px;border-bottom:1px solid #e5e7eb}
+td{padding:12px 8px;border-bottom:1px solid #e5e7eb;vertical-align:middle}
+.mono{font-family:ui-monospace,monospace;font-size:12px}
+.badge{background:#22c55e;color:#fff;border-radius:999px;padding:2px 10px;font-weight:600;font-size:12px}
+.link{color:#4f46e5}.muted{color:#6b7280;font-size:12px}
+.new{background:#eef2ff;outline:2px dashed #6366f1;outline-offset:-2px}
+th.new{color:#4338ca;font-weight:700}
+.pill{display:inline-block;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:600}
+.draft{background:#fef3c7;color:#92400e}.posted{background:#dcfce7;color:#166534}
+.none{background:#fee2e2;color:#991b1b}
+.note{margin-top:16px;padding:12px 16px;background:#fff;border-left:4px solid #6366f1;border-radius:6px;line-height:1.6}
+</style></head><body>
+<h1>Dispatch</h1><div class="sub">Manage dispatches and track deliveries — <b>MOCKUP</b>: new "Invoice #" column (dashed)</div>
+<div class="card"><table>
+<tr><th>Dispatch #</th><th>Order(s)</th><th>Customer(s)</th><th>Date</th><th>Vehicle</th><th>Status</th>
+<th class="new">Invoice #</th><th>Store pass</th><th>Gate pass</th><th>Gate out</th><th>Freight</th><th>Actions</th></tr>
+<tr><td class="mono">DC-00667</td><td>SO-01650</td><td>The Boundar…</td><td>09 Dec 2026</td><td>POST EX</td><td><span class="badge">delivered</span></td>
+<td class="new"><span class="mono link">INV-002118</span><br><span class="pill posted">Posted</span></td>
+<td><span class="mono link">SP-000227</span><br><span class="muted">09 Dec, 16:05</span></td><td class="mono link">GP-000434</td><td>09 Dec, 16:07</td><td class="muted">Customer paid</td><td>👁 📄</td></tr>
+<tr><td class="mono">DC-00666</td><td>SO-01645</td><td>Osama Trader</td><td>09 Dec 2026</td><td>KQ 0034</td><td><span class="badge">delivered</span></td>
+<td class="new"><span class="mono link">INV-002117</span><br><span class="pill draft">Draft</span></td>
+<td><span class="mono link">SP-000226</span><br><span class="muted">09 Dec, 10:59</span></td><td class="mono link">GP-000433</td><td>09 Dec, 11:27</td><td class="mono">FV-000132 · Rs 2,900</td><td>👁 📄</td></tr>
+<tr><td class="mono">DC-00665</td><td>SO-01644</td><td>Osama Trader</td><td>08 Dec 2026</td><td>-</td><td><span class="badge">delivered</span></td>
+<td class="new"><span class="mono link">INV-002115</span><br><span class="mono link">INV-002116</span><br><span class="muted">2 invoices (multi-order)</span></td>
+<td><span class="mono link">SP-000225</span><br><span class="muted">08 Dec, 19:03</span></td><td class="mono link">GP-000432</td><td>08 Dec, 19:06</td><td class="mono">FV-000131 · Rs 320</td><td>👁 📄</td></tr>
+<tr><td class="mono">DC-00664</td><td>SO-01643</td><td>Hassan Padel</td><td>08 Dec 2026</td><td>---</td><td><span class="badge">delivered</span></td>
+<td class="new"><span class="pill none">Not invoiced</span></td>
+<td><span class="mono link">SP-000222</span><br><span class="muted">08 Dec, 17:31</span></td><td class="mono link">GP-000429</td><td>08 Dec, 18:35</td><td class="mono">FV-000130 · Rs 350</td><td>👁 📄</td></tr>
+</table></div>
+<div class="note"><b>Proposed behaviour</b><br>
+• Column sits right after Status. Shows invoice number from <code>domestic_invoices</code> linked to the dispatch (clickable → opens invoice view).<br>
+• Small status pill under it (Draft / Posted); multi-order dispatches stack all invoice numbers.<br>
+• Red "Not invoiced" pill when none exists (matches the existing "invoice not generated" alarm).<br>
+• Search box would also match invoice number.</div>
+</body></html>
