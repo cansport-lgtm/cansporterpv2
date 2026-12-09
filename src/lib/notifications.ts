@@ -74,3 +74,22 @@ export async function notifyRoles(
   });
   if (error) console.error("Failed to send role notification:", error);
 }
+
+/**
+ * Alarm everyone with access to the accounting module (accounting roles,
+ * super_admin, or an explicit accounting module permission).
+ */
+export async function notifyAccounting(n: NotificationPayload): Promise<void> {
+  const { error } = await (supabase as any).rpc("notify_module", {
+    p_module: "accounting",
+    p_roles: ["super_admin", "accounting_manager", "accounting_officer", "accounting_poster", "billing_officer"],
+    p_title: n.title,
+    p_message: n.message,
+    p_type: n.type ?? "warning",
+    p_link: n.link,
+    p_reference_type: n.referenceType,
+    p_reference_id: n.referenceId,
+    p_created_by: currentUserUuid() ?? undefined,
+  });
+  if (error) console.error("Failed to send accounting notification:", error);
+}
