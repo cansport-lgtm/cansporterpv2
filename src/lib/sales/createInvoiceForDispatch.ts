@@ -28,10 +28,16 @@ export async function createInvoiceForDispatch(
 ): Promise<CreateInvoiceResult> {
   try {
     const paymentTerms = opts.paymentTerms || "Net 30";
-    const today = new Date();
-    const invoiceDate = today.toISOString().slice(0, 10);
+    // Invoice carries the dispatch date (falls back to today if unavailable).
+    const { data: disp } = await sb
+      .from("sales_dispatches")
+      .select("dispatch_date")
+      .eq("id", dispatchId)
+      .maybeSingle();
+    const base = disp?.dispatch_date ? new Date(`${disp.dispatch_date}T00:00:00Z`) : new Date();
+    const invoiceDate = base.toISOString().slice(0, 10);
     const netDays = parseInt(paymentTerms.match(/Net (\d+)/)?.[1] || "30", 10);
-    const dueDate = new Date(today.getTime() + netDays * 86400000).toISOString().slice(0, 10);
+    const dueDate = new Date(base.getTime() + netDays * 86400000).toISOString().slice(0, 10);
 
     // 1) Load the dispatch items + their customer / price / product.
     const { data: items, error: iErr } = await sb
