@@ -23,6 +23,7 @@ import { format } from "date-fns";
 import { postDispatchVoucher } from "@/lib/accounting/postDispatchVoucher";
 import { postCOGSForDispatch } from "@/lib/accounting/postCOGSForDispatch";
 import { createInvoiceForDispatch } from "@/lib/sales/createInvoiceForDispatch";
+import { notifyAccounting } from "@/lib/notifications";
 import { FreightCell, GateOutCell, GatePassNoCell } from "@/components/gate-pass/DispatchGatePass";
 import { useGatePassFreight } from "@/lib/gatePassFreight";
 import { useDispatchGatePasses } from "@/lib/gatePass";
@@ -324,6 +325,30 @@ export default function DomesticDispatchPage() {
         }
         if (invResult.skippedZeroPrice > 0) {
           toast.warning(`${invResult.skippedZeroPrice} invoice(s) skipped — items have no selling price (Rs. 0). Fix prices on the sales order.`);
+        }
+        // If no invoice was generated for this dispatch, alarm everyone with accounting access.
+        const invoiceMissing =
+          !invResult.ok ||
+          (invResult.created.length === 0 && invResult.skippedExisting === 0) ||
+          invResult.skippedZeroPrice > 0 ||
+          invResult.skippedNoCustomer > 0;
+        if (invoiceMissing) {
+          const reason = !invResult.ok
+            ? `error: ${invResult.error}`
+            : invResult.skippedZeroPrice > 0
+              ? "items have no selling price (Rs. 0)"
+              : invResult.skippedNoCustomer > 0
+                ? "items have no customer"
+                : "no invoiceable items";
+          await notifyAccounting({
+            title: "Invoice not generated for dispatch",
+            message: `Dispatch ${newDispatch.dispatch_number || newDispatch.id} did not auto-generate an invoice (${reason}). Please create it manually.`,
+            type: "error",
+            module: "accounting",
+            link: `/domestic/invoices?createFromDispatch=${newDispatch.id}`,
+            referenceType: "sales_dispatch",
+            referenceId: newDispatch.id,
+          });
         }
         queryClient.invalidateQueries({ queryKey: ["domestic-invoices"] });
         queryClient.invalidateQueries({ queryKey: ["invoiceable-dispatches"] });
