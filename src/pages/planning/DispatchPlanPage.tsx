@@ -26,7 +26,7 @@ const STATUS_LABEL: Record<Status, string> = {
 const isOpen = (s: Status) => s === "draft" || s === "confirmed" || s === "store_ready" || s === "at_dock";
 interface Line { customer_name: string; item_name: string; qty: string; city: string; adda: string }
 interface Plan {
-  id: string; plan_no: string; dispatch_date: string; dispatch_time: string; status: Status; at_dock_at: string | null; remarks: string;
+  id: string; plan_no: string; dispatch_date: string; dispatch_time: string; status: Status; store_ready_at: string | null; at_dock_at: string | null; remarks: string;
   dispatch_plan_lines: (Line & { id: string; sort_order: number })[];
 }
 
@@ -85,8 +85,10 @@ export default function DispatchPlanPage() {
       const { error } = await sb.from("dispatch_plans").update({
         status,
         updated_at: new Date().toISOString(),
-        // Time the stock reached the DOCK: stamped on entering that status, cleared if it goes back.
-        ...(status === "at_dock" ? { at_dock_at: new Date().toISOString() } : status === "draft" || status === "confirmed" || status === "store_ready" ? { at_dock_at: null } : {}),
+        // Times the stock became ready at store / reached the DOCK: stamped on entering that status, cleared if it goes back.
+        ...(status === "store_ready" ? { store_ready_at: new Date().toISOString(), at_dock_at: null }
+          : status === "at_dock" ? { at_dock_at: new Date().toISOString() }
+          : status === "draft" || status === "confirmed" ? { store_ready_at: null, at_dock_at: null } : {}),
       }).eq("id", id);
       if (error) throw error;
     },
@@ -121,11 +123,11 @@ export default function DispatchPlanPage() {
           <TableHeader><TableRow>
             <TableHead>Plan #</TableHead><TableHead>Dispatch date</TableHead><TableHead>Time</TableHead><TableHead className="text-right">Lines</TableHead>
             <TableHead>Customers</TableHead><TableHead>Cities</TableHead>
-            <TableHead>Status</TableHead><TableHead>Stock at DOCK</TableHead><TableHead />
+            <TableHead>Status</TableHead><TableHead>Ready at store</TableHead><TableHead>Stock at DOCK</TableHead><TableHead />
           </TableRow></TableHeader>
           <TableBody>
             {shown.length === 0 && (
-              <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground py-8">No dispatch plans found.</TableCell></TableRow>)}
+              <TableRow><TableCell colSpan={10} className="text-center text-muted-foreground py-8">No dispatch plans found.</TableCell></TableRow>)}
             {shown.map((p) => {
               const ls = p.dispatch_plan_lines;
               return (
@@ -137,6 +139,7 @@ export default function DispatchPlanPage() {
                   <TableCell>{[...new Set(ls.map((l) => l.customer_name))].join(", ")}</TableCell>
                   <TableCell>{[...new Set(ls.map((l) => l.city))].join(", ")}</TableCell>
                   <TableCell><Badge className={STATUS_STYLE[p.status]} variant="secondary">{STATUS_LABEL[p.status]}</Badge></TableCell>
+                  <TableCell>{p.store_ready_at ? format(new Date(p.store_ready_at), "d MMM, h:mm a") : "—"}</TableCell>
                   <TableCell>{p.at_dock_at ? format(new Date(p.at_dock_at), "d MMM, h:mm a") : "—"}</TableCell>
                   <TableCell className="text-right"><Button size="sm" variant="outline" onClick={() => setViewing(p)}>Open</Button></TableCell>
                 </TableRow>
