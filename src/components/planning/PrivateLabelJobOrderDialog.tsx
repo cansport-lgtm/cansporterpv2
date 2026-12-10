@@ -28,6 +28,7 @@ import {
 import { SearchableSelect, type SearchableSelectOption } from "@/components/shared/SearchableSelect";
 import { usePackingTypes } from "@/hooks/usePackingTypes";
 import { PrivateLabelJobOrderLog } from "@/components/planning/PrivateLabelJobOrderLog";
+import { PdfLogoThumb } from "@/components/planning/PdfLogoThumb";
 import {
   blankForm,
   blankLine,
@@ -550,7 +551,11 @@ export function PrivateLabelJobOrderDialog({ orderId, onOpenChange, canEdit }: P
                             onClick={() => onUseCustomerLogo(cl.logo_url, cl.label ?? "Customer logo")}
                             className="rounded border bg-white p-1 hover:ring-2 hover:ring-primary"
                           >
-                            <img src={cl.logo_url} alt={cl.label ?? "logo"} className="h-12 w-16 object-contain" />
+                            {/\.pdf($|\?)/i.test(cl.logo_url) ? (
+                              <PdfLogoThumb url={cl.logo_url} className="h-12 w-16 border-0" />
+                            ) : (
+                              <img src={cl.logo_url} alt={cl.label ?? "logo"} className="h-12 w-16 object-contain" />
+                            )}
                           </button>
                         ))}
                       </div>

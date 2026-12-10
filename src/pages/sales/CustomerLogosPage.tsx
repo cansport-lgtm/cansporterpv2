@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { Upload, Search, Image, X, Building2, Plus, Star, Trash2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Badge } from "@/components/ui/badge";
+import { PdfLogoThumb } from "@/components/planning/PdfLogoThumb";
 
 interface Customer {
   id: string;
@@ -29,7 +30,8 @@ interface CustomerLogo {
   created_at: string;
 }
 
-const ALLOWED_LOGO_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+const ALLOWED_LOGO_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'];
+const isPdfUrl = (url: string) => /\.pdf($|\?)/i.test(url);
 
 export default function CustomerLogosPage() {
   const queryClient = useQueryClient();
@@ -211,7 +213,7 @@ export default function CustomerLogosPage() {
     const file = input.files?.[0];
     if (file) {
       if (!ALLOWED_LOGO_TYPES.includes(file.type)) {
-        toast.error('Please select a JPG, PNG, GIF or WEBP image');
+        toast.error('Please select a JPG, PNG, GIF, WEBP or PDF file');
         input.value = '';
         return;
       }
@@ -320,11 +322,17 @@ export default function CustomerLogosPage() {
                             key={logo.id}
                             className="relative group aspect-square bg-white rounded-lg border flex items-center justify-center overflow-hidden"
                           >
-                            <img
-                              src={logo.logo_url}
-                              alt={logo.label || 'Logo'}
-                              className="max-w-full max-h-full object-contain p-1"
-                            />
+                            {isPdfUrl(logo.logo_url) ? (
+                              <a href={logo.logo_url} target="_blank" rel="noreferrer" title="Open PDF">
+                                <PdfLogoThumb url={logo.logo_url} className="h-24 w-24 border-0" />
+                              </a>
+                            ) : (
+                              <img
+                                src={logo.logo_url}
+                                alt={logo.label || 'Logo'}
+                                className="max-w-full max-h-full object-contain p-1"
+                              />
+                            )}
                             {logo.is_primary && (
                               <Badge className="absolute top-1 left-1 h-5 px-1 text-xs bg-amber-500">
                                 <Star className="h-3 w-3" />
@@ -427,7 +435,9 @@ export default function CustomerLogosPage() {
 
               {/* Preview */}
               <div className="aspect-square max-w-48 mx-auto bg-white rounded-lg border-2 border-dashed flex items-center justify-center overflow-hidden">
-                {previewUrl ? (
+                {previewUrl && logoFile?.type === 'application/pdf' ? (
+                  <PdfLogoThumb url={previewUrl} className="h-40 w-40 border-0" />
+                ) : previewUrl ? (
                   <img
                     src={previewUrl}
                     alt="Logo preview"
@@ -436,7 +446,7 @@ export default function CustomerLogosPage() {
                 ) : (
                   <div className="text-center p-4">
                     <Image className="h-12 w-12 mx-auto text-muted-foreground/30 mb-2" />
-                    <span className="text-sm text-muted-foreground">Select image</span>
+                    <span className="text-sm text-muted-foreground">Select image or PDF</span>
                   </div>
                 )}
               </div>
@@ -463,7 +473,7 @@ export default function CustomerLogosPage() {
                   className="cursor-pointer"
                 />
                 <p className="text-xs text-muted-foreground">
-                  Supported: JPG, PNG, GIF, WEBP. Max 2MB. Square images work best.
+                  Supported: JPG, PNG, GIF, WEBP, PDF. Max 2MB. Square images work best.
                 </p>
               </div>
 
