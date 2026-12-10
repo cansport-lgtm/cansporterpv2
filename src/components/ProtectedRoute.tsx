@@ -153,6 +153,11 @@ export function ProtectedRoute({
       }
     }
 
+    // For logo designer, the only page is the Customer Logo Portal
+    if (roles.some((r) => (r.role as string) === 'private_label_logo_designer')) {
+      return <Navigate to="/sales/customer-logos" replace />;
+    }
+
     // For pettycash handler, redirect back to petty cash page if accessing unauthorized page
     if (roles.some((r) => r.role === 'pettycash_handler')) {
       if (location.pathname !== '/expenses/petty-cash' && location.pathname !== '/expenses/freight-vouchers') {

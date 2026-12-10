@@ -600,6 +600,13 @@ export const ROLE_META: Record<AppRole, RoleMeta> = {
     description: "Private Label Sales – read-only access",
     color: "bg-cyan-400/10 text-cyan-400 border-cyan-400/20",
   },
+  private_label_logo_designer: {
+    module: "private_label",
+    label: "Logo Designer Role",
+    tier: "special",
+    description: "Private Label Sales – Customer Logo Portal only: upload, edit and delete customer logos",
+    color: "bg-pink-500/10 text-pink-500 border-pink-500/20",
+  },
   private_label_distributor: {
     module: "private_label",
     label: "Private Label Distributor",

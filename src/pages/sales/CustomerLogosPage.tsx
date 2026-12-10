@@ -41,6 +41,7 @@ export default function CustomerLogosPage() {
   const [uploading, setUploading] = useState(false);
 
   const canEdit = hasModulePermission('sales', 'edit');
+  const canDelete = hasModulePermission('sales', 'delete');
 
   // Fetch customers
   const { data: customers, isLoading: customersLoading } = useQuery({
@@ -337,15 +338,17 @@ export default function CustomerLogosPage() {
                                     <Star className="h-4 w-4" />
                                   </Button>
                                 )}
-                                <Button
-                                  size="icon"
-                                  variant="ghost"
-                                  className="h-7 w-7 text-white hover:bg-red-500/80"
-                                  onClick={() => handleDeleteLogo(logo)}
-                                  title="Delete"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
+                                {canDelete && (
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-7 w-7 text-white hover:bg-red-500/80"
+                                    onClick={() => handleDeleteLogo(logo)}
+                                    title="Delete"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                )}
                               </div>
                             )}
                             {logo.label && (
