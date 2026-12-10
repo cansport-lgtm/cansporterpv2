@@ -172,6 +172,7 @@ export async function postDispatchVoucher(dispatchId: string): Promise<PostDispa
 
     // 6) For each BILLING party group → create voucher + lines
     const results: { customerId: string; voucherId: string; amount: number }[] = [];
+    const failures: string[] = [];
     for (const [partyId, group] of byParty.entries()) {
       const repCustomerId = group.customerIds[0];
 
@@ -199,9 +200,14 @@ export async function postDispatchVoucher(dispatchId: string): Promise<PostDispa
         })
         .select("id")
         .single();
-      if (vErr || !voucher) continue;
+      if (vErr || !voucher) {
+        // Never swallow this: a silent skip leaves the dispatch with no AR posting
+        // (e.g. DC-00651, lost to a voucher-number collision) and nobody is told.
+        failures.push(`${group.displayName}: ${vErr?.message || "voucher insert returned no row"}`);
+        continue;
+      }
 
-      await sb.from("accounting_voucher_lines").insert([
+      const { error: lineErr } = await sb.from("accounting_voucher_lines").insert([
         {
           voucher_id: voucher.id,
           account_id: arAccountId,
@@ -221,8 +227,23 @@ export async function postDispatchVoucher(dispatchId: string): Promise<PostDispa
           line_order: 1,
         },
       ]);
+      if (lineErr) {
+        // Header exists without lines — remove it so it can't sit there as an empty posted voucher.
+        await sb.from("accounting_vouchers").delete().eq("id", voucher.id);
+        failures.push(`${group.displayName}: ${lineErr.message}`);
+        continue;
+      }
 
       results.push({ customerId: repCustomerId, voucherId: voucher.id, amount: group.amount });
+    }
+
+    if (failures.length > 0) {
+      return {
+        ok: false,
+        vouchers: results,
+        skippedNoBilling: skippedResult,
+        error: `AR voucher not posted — ${failures.join("; ")}. Post it from Accounting → Sales Reconciliation.`,
+      };
     }
 
     return { ok: true, vouchers: results, skippedNoBilling: skippedResult };

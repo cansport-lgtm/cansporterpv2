@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -105,6 +105,11 @@ export default function DomesticDispatchPage() {
     notes: '',
     items: [] as OrderItem[],
   });
+
+  // Synchronous submit lock. `saveMutation.isPending` only flips on the next
+  // render, so a fast double-click / double-fire can start two saves before the
+  // button is disabled (this created DC-00650 and DC-00651 4 ms apart).
+  const submitLockRef = useRef(false);
 
   const canCreate = hasModulePermission('sales', 'create');
   const canEdit = hasModulePermission('sales', 'edit');
@@ -275,6 +280,33 @@ export default function DomesticDispatchPage() {
   // Save mutation
   const saveMutation = useMutation({
     mutationFn: async (data: typeof formData & { selectedOrders: string[] }) => {
+      // Re-check the open quantity against the DB right before inserting, so a
+      // stale form (or a dispatch saved a moment ago) cannot dispatch more than
+      // what is still open on the order.
+      const requested = new Map<string, number>();
+      for (const item of data.items) {
+        const qty = parseFloat(item.quantity_dozens) || 0;
+        if (qty > 0) requested.set(item.order_item_id, (requested.get(item.order_item_id) || 0) + qty);
+      }
+      if (requested.size > 0) {
+        const { data: fresh, error: freshErr } = await supabase
+          .from('sales_order_items')
+          .select('id, quantity_dozens, quantity_dispatched, sales_orders(order_number)')
+          .in('id', [...requested.keys()]);
+        if (freshErr) throw freshErr;
+        const over = (fresh || []).filter((oi: any) => {
+          const open = Number(oi.quantity_dozens || 0) - Number(oi.quantity_dispatched || 0);
+          return (requested.get(oi.id) || 0) > open + 0.0001;
+        });
+        if (over.length > 0) {
+          const orders = [...new Set(over.map((oi: any) => oi.sales_orders?.order_number).filter(Boolean))].join(', ');
+          throw new Error(
+            `Cannot dispatch more than the open quantity${orders ? ` on ${orders}` : ''}. ` +
+            `It may already be dispatched — refresh and check the dispatch list.`
+          );
+        }
+      }
+
       // Create dispatch without order_id (multi-order)
       const { data: newDispatch, error: dispatchError } = await supabase
         .from('sales_dispatches')
@@ -410,6 +442,10 @@ export default function DomesticDispatchPage() {
     },
     onError: (error: Error) => {
       toast.error(error.message);
+    },
+    // Runs after onSuccess (incl. its AR / COGS / invoice posting) has finished.
+    onSettled: () => {
+      submitLockRef.current = false;
     },
   });
 
@@ -677,6 +713,8 @@ export default function DomesticDispatchPage() {
       toast.error('Cannot dispatch: one or more items have no selling price (Rs. 0). Set the price on the sales order first.');
       return;
     }
+    if (submitLockRef.current || saveMutation.isPending) return; // ignore double submit
+    submitLockRef.current = true;
     saveMutation.mutate({ ...formData, selectedOrders });
   };
 
