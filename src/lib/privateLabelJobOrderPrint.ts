@@ -217,3 +217,50 @@ export async function printPrivateLabelLogo(
     <div class="logo-page">${inner}</div>`;
   printDocument(title, body);
 }
+
+const extOf = (path: string, mime: string | null) => {
+  const m = /\.([a-z0-9]{2,5})(?:$|\?)/i.exec(path);
+  if (m) return m[1].toLowerCase();
+  return mime?.split("/")[1] ?? "bin";
+};
+
+/**
+ * Share the logo file to WhatsApp. On phones the native share sheet opens with the file attached;
+ * on desktop the file is downloaded and WhatsApp opens with a note to attach it.
+ */
+export async function shareLogoWhatsApp(
+  logo: { file_path: string; mime_type: string | null },
+  text: string,
+  baseName: string,
+): Promise<"shared" | "downloaded" | "cancelled"> {
+  const res = await fetch(publicUrl(logo.file_path));
+  if (!res.ok) throw new Error(`Logo download failed (${res.status})`);
+  const blob = await res.blob();
+  const fileName = `${baseName}.${extOf(logo.file_path, logo.mime_type)}`.replace(/[^\w.\- ]+/g, "_");
+  const file = new File([blob], fileName, { type: logo.mime_type || blob.type });
+
+  const nav = navigator as Navigator & {
+    canShare?: (d: { files: File[] }) => boolean;
+    share?: (d: { files?: File[]; title?: string; text?: string }) => Promise<void>;
+  };
+  if (nav.canShare && nav.share && nav.canShare({ files: [file] })) {
+    try {
+      await nav.share({ files: [file], title: baseName, text });
+      return "shared";
+    } catch (e) {
+      if ((e as { name?: string })?.name === "AbortError") return "cancelled";
+      throw e;
+    }
+  }
+
+  const url = URL.createObjectURL(file);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  window.open(`https://wa.me/?text=${encodeURIComponent(text + "\n\n(Logo downloaded - attach it in WhatsApp)")}`, "_blank");
+  return "downloaded";
+}
