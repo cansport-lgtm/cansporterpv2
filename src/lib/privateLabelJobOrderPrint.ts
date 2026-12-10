@@ -154,3 +154,21 @@ function printCompanyJobOrder(detail: PljoDetail) {
 
   printDocument(order.pl_job_order_number, body);
 }
+
+/** Print only the customer's logo, large and centred on a single A4 page. */
+export function printPrivateLabelLogo(
+  logo: { file_path: string; file_name?: string | null; mime_type: string | null },
+  title = "Logo",
+) {
+  const inner = isImage(logo.mime_type)
+    ? `<img src="${esc(publicUrl(logo.file_path))}" alt="Logo" />`
+    : `<div class="bold">${esc(logo.file_name ?? "Logo file")}</div><div class="muted">Not an image file - open the attachment to print it.</div>`;
+  const body = `
+    <style>
+      body { padding: 0; }
+      .logo-page { display: flex; align-items: center; justify-content: center; min-height: 250mm; text-align: center; }
+      .logo-page img { max-width: 100%; max-height: 250mm; object-fit: contain; }
+    </style>
+    <div class="logo-page">${inner}</div>`;
+  printDocument(title, body);
+}
