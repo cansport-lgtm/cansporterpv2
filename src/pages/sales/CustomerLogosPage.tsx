@@ -29,6 +29,8 @@ interface CustomerLogo {
   created_at: string;
 }
 
+const ALLOWED_LOGO_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+
 export default function CustomerLogosPage() {
   const queryClient = useQueryClient();
   const { hasModulePermission, user } = useAuth();
@@ -205,14 +207,17 @@ export default function CustomerLogosPage() {
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (file) {
-      if (!file.type.startsWith('image/')) {
-        toast.error('Please select an image file');
+      if (!ALLOWED_LOGO_TYPES.includes(file.type)) {
+        toast.error('Please select a JPG, PNG, GIF or WEBP image');
+        input.value = '';
         return;
       }
       if (file.size > 2 * 1024 * 1024) {
         toast.error('File size must be less than 2MB');
+        input.value = '';
         return;
       }
       setLogoFile(file);
@@ -453,7 +458,7 @@ export default function CustomerLogosPage() {
                 <Input
                   id="logo-file"
                   type="file"
-                  accept="image/*"
+                  accept={ALLOWED_LOGO_TYPES.join(",")}
                   onChange={handleFileChange}
                   className="cursor-pointer"
                 />
