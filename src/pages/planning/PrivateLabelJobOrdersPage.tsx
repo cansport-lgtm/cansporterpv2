@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { format, startOfMonth, endOfMonth } from "date-fns";
-import { Eye, KeyRound, ListOrdered, Palette, Plus, Printer, Ruler, Tag, Truck } from "lucide-react";
+import { Eye, KeyRound, ListOrdered, MessageCircle, Palette, Plus, Printer, Ruler, Tag, Truck } from "lucide-react";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
@@ -29,7 +30,7 @@ import {
   statusVariant,
   type PljoOrder,
 } from "@/lib/privateLabelJobOrder";
-import { printPrivateLabelLogo } from "@/lib/privateLabelJobOrderPrint";
+import { printPrivateLabelLogo, shareLogoWhatsApp } from "@/lib/privateLabelJobOrderPrint";
 
 const PLANNING_EDIT_WINDOW_MS = 48 * 60 * 60 * 1000;
 
@@ -54,6 +55,21 @@ const rowData = (o: PljoOrder) => {
   const pctDone = producedPct(produced, total);
   const logo = o.private_label_job_order_attachments?.find((a) => a.kind === "logo");
   return { lines, total, produced, pctDone, logo };
+};
+
+const shareLogo = async (o: PljoOrder, logo: NonNullable<ReturnType<typeof rowData>["logo"]>) => {
+  const text = [
+    `Logo for job order ${o.pl_job_order_number}`,
+    [o.customers?.name, o.brand_name].filter(Boolean).join(" · "),
+  ]
+    .filter(Boolean)
+    .join("\n");
+  try {
+    const r = await shareLogoWhatsApp(logo, text, `${o.pl_job_order_number} logo`);
+    if (r === "downloaded") toast.message("Logo downloaded", { description: "Attach it to your WhatsApp chat." });
+  } catch (e) {
+    toast.error("Share failed", { description: e instanceof Error ? e.message : String(e) });
+  }
 };
 
 export default function PrivateLabelJobOrdersPage() {
@@ -336,6 +352,20 @@ export default function PrivateLabelJobOrdersPage() {
                       <Button
                         size="sm"
                         variant="outline"
+                        className="h-8 border-green-200 text-green-700 hover:bg-green-50 hover:text-green-800"
+                        disabled={!logo}
+                        title={logo ? "Share logo on WhatsApp" : "No logo uploaded"}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (logo) void shareLogo(o, logo);
+                        }}
+                      >
+                        <MessageCircle className="mr-1.5 h-4 w-4" />
+                        WhatsApp
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
                         className="h-8"
                         disabled={!logo}
                         title={logo ? "Print logo only" : "No logo uploaded"}
@@ -487,6 +517,19 @@ export default function PrivateLabelJobOrdersPage() {
                                 <Truck className="h-4 w-4" />
                               </Button>
                             )}
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-green-700 hover:bg-green-50 hover:text-green-800"
+                              disabled={!logo}
+                              title={logo ? "Share logo on WhatsApp" : "No logo uploaded"}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (logo) void shareLogo(o, logo);
+                              }}
+                            >
+                              <MessageCircle className="h-4 w-4" />
+                            </Button>
                             <Button
                               size="icon"
                               variant="ghost"
