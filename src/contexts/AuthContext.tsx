@@ -119,6 +119,8 @@ const ROLE_MODULE_ACCESS: Record<string, string[]> = {
   private_label_manager: ['sales', 'dashboard'],
   private_label_officer: ['sales', 'dashboard'],
   private_label_viewer: ['sales', 'dashboard'],
+  // Logo Designer: only the Customer Logos page (route whitelist below); view/create/edit/delete, no approve.
+  private_label_logo_designer: ['sales', 'dashboard'],
   pettycash_handler: ['expenses'], // Petty cash handler: petty cash page only
   // Store operator: stock closing page, plus the Gate Inward Register (read-only: what is at the gate).
   store_operator: ['material_consumption', 'purchase'],
@@ -230,6 +232,7 @@ const ROLE_ROUTE_RESTRICTIONS: Record<string, string[]> = {
   private_label_manager: ['/sales/dashboard', '/sales/orders', '/sales/awaiting-dispatch', '/sales/dispatch', '/sales/customers', '/sales/customer-logos', '/sales/customer-pricing', '/sales/visit-dashboard', '/sales/salesman-activity', '/sales/planner', '/sales/fuel/trips', '/sales/fuel/payouts'],
   private_label_officer: ['/sales/dashboard', '/sales/orders', '/sales/awaiting-dispatch', '/sales/dispatch', '/sales/customers', '/sales/customer-logos', '/sales/customer-pricing', '/sales/visit-dashboard', '/sales/salesman-activity', '/sales/planner', '/sales/fuel/trips', '/sales/fuel/payouts'],
   private_label_viewer: ['/sales/dashboard', '/sales/orders', '/sales/awaiting-dispatch', '/sales/dispatch', '/sales/customers', '/sales/customer-logos', '/sales/customer-pricing', '/sales/visit-dashboard', '/sales/salesman-activity', '/sales/planner', '/sales/fuel/trips', '/sales/fuel/payouts'],
+  private_label_logo_designer: ['/sales/customer-logos'], // Logo Designer: ONLY the Customer Logo Portal
   pettycash_handler: ['/expenses/petty-cash', '/expenses/trip-fuel', '/expenses/freight-vouchers'], // Petty cash handler: petty cash, trip fuel vouchers and freight vouchers they pay
   store_operator: ['/consumption/stock-closing', '/consumption/reorder-requirement', '/purchase/gate-inward', '/purchase/material-shortages'], // Store operator: stock closing + reorder requirement + gate inward register + raw-material shortage alerts
   project_manager: ['/projects', '/projects/list', '/projects/kanban'], // Project manager: project management pages only
@@ -470,6 +473,7 @@ const HARD_RESTRICTED_MODULE_ROLES = new Set([
   'private_label_manager',
   'private_label_officer',
   'private_label_viewer',
+  'private_label_logo_designer',
   'pettycash_handler',
   'store_operator',
   'project_manager',
@@ -559,6 +563,8 @@ const STRICT_LOCKED_ROLES = new Set([
   'private_label_manager',
   'private_label_officer',
   'private_label_viewer',
+  // Logo Designer is confined to the Customer Logos page, even alongside a flexible role.
+  'private_label_logo_designer',
   // Help Desk Manager is a single-purpose ticket-admin role — enforce its
   // lockdown always, even if the user also holds a flexible role.
   'helpdesk_manager',
@@ -1067,6 +1073,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (roles.some(r => r.role === 'purchase_officer')) {
         return permission === 'view' || permission === 'create' || permission === 'edit';
       }
+    }
+
+    // Logo Designer: view / create / edit / delete in the sales module (no approve). Grant-only;
+    // the route whitelist confines the role to /sales/customer-logos.
+    if (module === 'sales' && roles.some(r => (r.role as string) === 'private_label_logo_designer') && permission !== 'approve') {
+      return true;
     }
 
     // Private label distributor: view-only access (no create, edit, delete, approve)
