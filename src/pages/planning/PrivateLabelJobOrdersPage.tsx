@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format, startOfMonth, endOfMonth } from "date-fns";
-import { Eye, KeyRound, ListOrdered, Palette, Plus, Ruler, Tag, Truck } from "lucide-react";
+import { Eye, KeyRound, ListOrdered, Palette, Plus, Printer, Ruler, Tag, Truck } from "lucide-react";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
@@ -29,6 +29,7 @@ import {
   statusVariant,
   type PljoOrder,
 } from "@/lib/privateLabelJobOrder";
+import { printPrivateLabelLogo } from "@/lib/privateLabelJobOrderPrint";
 
 const PLANNING_EDIT_WINDOW_MS = 48 * 60 * 60 * 1000;
 
@@ -332,6 +333,20 @@ export default function PrivateLabelJobOrdersPage() {
                           Dispatch
                         </Button>
                       )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8"
+                        disabled={!logo}
+                        title={logo ? "Print logo only" : "No logo uploaded"}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (logo) printPrivateLabelLogo(logo, `${o.pl_job_order_number} logo`);
+                        }}
+                      >
+                        <Printer className="mr-1.5 h-4 w-4" />
+                        Print Logo
+                      </Button>
                       <Button size="sm" variant="ghost" className="h-8">
                         <Eye className="mr-1.5 h-4 w-4" />
                         Open
@@ -472,6 +487,19 @@ export default function PrivateLabelJobOrdersPage() {
                                 <Truck className="h-4 w-4" />
                               </Button>
                             )}
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8"
+                              disabled={!logo}
+                              title={logo ? "Print logo only" : "No logo uploaded"}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (logo) printPrivateLabelLogo(logo, `${o.pl_job_order_number} logo`);
+                              }}
+                            >
+                              <Printer className="h-4 w-4" />
+                            </Button>
                             <Button size="icon" variant="ghost" className="h-8 w-8">
                               <Eye className="h-4 w-4" />
                             </Button>
