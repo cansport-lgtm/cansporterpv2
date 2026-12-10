@@ -16,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+import { PdfLogoThumb } from "@/components/planning/PdfLogoThumb";
 import { PrivateLabelJobOrderDialog } from "@/components/planning/PrivateLabelJobOrderDialog";
 import { PrivateLabelSizesDialog } from "@/components/planning/PrivateLabelSizesDialog";
 import { PrivateLabelColorsDialog } from "@/components/planning/PrivateLabelColorsDialog";
@@ -56,6 +57,9 @@ const rowData = (o: PljoOrder) => {
   const logo = o.private_label_job_order_attachments?.find((a) => a.kind === "logo");
   return { lines, total, produced, pctDone, logo };
 };
+
+const isPdfLogo = (l: { file_path: string; mime_type: string | null }) =>
+  l.mime_type === "application/pdf" || /\.pdf($|\?)/i.test(l.file_path);
 
 const shareLogo = async (o: PljoOrder, logo: NonNullable<ReturnType<typeof rowData>["logo"]>) => {
   const text = [
@@ -265,7 +269,7 @@ export default function PrivateLabelJobOrdersPage() {
                               className="h-8 w-12 rounded border bg-white object-contain"
                             />
                           ) : (
-                            <span className="text-xs">Logo: File</span>
+                            isPdfLogo(logo) ? <PdfLogoThumb url={publicUrl(logo.file_path)} /> : <span className="text-xs">Logo: File</span>
                           )
                         ) : (
                           <span className="text-xs text-amber-600">Logo missing</span>
@@ -455,7 +459,7 @@ export default function PrivateLabelJobOrdersPage() {
                                 className="h-8 w-12 rounded border bg-white object-contain"
                               />
                             ) : (
-                              <span className="text-xs">File</span>
+                              isPdfLogo(logo) ? <PdfLogoThumb url={publicUrl(logo.file_path)} /> : <span className="text-xs">File</span>
                             )
                           ) : (
                             <span className="text-xs text-amber-600">Missing</span>
