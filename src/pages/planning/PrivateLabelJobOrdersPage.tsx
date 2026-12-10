@@ -24,6 +24,7 @@ import { PrivateLabelFloorPinDialog } from "@/components/planning/PrivateLabelFl
 import { PrivateLabelFloorSequenceDialog } from "@/components/planning/PrivateLabelFloorSequenceDialog";
 import { PrivateLabelDispatchDialog, type DispatchTarget } from "@/components/planning/PrivateLabelDispatchDialog";
 import {
+  fetchOrderDetail,
   fetchOrders,
   isImage,
   producedPct,
@@ -62,12 +63,39 @@ const isPdfLogo = (l: { file_path: string; mime_type: string | null }) =>
   l.mime_type === "application/pdf" || /\.pdf($|\?)/i.test(l.file_path);
 
 const shareLogo = async (o: PljoOrder, logo: NonNullable<ReturnType<typeof rowData>["logo"]>) => {
-  const text = [
-    `Logo for job order ${o.pl_job_order_number}`,
-    [o.customers?.name, o.brand_name].filter(Boolean).join(" · "),
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const { total, produced, pctDone } = rowData(o);
+  // Sizes / colours / packing are only on the detail query.
+  let detailLines: Awaited<ReturnType<typeof fetchOrderDetail>>["lines"] = [];
+  try {
+    detailLines = (await fetchOrderDetail(o.id)).lines;
+  } catch {
+    // Fall back to the summary without the line breakdown.
+  }
+  const party = [o.customers?.name, o.brand_name].filter(Boolean).join(" · ");
+  const out: (string | null)[] = [
+    `*Job Order ${o.pl_job_order_number}*`,
+    party || null,
+    "",
+    `Status: ${o.status} · Priority: ${o.priority}`,
+    `Order date: ${o.order_date}`,
+    o.required_by_date ? `Required by: ${o.required_by_date}` : null,
+    o.grades?.name ? `Grade: ${o.grades.name}` : null,
+    o.billing_customer_id !== o.customer_id && o.billing_customer?.name ? `Bill to: ${o.billing_customer.name}` : null,
+    o.customer_po_ref ? `PO ref: ${o.customer_po_ref}` : null,
+    "",
+    `*Total: ${total.toLocaleString()} Dz*`,
+  ];
+  if (detailLines.length) {
+    out.push("Lines:");
+    detailLines.forEach((l, i) => {
+      const desc = [l.size_name, l.color_name].filter(Boolean).join(" / ") || "Line";
+      const extra = [l.packing_label, l.remarks].filter(Boolean).join(" · ");
+      out.push(`${i + 1}. ${desc} – ${Number(l.quantity).toLocaleString()} Dz${extra ? ` (${extra})` : ""}`);
+    });
+  }
+  if (o.status !== "Draft") out.push("", `Produced: ${produced.toLocaleString()} Dz (${pctDone}%)${o.production_done_at ? " ✅ Production done" : ""}`);
+  if (o.remarks) out.push("", `Notes: ${o.remarks}`);
+  const text = out.filter((x) => x !== null).join("\n");
   try {
     const r = await shareLogoWhatsApp(logo, text, `${o.pl_job_order_number} logo`);
     if (r === "downloaded") toast.message("Logo downloaded", { description: "Attach it to your WhatsApp chat." });
