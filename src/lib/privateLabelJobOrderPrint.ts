@@ -155,14 +155,59 @@ function printCompanyJobOrder(detail: PljoDetail) {
   printDocument(order.pl_job_order_number, body);
 }
 
-/** Print only the customer's logo, large and centred on a single A4 page. */
-export function printPrivateLabelLogo(
+const isPdf = (l: { file_path: string; mime_type: string | null }) =>
+  l.mime_type === "application/pdf" || /\.pdf($|\?)/i.test(l.file_path);
+
+/** Print a PDF directly: fetch it into a same-origin blob URL so the hidden frame can be printed. */
+async function printPdfFile(url: string): Promise<void> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`PDF download failed (${res.status})`);
+  const blob = new Blob([await res.blob()], { type: "application/pdf" });
+  const blobUrl = URL.createObjectURL(blob);
+
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("aria-hidden", "true");
+  // Not display:none / zero-size: some browsers will not render the PDF viewer (and so cannot print) then.
+  iframe.style.cssText =
+    "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none;";
+  const cleanup = () => {
+    setTimeout(() => {
+      iframe.remove();
+      URL.revokeObjectURL(blobUrl);
+    }, 60_000);
+  };
+  iframe.onload = () => {
+    // Let the built-in PDF viewer finish laying out before printing.
+    setTimeout(() => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {
+        window.open(blobUrl, "_blank"); // viewer would not print in-frame: open it for manual print
+      }
+      cleanup();
+    }, 600);
+  };
+  iframe.src = blobUrl;
+  document.body.appendChild(iframe);
+}
+
+/** Print only the customer's logo: images centred on one A4 page, PDFs sent straight to the printer. */
+export async function printPrivateLabelLogo(
   logo: { file_path: string; file_name?: string | null; mime_type: string | null },
   title = "Logo",
-) {
+): Promise<void> {
+  if (isPdf(logo)) {
+    try {
+      await printPdfFile(publicUrl(logo.file_path));
+    } catch {
+      window.open(publicUrl(logo.file_path), "_blank");
+    }
+    return;
+  }
   const inner = isImage(logo.mime_type)
     ? `<img src="${esc(publicUrl(logo.file_path))}" alt="Logo" />`
-    : `<div class="bold">${esc(logo.file_name ?? "Logo file")}</div><div class="muted">Not an image file - open the attachment to print it.</div>`;
+    : `<div class="bold">${esc(logo.file_name ?? "Logo file")}</div><div class="muted">This file type cannot be printed directly.</div>`;
   const body = `
     <style>
       body { padding: 0; }
