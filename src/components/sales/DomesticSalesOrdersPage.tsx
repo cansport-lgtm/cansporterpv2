@@ -834,11 +834,11 @@ export default function DomesticSalesOrdersPage() {
                       New Order
                     </Button>
                   </DialogTrigger>
-                  <DialogContent className="max-w-[95vw] w-[95vw] max-h-[92vh] overflow-y-auto">
+                  <DialogContent className="max-w-[95vw] w-[95vw] max-h-[92vh] overflow-y-auto overflow-x-hidden p-4 sm:p-6">
                     <DialogHeader>
                       <DialogTitle>New Domestic Sales Order</DialogTitle>
                     </DialogHeader>
-                    <form onSubmit={handleSubmit} className="space-y-4">
+                    <form onSubmit={handleSubmit} className="space-y-4 min-w-0">
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div className="space-y-2 sm:col-span-1">
                           <Label>Customer *</Label>
@@ -912,52 +912,44 @@ export default function DomesticSalesOrdersPage() {
                             <Plus className="h-4 w-4 mr-1" /> Add Item
                           </Button>
                         </div>
-                        <div className="border rounded-lg overflow-hidden">
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead>Product *</TableHead>
-                                <TableHead>Details</TableHead>
-                                <TableHead>Packing</TableHead>
-                                <TableHead>No of Ctn/Bag</TableHead>
-                                <TableHead>Qty (Dz) *</TableHead>
-                                {showPrices && <TableHead>Rate / Dz *</TableHead>}
-                                <TableHead>Production Instructions</TableHead>
-                                <TableHead className="w-12"></TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {formData.items.length === 0 ? (
-                                <TableRow>
-                                  <TableCell colSpan={showPrices ? 8 : 7} className="text-center py-4 text-muted-foreground">
-                                    No items added
-                                  </TableCell>
-                                </TableRow>
-                              ) : (
-                                formData.items.map((item, index) => (
-                                  <TableRow key={index}>
-                                    <TableCell>
-                                      <SearchableSelect
-                                        value={item.product_id}
-                                        onValueChange={(v) => updateItem(index, 'product_id', v)}
-                                        placeholder="Select Product"
-                                        triggerClassName="w-48"
-                                        options={productsForCustomerParty(products, partyIdOfCustomer(customers, formData.customer_id)).map((p: any) => ({
-                                          value: p.id, label: p.name, secondary: `(${p.code})`, search: p.code,
-                                        }))}
-                                      />
-                                    </TableCell>
-                                    <TableCell>
-                                      <Input
-                                        value={item.details}
-                                        onChange={(e) => updateItem(index, 'details', e.target.value)}
-                                        className="w-44"
-                                        placeholder="Details (prints on invoice)"
-                                      />
-                                    </TableCell>
-                                    <TableCell>
+                        {isMobile ? (
+                          <div className="space-y-3">
+                            {formData.items.length === 0 ? (
+                              <div className="border rounded-lg py-4 text-center text-sm text-muted-foreground">No items added</div>
+                            ) : (
+                              formData.items.map((item, index) => (
+                                <div key={index} className="border rounded-lg p-3 space-y-3 bg-muted/20">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-sm font-medium">Item {index + 1}</span>
+                                    <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => removeItem(index)}>
+                                      <Trash2 className="h-4 w-4 text-destructive" />
+                                    </Button>
+                                  </div>
+                                  <div className="space-y-1">
+                                    <Label className="text-xs text-muted-foreground">Product *</Label>
+                                    <SearchableSelect
+                                      value={item.product_id}
+                                      onValueChange={(v) => updateItem(index, 'product_id', v)}
+                                      placeholder="Select Product"
+                                      triggerClassName="w-full"
+                                      options={productsForCustomerParty(products, partyIdOfCustomer(customers, formData.customer_id)).map((p: any) => ({
+                                        value: p.id, label: p.name, secondary: `(${p.code})`, search: p.code,
+                                      }))}
+                                    />
+                                  </div>
+                                  <div className="space-y-1">
+                                    <Label className="text-xs text-muted-foreground">Details</Label>
+                                    <Input
+                                      value={item.details}
+                                      onChange={(e) => updateItem(index, 'details', e.target.value)}
+                                      placeholder="Details (prints on invoice)"
+                                    />
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-3">
+                                    <div className="space-y-1">
+                                      <Label className="text-xs text-muted-foreground">Packing</Label>
                                       <Select value={item.packing_type} onValueChange={(v) => updateItem(index, 'packing_type', v)}>
-                                        <SelectTrigger className="w-32">
+                                        <SelectTrigger className="w-full">
                                           <SelectValue placeholder="Packing" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -966,60 +958,165 @@ export default function DomesticSalesOrdersPage() {
                                           ))}
                                         </SelectContent>
                                       </Select>
-                                    </TableCell>
-                                    <TableCell>
+                                    </div>
+                                    <div className="space-y-1">
+                                      <Label className="text-xs text-muted-foreground">No of Ctn/Bag</Label>
                                       <Input
                                         type="number"
                                         min="1"
                                         value={item.no_of_packages}
                                         onChange={(e) => updateItem(index, 'no_of_packages', e.target.value)}
-                                        className="w-20"
                                         placeholder="0"
                                       />
-                                    </TableCell>
-                                    <TableCell>
+                                    </div>
+                                    <div className="space-y-1">
+                                      <Label className="text-xs text-muted-foreground">Qty (Dz) *</Label>
                                       <Input
                                         type="number"
                                         min="0"
                                         step="0.01"
                                         value={item.quantity_dozens}
                                         onChange={(e) => updateItem(index, 'quantity_dozens', e.target.value)}
-                                        className="w-24"
                                         placeholder="0"
                                       />
-                                    </TableCell>
+                                    </div>
                                     {showPrices && (
-                                    <TableCell>
-                                      <Input
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        value={item.price_per_dozen}
-                                        onChange={(e) => updateItem(index, 'price_per_dozen', e.target.value)}
-                                        className={`w-28 ${!(parseFloat(item.price_per_dozen) > 0) ? 'border-red-300' : ''}`}
-                                        placeholder="Rs. 0"
-                                      />
-                                    </TableCell>
+                                      <div className="space-y-1">
+                                        <Label className="text-xs text-muted-foreground">Rate / Dz *</Label>
+                                        <Input
+                                          type="number"
+                                          min="0"
+                                          step="0.01"
+                                          value={item.price_per_dozen}
+                                          onChange={(e) => updateItem(index, 'price_per_dozen', e.target.value)}
+                                          className={!(parseFloat(item.price_per_dozen) > 0) ? 'border-red-300' : ''}
+                                          placeholder="Rs. 0"
+                                        />
+                                      </div>
                                     )}
-                                    <TableCell>
-                                      <Input
-                                        value={item.production_instructions}
-                                        onChange={(e) => updateItem(index, 'production_instructions', e.target.value)}
-                                        className="w-40"
-                                        placeholder="Instructions..."
-                                      />
-                                    </TableCell>
-                                    <TableCell>
-                                      <Button type="button" variant="ghost" size="icon" onClick={() => removeItem(index)}>
-                                        <Trash2 className="h-4 w-4 text-destructive" />
-                                      </Button>
+                                  </div>
+                                  <div className="space-y-1">
+                                    <Label className="text-xs text-muted-foreground">Production Instructions</Label>
+                                    <Input
+                                      value={item.production_instructions}
+                                      onChange={(e) => updateItem(index, 'production_instructions', e.target.value)}
+                                      placeholder="Instructions..."
+                                    />
+                                  </div>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        ) : (
+                          <div className="border rounded-lg overflow-hidden">
+                            <Table>
+                              <TableHeader>
+                                <TableRow>
+                                  <TableHead>Product *</TableHead>
+                                  <TableHead>Details</TableHead>
+                                  <TableHead>Packing</TableHead>
+                                  <TableHead>No of Ctn/Bag</TableHead>
+                                  <TableHead>Qty (Dz) *</TableHead>
+                                  {showPrices && <TableHead>Rate / Dz *</TableHead>}
+                                  <TableHead>Production Instructions</TableHead>
+                                  <TableHead className="w-12"></TableHead>
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {formData.items.length === 0 ? (
+                                  <TableRow>
+                                    <TableCell colSpan={showPrices ? 8 : 7} className="text-center py-4 text-muted-foreground">
+                                      No items added
                                     </TableCell>
                                   </TableRow>
-                                ))
-                              )}
-                            </TableBody>
-                          </Table>
-                        </div>
+                                ) : (
+                                  formData.items.map((item, index) => (
+                                    <TableRow key={index}>
+                                      <TableCell>
+                                        <SearchableSelect
+                                          value={item.product_id}
+                                          onValueChange={(v) => updateItem(index, 'product_id', v)}
+                                          placeholder="Select Product"
+                                          triggerClassName="w-48"
+                                          options={productsForCustomerParty(products, partyIdOfCustomer(customers, formData.customer_id)).map((p: any) => ({
+                                            value: p.id, label: p.name, secondary: `(${p.code})`, search: p.code,
+                                          }))}
+                                        />
+                                      </TableCell>
+                                      <TableCell>
+                                        <Input
+                                          value={item.details}
+                                          onChange={(e) => updateItem(index, 'details', e.target.value)}
+                                          className="w-44"
+                                          placeholder="Details (prints on invoice)"
+                                        />
+                                      </TableCell>
+                                      <TableCell>
+                                        <Select value={item.packing_type} onValueChange={(v) => updateItem(index, 'packing_type', v)}>
+                                          <SelectTrigger className="w-32">
+                                            <SelectValue placeholder="Packing" />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            {packingTypes.map((opt) => (
+                                              <SelectItem key={opt.id} value={opt.label}>{opt.label}</SelectItem>
+                                            ))}
+                                          </SelectContent>
+                                        </Select>
+                                      </TableCell>
+                                      <TableCell>
+                                        <Input
+                                          type="number"
+                                          min="1"
+                                          value={item.no_of_packages}
+                                          onChange={(e) => updateItem(index, 'no_of_packages', e.target.value)}
+                                          className="w-20"
+                                          placeholder="0"
+                                        />
+                                      </TableCell>
+                                      <TableCell>
+                                        <Input
+                                          type="number"
+                                          min="0"
+                                          step="0.01"
+                                          value={item.quantity_dozens}
+                                          onChange={(e) => updateItem(index, 'quantity_dozens', e.target.value)}
+                                          className="w-24"
+                                          placeholder="0"
+                                        />
+                                      </TableCell>
+                                      {showPrices && (
+                                      <TableCell>
+                                        <Input
+                                          type="number"
+                                          min="0"
+                                          step="0.01"
+                                          value={item.price_per_dozen}
+                                          onChange={(e) => updateItem(index, 'price_per_dozen', e.target.value)}
+                                          className={`w-28 ${!(parseFloat(item.price_per_dozen) > 0) ? 'border-red-300' : ''}`}
+                                          placeholder="Rs. 0"
+                                        />
+                                      </TableCell>
+                                      )}
+                                      <TableCell>
+                                        <Input
+                                          value={item.production_instructions}
+                                          onChange={(e) => updateItem(index, 'production_instructions', e.target.value)}
+                                          className="w-40"
+                                          placeholder="Instructions..."
+                                        />
+                                      </TableCell>
+                                      <TableCell>
+                                        <Button type="button" variant="ghost" size="icon" onClick={() => removeItem(index)}>
+                                          <Trash2 className="h-4 w-4 text-destructive" />
+                                        </Button>
+                                      </TableCell>
+                                    </TableRow>
+                                  ))
+                                )}
+                              </TableBody>
+                            </Table>
+                          </div>
+                        )}
                         {formData.items.length > 0 && (
                           <p className="text-sm text-muted-foreground text-right">
                             Total: {getTotalQuantity()} Dozens
