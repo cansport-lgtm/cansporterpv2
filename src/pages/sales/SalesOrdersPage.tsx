@@ -71,6 +71,7 @@ export default function SalesOrdersPage() {
       id?: string;
       dispatched?: number;
       product_id: string;
+      grade_id: string;
       quantity_dozens: string;
       price_per_dozen: string;
       remarks: string;
@@ -294,7 +295,7 @@ export default function SalesOrdersPage() {
         const items = data.items.map(item => ({
           order_id: newOrder.id,
           product_id: item.product_id || null,
-          grade_id: null,
+          grade_id: item.grade_id || null,
           packing_type: null,
           quantity_dozens: parseFloat(item.quantity_dozens) || 0,
           price_per_dozen: parseFloat(item.price_per_dozen) || 0,
@@ -374,6 +375,7 @@ export default function SalesOrdersPage() {
         const rate = parseFloat(item.price_per_dozen) || 0;
         const row = {
           product_id: item.product_id,
+          grade_id: item.grade_id || null,
           quantity_dozens: qty,
           price_per_dozen: rate,
           amount: qty * rate,
@@ -381,7 +383,7 @@ export default function SalesOrdersPage() {
         };
         const { error: itemError } = item.id
           ? await supabase.from('sales_order_items').update(row).eq('id', item.id)
-          : await supabase.from('sales_order_items').insert({ ...row, order_id: id, grade_id: null, packing_type: null });
+          : await supabase.from('sales_order_items').insert({ ...row, order_id: id, packing_type: null });
         if (itemError) throw itemError;
       }
     },
@@ -528,6 +530,7 @@ export default function SalesOrdersPage() {
       id: item.id as string,
       dispatched: Number(item.quantity_dispatched) || 0,
       product_id: item.product_id || '',
+      grade_id: item.grade_id || '',
       quantity_dozens: String(item.quantity_dozens ?? ''),
       price_per_dozen: String(item.price_per_dozen ?? ''),
       remarks: item.remarks || '',
@@ -563,7 +566,7 @@ export default function SalesOrdersPage() {
       ...formData,
       items: [
         ...formData.items,
-        { product_id: '', quantity_dozens: '', price_per_dozen: '', remarks: '' },
+        { product_id: '', grade_id: '', quantity_dozens: '', price_per_dozen: '', remarks: '' },
       ],
     });
   };
@@ -818,6 +821,7 @@ export default function SalesOrdersPage() {
                                 <TableHeader>
                                   <TableRow>
                                     <TableHead>Product</TableHead>
+                                    <TableHead>Grade</TableHead>
                                     <TableHead>Qty (Dz)</TableHead>
                                     <TableHead>Price/Dz</TableHead>
                                     <TableHead>Amount</TableHead>
@@ -827,7 +831,7 @@ export default function SalesOrdersPage() {
                                 <TableBody>
                                   {formData.items.length === 0 ? (
                                     <TableRow>
-                                      <TableCell colSpan={5} className="text-center py-4 text-muted-foreground">
+                                      <TableCell colSpan={6} className="text-center py-4 text-muted-foreground">
                                         No items added
                                       </TableCell>
                                     </TableRow>
@@ -856,6 +860,22 @@ export default function SalesOrdersPage() {
                                               <Plus className="h-4 w-4" />
                                             </Button>
                                           </div>
+                                        </TableCell>
+                                        <TableCell>
+                                          <Select
+                                            value={item.grade_id || 'none'}
+                                            onValueChange={(v) => updateItem(index, 'grade_id', v === 'none' ? '' : v)}
+                                          >
+                                            <SelectTrigger className="w-32">
+                                              <SelectValue placeholder="Grade" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                              <SelectItem value="none">No grade</SelectItem>
+                                              {grades?.map((g) => (
+                                                <SelectItem key={g.id} value={g.id}>{g.code || g.name}</SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
                                         </TableCell>
                                         <TableCell>
                                           <Input
