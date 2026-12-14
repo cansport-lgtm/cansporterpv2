@@ -19,12 +19,17 @@ import { format, subDays, startOfWeek, startOfMonth } from "date-fns";
 const rs = (n: number | null | undefined) =>
   `Rs. ${Math.round(Number(n || 0)).toLocaleString()}`;
 
+// Loss % colour bands: >= 5% red, >= 2% amber, else green.
+const pctClass = (p: number) => (p >= 5 ? "text-red-600 font-semibold" : p >= 2 ? "text-amber-600 font-semibold" : "text-green-700");
+const fmtPct = (p: number) => `${p.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
+
 export default function RejectionsAnalyticsPage() {
   const [period, setPeriod] = useState<string>("month");
   const [fromDate, setFromDate] = useState(format(subDays(new Date(), 29), "yyyy-MM-dd"));
   const [toDate, setToDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [deptFilter, setDeptFilter] = useState<string>("all");
   const [selectedMat, setSelectedMat] = useState<SelectedMaterial | null>(null);
+  const [lossSort, setLossSort] = useState<"cost" | "pct">("cost");
 
   const yesterdayStr = format(subDays(new Date(), 1), "yyyy-MM-dd");
 
@@ -116,6 +121,39 @@ export default function RejectionsAnalyticsPage() {
     },
   });
 
+  // Produced qty per R&W material (mapped to a production grade in Materials Master)
+  const { data: producedRows = [] } = useQuery({
+    queryKey: ["an-produced", fromDate, toDate, deptFilter],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc("rw_produced_by_material", {
+        p_from: fromDate,
+        p_to: toDate,
+        p_department: deptFilter === "all" ? null : deptFilter,
+      });
+      if (error) throw error;
+      return (data || []) as { material_id: string; produced_qty: number }[];
+    },
+  });
+  const producedMap = useMemo(
+    () => new Map<string, number>(producedRows.map((r) => [r.material_id, Number(r.produced_qty || 0)])),
+    [producedRows],
+  );
+  // null = material not mapped to a production grade (or nothing produced) → no % shown
+  const producedFor = (id: string): number | null => {
+    const v = producedMap.get(id);
+    return v && v > 0 ? v : null;
+  };
+  const pctOf = (id: string, q: number): number | null => {
+    const p = producedFor(id);
+    return p === null ? null : (q / p) * 100;
+  };
+  // Overall % over mapped materials only, so numerator and base cover the same items
+  const overallPct = (rows: { id: string; qty: number }[]) => {
+    let q = 0, p = 0;
+    rows.forEach((r) => { const pr = producedFor(r.id); if (pr !== null) { q += r.qty; p += pr; } });
+    return p > 0 ? (q / p) * 100 : null;
+  };
+
   const totalRejQty = rejections.reduce((s: number, r: any) => s + Number(r.rejected_qty || 0), 0);
   const totalRejCost = rejections.reduce((s: number, r: any) => s + Number(r.total_cost || 0), 0);
   const totalWstQty = wastages.reduce((s: number, w: any) => s + Number(w.wasted_qty || 0), 0);
@@ -190,8 +228,27 @@ export default function RejectionsAnalyticsPage() {
     return Object.values(map).sort((a, b) => b.cost - a.cost).slice(0, 10);
   }, [wastages, matMap]);
 
+  // Top 10 by Rs. or by loss % (unmapped materials sink to the bottom in % mode)
+  const sortTop = useMemo(
+    () => (rows: { id: string; material: string; qty: number; cost: number }[]) =>
+      [...rows]
+        .sort((a, b) => {
+          if (lossSort === "pct") {
+            const pa = pctOf(a.id, a.qty), pb = pctOf(b.id, b.qty);
+            if (pa === null && pb === null) return b.cost - a.cost;
+            if (pa === null) return 1;
+            if (pb === null) return -1;
+            if (pb !== pa) return pb - pa;
+          }
+          return b.cost - a.cost;
+        })
+        .slice(0, 10),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lossSort, producedMap],
+  );
+
   // Top rejection materials by Rs.
-  const topRejMaterials = useMemo(() => {
+  const allRejMaterials = useMemo(() => {
     const map: Record<string, { id: string; material: string; qty: number; cost: number }> = {};
     rejections.forEach((r: any) => {
       const k = r.material_id || "none";
@@ -199,11 +256,12 @@ export default function RejectionsAnalyticsPage() {
       map[k].qty += Number(r.rejected_qty || 0);
       map[k].cost += Number(r.total_cost || 0);
     });
-    return Object.values(map).sort((a, b) => b.cost - a.cost).slice(0, 10);
+    return Object.values(map);
   }, [rejections, matMap]);
+  const topRejMaterials = useMemo(() => sortTop(allRejMaterials), [allRejMaterials, sortTop]);
 
   // Top leakage materials by Rs.
-  const topLkgMaterials = useMemo(() => {
+  const allLkgMaterials = useMemo(() => {
     const map: Record<string, { id: string; material: string; qty: number; cost: number }> = {};
     leakages.forEach((l: any) => {
       const k = l.material_id || "none";
@@ -211,8 +269,11 @@ export default function RejectionsAnalyticsPage() {
       map[k].qty += Number(l.leaked_qty || 0);
       map[k].cost += Number(l.total_cost || 0);
     });
-    return Object.values(map).sort((a, b) => b.cost - a.cost).slice(0, 10);
+    return Object.values(map);
   }, [leakages, matMap]);
+  const topLkgMaterials = useMemo(() => sortTop(allLkgMaterials), [allLkgMaterials, sortTop]);
+  const overallRejPct = overallPct(allRejMaterials);
+  const overallLkgPct = overallPct(allLkgMaterials);
 
   // Reason breakdown
   const reasonBreakdown = useMemo(() => {
@@ -243,7 +304,16 @@ export default function RejectionsAnalyticsPage() {
 
   const exportReport = () => {
     const matRows = (rows: { material: string; qty: number; cost: number }[], qtyLabel: string) =>
-      rows.map((m) => ({ Material: m.material, [qtyLabel]: m.qty, "Cost (Rs.)": m.cost }));
+      rows.map((m: any) => {
+        const prod = producedFor(m.id);
+        return {
+          Material: m.material,
+          [qtyLabel]: m.qty,
+          "Cost (Rs.)": m.cost,
+          "Produced Qty": prod ?? "",
+          "Loss %": prod ? Number(((m.qty / prod) * 100).toFixed(2)) : "",
+        };
+      });
     const detail = (rows: any[], qtyKey: string, qtyLabel: string) =>
       [...rows]
         .sort((a, b) => String(a.entry_date).localeCompare(String(b.entry_date)))
@@ -324,7 +394,7 @@ export default function RejectionsAnalyticsPage() {
           "Leakage (Rs.)": d.leakageCost,
         })),
       },
-      { name: "Top Wastage Materials", rows: matRows(topMaterials, "Wasted Qty") },
+      { name: "Top Wastage Materials", rows: matRows(topMaterials, "Wasted Qty").map(({ "Produced Qty": _p, "Loss %": _l, ...r }) => r) },
       { name: "Top Rejection Materials", rows: matRows(topRejMaterials, "Rejected Qty") },
       { name: "Top Leakage Materials", rows: matRows(topLkgMaterials, "Leaked Qty") },
       {
@@ -399,6 +469,8 @@ export default function RejectionsAnalyticsPage() {
         </Card>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <MetricCard title="Rejection % of Produced" value={overallRejPct === null ? "—" : fmtPct(overallRejPct)} icon={TrendingDown} />
+          <MetricCard title="Leakage % of Produced" value={overallLkgPct === null ? "—" : fmtPct(overallLkgPct)} icon={Droplets} />
           <MetricCard title="Rejected Qty" value={totalRejQty.toLocaleString()} icon={AlertOctagon} />
           <MetricCard title="Rejection Cost" value={`Rs. ${totalRejCost.toLocaleString()}`} icon={Coins} />
           <MetricCard title="Wastage Qty" value={totalWstQty.toLocaleString()} icon={Recycle} />
@@ -510,18 +582,24 @@ export default function RejectionsAnalyticsPage() {
         </Card>
 
         <Card>
-          <CardHeader className="p-3 md:p-4"><CardTitle className="text-base">Top Rejection Materials (Rs.)</CardTitle></CardHeader>
+          <CardHeader className="p-3 md:p-4 flex-row items-center justify-between space-y-0"><CardTitle className="text-base">Top Rejection Materials ({lossSort === "pct" ? "% of produced" : "Rs."})</CardTitle>
+            <div className="flex rounded-md border text-xs overflow-hidden">
+              <button type="button" className={`px-2 py-1 ${lossSort === "cost" ? "bg-primary text-primary-foreground" : ""}`} onClick={() => setLossSort("cost")}>By Rs.</button>
+              <button type="button" className={`px-2 py-1 ${lossSort === "pct" ? "bg-primary text-primary-foreground" : ""}`} onClick={() => setLossSort("pct")}>By % of produced</button>
+            </div></CardHeader>
           <CardContent className="p-0">
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader><TableRow>
                   <TableHead>Material</TableHead>
                   <TableHead className="text-right">Rejected Qty</TableHead>
+                  <TableHead className="text-right">Produced Qty</TableHead>
+                  <TableHead className="text-right">Rejection %</TableHead>
                   <TableHead className="text-right">Cost (Rs.)</TableHead>
                   <TableHead className="w-8" />
                 </TableRow></TableHeader>
                 <TableBody>
-                  {topRejMaterials.length === 0 && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground py-6">No rejection data.</TableCell></TableRow>}
+                  {topRejMaterials.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-6">No rejection data.</TableCell></TableRow>}
                   {topRejMaterials.map((m, i) => (
                     <TableRow
                       key={i}
@@ -534,6 +612,8 @@ export default function RejectionsAnalyticsPage() {
                     >
                       <TableCell>{m.material}</TableCell>
                       <TableCell className="text-right">{m.qty.toLocaleString()}</TableCell>
+                      <TableCell className="text-right">{producedFor(m.id)?.toLocaleString() ?? <span title="Material not mapped to a production grade, or nothing produced in this period" className="text-muted-foreground">—</span>}</TableCell>
+                      <TableCell className={`text-right ${pctOf(m.id, m.qty) === null ? "text-muted-foreground" : pctClass(pctOf(m.id, m.qty) as number)}`}>{pctOf(m.id, m.qty) === null ? "—" : fmtPct(pctOf(m.id, m.qty) as number)}</TableCell>
                       <TableCell className="text-right">Rs. {m.cost.toLocaleString()}</TableCell>
                       <TableCell className="w-8 text-right"><ChevronRight className="h-4 w-4 text-muted-foreground inline" /></TableCell>
                     </TableRow>
@@ -545,18 +625,24 @@ export default function RejectionsAnalyticsPage() {
         </Card>
 
         <Card>
-          <CardHeader className="p-3 md:p-4"><CardTitle className="text-base">Top Leakage Materials (Rs.)</CardTitle></CardHeader>
+          <CardHeader className="p-3 md:p-4 flex-row items-center justify-between space-y-0"><CardTitle className="text-base">Top Leakage Materials ({lossSort === "pct" ? "% of produced" : "Rs."})</CardTitle>
+            <div className="flex rounded-md border text-xs overflow-hidden">
+              <button type="button" className={`px-2 py-1 ${lossSort === "cost" ? "bg-primary text-primary-foreground" : ""}`} onClick={() => setLossSort("cost")}>By Rs.</button>
+              <button type="button" className={`px-2 py-1 ${lossSort === "pct" ? "bg-primary text-primary-foreground" : ""}`} onClick={() => setLossSort("pct")}>By % of produced</button>
+            </div></CardHeader>
           <CardContent className="p-0">
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader><TableRow>
                   <TableHead>Material</TableHead>
                   <TableHead className="text-right">Leaked Qty</TableHead>
+                  <TableHead className="text-right">Produced Qty</TableHead>
+                  <TableHead className="text-right">Leak %</TableHead>
                   <TableHead className="text-right">Cost (Rs.)</TableHead>
                   <TableHead className="w-8" />
                 </TableRow></TableHeader>
                 <TableBody>
-                  {topLkgMaterials.length === 0 && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground py-6">No leakage data.</TableCell></TableRow>}
+                  {topLkgMaterials.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-6">No leakage data.</TableCell></TableRow>}
                   {topLkgMaterials.map((m, i) => (
                     <TableRow
                       key={i}
@@ -569,6 +655,8 @@ export default function RejectionsAnalyticsPage() {
                     >
                       <TableCell>{m.material}</TableCell>
                       <TableCell className="text-right">{m.qty.toLocaleString()}</TableCell>
+                      <TableCell className="text-right">{producedFor(m.id)?.toLocaleString() ?? <span title="Material not mapped to a production grade, or nothing produced in this period" className="text-muted-foreground">—</span>}</TableCell>
+                      <TableCell className={`text-right ${pctOf(m.id, m.qty) === null ? "text-muted-foreground" : pctClass(pctOf(m.id, m.qty) as number)}`}>{pctOf(m.id, m.qty) === null ? "—" : fmtPct(pctOf(m.id, m.qty) as number)}</TableCell>
                       <TableCell className="text-right">Rs. {m.cost.toLocaleString()}</TableCell>
                       <TableCell className="w-8 text-right"><ChevronRight className="h-4 w-4 text-muted-foreground inline" /></TableCell>
                     </TableRow>
