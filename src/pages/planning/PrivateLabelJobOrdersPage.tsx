@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { format, startOfMonth, endOfMonth } from "date-fns";
@@ -122,7 +123,12 @@ export default function PrivateLabelJobOrdersPage() {
   const [gradeId, setGradeId] = useState("all");
   const [fromDate, setFromDate] = useState(format(startOfMonth(today), "yyyy-MM-dd"));
   const [toDate, setToDate] = useState(format(endOfMonth(today), "yyyy-MM-dd"));
-  const [dialog, setDialog] = useState<{ id: string | null } | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Opened from a sales order ("Create job order"): start a new order with it selected.
+  const [dialog, setDialog] = useState<{ id: string | null; fromSo?: string } | null>(() => {
+    const fromSo = searchParams.get("fromSo");
+    return fromSo ? { id: null, fromSo } : null;
+  });
   const [sizesOpen, setSizesOpen] = useState(false);
   const [colorsOpen, setColorsOpen] = useState(false);
   const [floorPinOpen, setFloorPinOpen] = useState(false);
@@ -594,7 +600,12 @@ export default function PrivateLabelJobOrdersPage() {
         <PrivateLabelJobOrderDialog
           key={dialog.id ?? "new"}
           orderId={dialog.id}
-          onOpenChange={(o) => !o && setDialog(null)}
+          initialSalesOrderId={dialog.fromSo ?? null}
+          onOpenChange={(o) => {
+            if (o) return;
+            setDialog(null);
+            if (searchParams.has("fromSo")) setSearchParams({}, { replace: true });
+          }}
           canEdit={canEdit}
         />
       )}
