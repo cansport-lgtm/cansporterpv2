@@ -40,8 +40,10 @@ export async function resolveOrderLogo(
   mode: OrderLogoMode,
   customerId: string,
   file: File | null,
+  existingUploadUrl: string | null = null,
 ): Promise<{ logo_mode: OrderLogoMode; logo_url: string | null }> {
   if (mode === "upload") {
+    if (!file && existingUploadUrl) return { logo_mode: "upload", logo_url: existingUploadUrl };
     if (!file) throw new Error("Choose a logo file to upload, or pick another logo option.");
     return { logo_mode: "upload", logo_url: await uploadOrderLogo(file) };
   }
@@ -69,9 +71,11 @@ interface Props {
   file: File | null;
   onChange: (mode: OrderLogoMode, file: File | null) => void;
   customerName?: string;
+  /** Logo already uploaded for this order (edit mode), shown until a new file is chosen. */
+  existingUrl?: string | null;
 }
 
-export function OrderLogoField({ customerId, mode, file, onChange, customerName }: Props) {
+export function OrderLogoField({ customerId, mode, file, onChange, customerName, existingUrl }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const { data: customerLogo, isLoading } = useQuery({
@@ -180,13 +184,13 @@ export function OrderLogoField({ customerId, mode, file, onChange, customerName 
 
       {mode === "upload" && (
         <div className={box}>
-          <div className={thumb}>{fileUrl && file ? <LogoImage url={file.type === "application/pdf" ? `${fileUrl}#.pdf` : fileUrl} className="h-16 w-16 border-0" /> : "Preview"}</div>
+          <div className={thumb}>{fileUrl && file ? <LogoImage url={file.type === "application/pdf" ? `${fileUrl}#.pdf` : fileUrl} className="h-16 w-16 border-0" /> : existingUrl ? <LogoImage url={existingUrl} className="h-16 w-16 border-0" /> : "Preview"}</div>
           <div className="flex-1 min-w-0 text-sm">
-            <div className="font-medium truncate">{file ? file.name : "Choose a logo file"}</div>
+            <div className="font-medium truncate">{file ? file.name : existingUrl ? "Current uploaded logo" : "Choose a logo file"}</div>
             <div className="text-xs text-muted-foreground">PNG, JPG, SVG or PDF, up to 2 MB. Used for this order only; the customer record stays unchanged.</div>
           </div>
           <Button type="button" size="sm" onClick={() => inputRef.current?.click()}>
-            <Upload className="h-4 w-4 mr-1" /> {file ? "Change" : "Choose file"}
+            <Upload className="h-4 w-4 mr-1" /> {file || existingUrl ? "Change" : "Choose file"}
           </Button>
           <input
             ref={inputRef}
