@@ -131,11 +131,15 @@ export default function RejectionsAnalyticsPage() {
         p_department: deptFilter === "all" ? null : deptFilter,
       });
       if (error) throw error;
-      return (data || []) as { material_id: string; produced_qty: number }[];
+      return (data || []) as { material_id: string; produced_qty: number; grade_key: string }[];
     },
   });
   const producedMap = useMemo(
     () => new Map<string, number>(producedRows.map((r) => [r.material_id, Number(r.produced_qty || 0)])),
+    [producedRows],
+  );
+  const gradeKeyMap = useMemo(
+    () => new Map<string, string>(producedRows.map((r) => [r.material_id, r.grade_key])),
     [producedRows],
   );
   // null = material not mapped to a production grade (or nothing produced) → no % shown
@@ -149,8 +153,16 @@ export default function RejectionsAnalyticsPage() {
   };
   // Overall % over mapped materials only, so numerator and base cover the same items
   const overallPct = (rows: { id: string; qty: number }[]) => {
+    // Materials sharing a production grade share one production base — count it once
     let q = 0, p = 0;
-    rows.forEach((r) => { const pr = producedFor(r.id); if (pr !== null) { q += r.qty; p += pr; } });
+    const seen = new Set<string>();
+    rows.forEach((r) => {
+      const pr = producedFor(r.id);
+      if (pr === null) return;
+      q += r.qty;
+      const key = gradeKeyMap.get(r.id) || r.id;
+      if (!seen.has(key)) { seen.add(key); p += pr; }
+    });
     return p > 0 ? (q / p) * 100 : null;
   };
 
