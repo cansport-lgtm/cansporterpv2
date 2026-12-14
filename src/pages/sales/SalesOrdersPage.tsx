@@ -189,6 +189,21 @@ export default function SalesOrdersPage() {
     },
   });
 
+  // Products the super admin chose for private label orders. Empty list = not restricted yet.
+  const { data: allowedProductIds } = useQuery({
+    queryKey: ['private-label-order-products'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('private_label_order_products').select('product_id');
+      if (error) throw error;
+      return (data ?? []).map(r => r.product_id);
+    },
+  });
+  const orderProducts = useMemo(() => {
+    if (!allowedProductIds || allowedProductIds.length === 0) return products;
+    const allowed = new Set(allowedProductIds);
+    return products?.filter(p => allowed.has(p.id));
+  }, [products, allowedProductIds]);
+
   // Fetch grades
   const { data: grades } = useQuery({
     queryKey: ['grades-active'],
@@ -554,7 +569,7 @@ export default function SalesOrdersPage() {
                       formData={formData}
                       setFormData={setFormData}
                       customers={customers}
-                      products={products}
+                      products={orderProducts}
                       customerPricing={customerPricing}
                       onSubmit={handleSubmit}
                       onCancel={handleCloseDialog}
@@ -710,7 +725,7 @@ export default function SalesOrdersPage() {
                                                 <SelectValue placeholder="Select Product" />
                                               </SelectTrigger>
                                               <SelectContent className="min-w-[200px]">
-                                                {products?.map((p) => (
+                                                {orderProducts?.map((p) => (
                                                   <SelectItem key={p.id} value={p.id}>{p.code} - {p.name}</SelectItem>
                                                 ))}
                                               </SelectContent>

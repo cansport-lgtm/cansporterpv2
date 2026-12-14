@@ -3159,6 +3159,24 @@ export type Database = {
           },
         ]
       }
+      private_label_order_products: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          product_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          product_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          product_id?: string
+        }
+        Relationships: []
+      }
       customer_logos: {
         Row: {
           created_at: string
