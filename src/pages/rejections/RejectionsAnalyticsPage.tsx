@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -30,6 +30,7 @@ export default function RejectionsAnalyticsPage() {
   const [deptFilter, setDeptFilter] = useState<string>("all");
   const [selectedMat, setSelectedMat] = useState<SelectedMaterial | null>(null);
   const [lossSort, setLossSort] = useState<"cost" | "pct">("cost");
+  const [gradeSort, setGradeSort] = useState<"cost" | "pct" | "az">("cost");
 
   const yesterdayStr = format(subDays(new Date(), 1), "yyyy-MM-dd");
 
@@ -288,6 +289,92 @@ export default function RejectionsAnalyticsPage() {
   const overallRejPct = overallPct(allRejMaterials);
   const overallLkgPct = overallPct(allLkgMaterials);
 
+  // ---- Grade-wise summary: one row per (grade, department), departments never merged ----
+  const { data: gradeProdRows = [] } = useQuery({
+    queryKey: ["an-grade-prod", fromDate, toDate, deptFilter],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc("rw_production_by_grade_dept", {
+        p_from: fromDate,
+        p_to: toDate,
+        p_department: deptFilter === "all" ? null : deptFilter,
+      });
+      if (error) throw error;
+      return (data || []) as { grade_id: string; department_id: string; produced_qty: number }[];
+    },
+  });
+  const { data: gradeMaps = [] } = useQuery({
+    queryKey: ["an-grade-maps"],
+    queryFn: async () => {
+      const [{ data: mats }, { data: gr }] = await Promise.all([
+        (supabase as any).from("rw_materials").select("id, hp_material_id, production_grade_id, production_conversion_factor").not("production_grade_id", "is", null),
+        supabase.from("grades").select("id, name"),
+      ]);
+      const gName = new Map<string, string>((gr || []).map((g: any) => [g.id, g.name]));
+      return (mats || []).map((m: any) => ({
+        rw_id: m.id as string,
+        hp_id: m.hp_material_id as string,
+        grade_id: m.production_grade_id as string,
+        grade: gName.get(m.production_grade_id) || "—",
+        factor: Number(m.production_conversion_factor || 1),
+      }));
+    },
+  });
+  type GradeDeptRow = {
+    grade: string; deptId: string; dept: string;
+    produced: number | null; rej: number; lkg: number; wst: number; cost: number;
+    rejPct: number | null; lkgPct: number | null;
+  };
+  type GradeGroup = { grade: string; rows: GradeDeptRow[]; rej: number; lkg: number; wst: number; cost: number; worstLkg: number };
+  const gradeGroups = useMemo<GradeGroup[]>(() => {
+    const byMat = new Map<string, (typeof gradeMaps)[number]>();
+    gradeMaps.forEach((m) => { byMat.set(m.rw_id, m); byMat.set(m.hp_id, m); });
+    const factorOf = new Map<string, number>(); // grade → factor (first mapped material's)
+    gradeMaps.forEach((m) => { if (!factorOf.has(m.grade_id)) factorOf.set(m.grade_id, m.factor); });
+    const prod = new Map<string, number>(gradeProdRows.map((r) => [`${r.grade_id}|${r.department_id}`, Number(r.produced_qty || 0)]));
+    const acc = new Map<string, { gradeId: string; grade: string; deptId: string; rej: number; lkg: number; wst: number; cost: number }>();
+    const add = (recs: any[], qtyKey: string, field: "rej" | "lkg" | "wst") =>
+      recs.forEach((r) => {
+        const m = byMat.get(r.material_id);
+        if (!m) return; // material not mapped to a grade
+        const dep = r.department_id || "none";
+        const key = `${m.grade_id}|${dep}`;
+        const a = acc.get(key) || { gradeId: m.grade_id, grade: m.grade, deptId: dep, rej: 0, lkg: 0, wst: 0, cost: 0 };
+        a[field] += Number(r[qtyKey] || 0);
+        a.cost += Number(r.total_cost || 0);
+        acc.set(key, a);
+      });
+    add(rejections, "rejected_qty", "rej");
+    add(leakages, "leaked_qty", "lkg");
+    add(wastages, "wasted_qty", "wst");
+    const groups = new Map<string, GradeGroup>();
+    acc.forEach((a) => {
+      const raw = prod.get(`${a.gradeId}|${a.deptId}`);
+      const produced = raw && raw > 0 ? raw * (factorOf.get(a.gradeId) || 1) : null;
+      const row: GradeDeptRow = {
+        grade: a.grade, deptId: a.deptId, dept: a.deptId === "none" ? "No department" : deptMap[a.deptId] || "—",
+        produced, rej: a.rej, lkg: a.lkg, wst: a.wst, cost: a.cost,
+        rejPct: produced && a.rej ? (a.rej / produced) * 100 : null,
+        lkgPct: produced && a.lkg ? (a.lkg / produced) * 100 : null,
+      };
+      const g = groups.get(a.gradeId) || { grade: a.grade, rows: [], rej: 0, lkg: 0, wst: 0, cost: 0, worstLkg: 0 };
+      g.rows.push(row);
+      g.rej += row.rej; g.lkg += row.lkg; g.wst += row.wst; g.cost += row.cost;
+      g.worstLkg = Math.max(g.worstLkg, row.lkgPct ?? 0);
+      groups.set(a.gradeId, g);
+    });
+    const list = Array.from(groups.values());
+    list.forEach((g) => g.rows.sort((x, y) => y.cost - x.cost));
+    list.sort((a, b) =>
+      gradeSort === "az" ? a.grade.localeCompare(b.grade)
+      : gradeSort === "pct" ? (b.worstLkg - a.worstLkg) || (b.cost - a.cost)
+      : b.cost - a.cost);
+    return list;
+  }, [gradeMaps, gradeProdRows, rejections, leakages, wastages, deptMap, gradeSort]);
+  const gradeTotals = useMemo(
+    () => gradeGroups.reduce((t, g) => ({ rej: t.rej + g.rej, lkg: t.lkg + g.lkg, wst: t.wst + g.wst, cost: t.cost + g.cost }), { rej: 0, lkg: 0, wst: 0, cost: 0 }),
+    [gradeGroups],
+  );
+
   // Reason breakdown
   const reasonBreakdown = useMemo(() => {
     const map: Record<string, { reason: string; type: string; qty: number; cost: number; count: number }> = {};
@@ -410,6 +497,22 @@ export default function RejectionsAnalyticsPage() {
       { name: "Top Wastage Materials", rows: matRows(topMaterials, "Wasted Qty").map(({ "Produced Qty": _p, "Loss %": _l, ...r }) => r) },
       { name: "Top Rejection Materials", rows: matRows(topRejMaterials, "Rejected Qty") },
       { name: "Top Leakage Materials", rows: matRows(topLkgMaterials, "Leaked Qty") },
+      {
+        name: "Grade Summary",
+        rows: gradeGroups.flatMap((g) =>
+          g.rows.map((r) => ({
+            Grade: g.grade,
+            Department: r.dept,
+            "Produced (pcs)": r.produced ?? "",
+            "Rejected Qty": r.rej,
+            "Rej %": r.rejPct === null ? "" : Number(r.rejPct.toFixed(2)),
+            "Leaked Qty": r.lkg,
+            "Leak %": r.lkgPct === null ? "" : Number(r.lkgPct.toFixed(2)),
+            "Wasted Qty": r.wst,
+            "Loss (Rs.)": r.cost,
+          })),
+        ),
+      },
       {
         name: "Reason Breakdown",
         rows: reasonBreakdown.map((r) => ({
@@ -680,6 +783,84 @@ export default function RejectionsAnalyticsPage() {
           </CardContent>
         </Card>
 
+
+        <Card>
+          <CardHeader className="p-3 md:p-4 flex-row items-center justify-between space-y-0 flex-wrap gap-2">
+            <CardTitle className="text-base">
+              Grade-wise Loss Summary
+              <span className="ml-2 text-xs font-normal text-muted-foreground">Rejection + Leakage + Wastage, one row per department</span>
+            </CardTitle>
+            <div className="flex rounded-md border text-xs overflow-hidden">
+              {([["cost", "By Rs."], ["pct", "By Leak %"], ["az", "A–Z"]] as const).map(([k, label]) => (
+                <button key={k} type="button" className={`px-2 py-1 ${gradeSort === k ? "bg-primary text-primary-foreground" : ""}`} onClick={() => setGradeSort(k)}>{label}</button>
+              ))}
+            </div>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader><TableRow>
+                  <TableHead>Grade / Department</TableHead>
+                  <TableHead className="text-right">Produced (pcs)</TableHead>
+                  <TableHead className="text-right">Rejected</TableHead>
+                  <TableHead className="text-right">Rej %</TableHead>
+                  <TableHead className="text-right">Leaked</TableHead>
+                  <TableHead className="text-right">Leak %</TableHead>
+                  <TableHead className="text-right">Wasted</TableHead>
+                  <TableHead className="text-right">Loss (Rs.)</TableHead>
+                </TableRow></TableHeader>
+                <TableBody>
+                  {gradeGroups.length === 0 && (
+                    <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-6">No loss recorded for materials mapped to a production grade.</TableCell></TableRow>
+                  )}
+                  {gradeGroups.map((g) => (
+                    <Fragment key={g.grade}>
+                      <TableRow className="bg-muted/50 font-semibold hover:bg-muted/50">
+                        <TableCell>{g.grade}<span className="ml-2 text-xs font-normal text-muted-foreground">{g.rows.length} department{g.rows.length > 1 ? "s" : ""}</span></TableCell>
+                        <TableCell className="text-right text-muted-foreground">—</TableCell>
+                        <TableCell className="text-right">{g.rej ? g.rej.toLocaleString() : "—"}</TableCell>
+                        <TableCell className="text-right text-muted-foreground">—</TableCell>
+                        <TableCell className="text-right">{g.lkg ? g.lkg.toLocaleString() : "—"}</TableCell>
+                        <TableCell className="text-right text-muted-foreground">—</TableCell>
+                        <TableCell className="text-right">{g.wst ? g.wst.toLocaleString() : "—"}</TableCell>
+                        <TableCell className="text-right">{rs(g.cost)}</TableCell>
+                      </TableRow>
+                      {g.rows.map((r) => (
+                        <TableRow key={`${g.grade}-${r.deptId}`}>
+                          <TableCell className="pl-8 font-medium">{r.dept}</TableCell>
+                          <TableCell className="text-right">{r.produced === null ? <span className="text-muted-foreground" title="No production booked for this grade in this department">—</span> : Math.round(r.produced).toLocaleString()}</TableCell>
+                          <TableCell className="text-right">{r.rej ? r.rej.toLocaleString() : <span className="text-muted-foreground">—</span>}</TableCell>
+                          <TableCell className={`text-right ${r.rejPct === null ? "text-muted-foreground" : pctClass(r.rejPct)}`}>{r.rejPct === null ? "—" : fmtPct(r.rejPct)}</TableCell>
+                          <TableCell className="text-right">{r.lkg ? r.lkg.toLocaleString() : <span className="text-muted-foreground">—</span>}</TableCell>
+                          <TableCell className={`text-right ${r.lkgPct === null ? "text-muted-foreground" : pctClass(r.lkgPct)}`}>{r.lkgPct === null ? "—" : fmtPct(r.lkgPct)}</TableCell>
+                          <TableCell className="text-right">{r.wst ? r.wst.toLocaleString() : <span className="text-muted-foreground">—</span>}</TableCell>
+                          <TableCell className="text-right">{rs(r.cost)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </Fragment>
+                  ))}
+                  {gradeGroups.length > 0 && (
+                    <TableRow className="font-bold border-t-2 hover:bg-transparent">
+                      <TableCell>All mapped grades</TableCell>
+                      <TableCell className="text-right text-muted-foreground">—</TableCell>
+                      <TableCell className="text-right">{gradeTotals.rej.toLocaleString()}</TableCell>
+                      <TableCell className="text-right text-muted-foreground">—</TableCell>
+                      <TableCell className="text-right">{gradeTotals.lkg.toLocaleString()}</TableCell>
+                      <TableCell className="text-right text-muted-foreground">—</TableCell>
+                      <TableCell className="text-right">{gradeTotals.wst.toLocaleString()}</TableCell>
+                      <TableCell className="text-right">{rs(gradeTotals.cost)}</TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+            <p className="px-4 py-3 text-xs text-muted-foreground">
+              Grade rows add up quantities and Rs. only, with no %, because the same ball is produced in several departments and one combined % would count production twice.
+              Each department's % uses only what that department produced (bags × the conversion factor in Materials Master).
+              Materials not mapped to a production grade are left out.
+            </p>
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader className="p-3 md:p-4"><CardTitle className="text-base">Reason Breakdown</CardTitle></CardHeader>
