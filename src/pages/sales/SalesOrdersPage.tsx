@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { PdfLogoThumb } from "@/components/planning/PdfLogoThumb";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useSalesOrdersList, SALES_ORDER_PERIOD_OPTIONS, type SalesOrderPeriod, type SalesOrderLine } from "@/hooks/useSalesOrdersList";
@@ -91,6 +92,23 @@ export default function SalesOrdersPage() {
     loadMore,
     isSearching,
   } = useSalesOrdersList({ segment: 'private_label', search: searchTerm, status: statusFilter, period });
+
+  // Primary customer logo (Customer Logo Portal) for the order being viewed
+  const { data: viewLogoUrl } = useQuery({
+    queryKey: ['order-customer-logo', viewOrder?.customer_id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('customer_logos')
+        .select('logo_url, is_primary')
+        .eq('customer_id', viewOrder.customer_id)
+        .order('is_primary', { ascending: false })
+        .order('created_at', { ascending: true })
+        .limit(1);
+      if (error) throw error;
+      return data?.[0]?.logo_url ?? null;
+    },
+    enabled: !!viewOrder?.customer_id,
+  });
 
   // Fetch order items for viewing
   const { data: orderItems } = useQuery({
@@ -1072,12 +1090,16 @@ export default function SalesOrdersPage() {
                   <div>
                     <div className="text-sm text-muted-foreground">Customer</div>
                     <div className="flex items-center gap-2">
-                      {viewOrder.customers?.logo_url && (
-                        <img
-                          src={viewOrder.customers.logo_url}
-                          alt={`${viewOrder.customers?.name || 'Customer'} logo`}
-                          className="h-10 w-10 object-contain rounded border bg-white"
-                        />
+                      {(viewLogoUrl || viewOrder.customers?.logo_url) && (
+                        /\.pdf($|\?)/i.test(viewLogoUrl || viewOrder.customers.logo_url) ? (
+                          <PdfLogoThumb url={viewLogoUrl || viewOrder.customers.logo_url} className="h-10 w-10" />
+                        ) : (
+                          <img
+                            src={viewLogoUrl || viewOrder.customers.logo_url}
+                            alt={`${viewOrder.customers?.name || 'Customer'} logo`}
+                            className="h-10 w-10 object-contain rounded border bg-white"
+                          />
+                        )
                       )}
                       <div className="font-medium">{viewOrder.customers?.name}</div>
                     </div>
