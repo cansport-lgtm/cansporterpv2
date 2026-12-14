@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,7 +17,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSalesOrdersList, SALES_ORDER_PERIOD_OPTIONS, type SalesOrderPeriod, type SalesOrderLine } from "@/hooks/useSalesOrdersList";
 import { SalesOrdersListFooter } from "@/components/sales/SalesOrdersListFooter";
 import { toast } from "sonner";
-import { Plus, Trash2, Search, Eye, Pencil, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus, Trash2, Search, Eye, Pencil, ChevronDown, ChevronRight, Factory } from "lucide-react";
 import { OrderMaterialCheckButton, toastMaterialCheckResult } from "@/components/materials/OrderMaterialCheck";
 import { useAuth } from "@/contexts/AuthContext";
 import { format } from "date-fns";
@@ -40,6 +40,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export default function SalesOrdersPage() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, hasModulePermission } = useAuth();
   const isMobile = useIsMobile();
@@ -921,6 +922,16 @@ export default function SalesOrdersPage() {
                                   preview={order.status === 'draft'}
                                   size="icon"
                                 />
+                                {(order.status === 'confirmed' || order.status === 'in_production') && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    title="Create private label job order"
+                                    onClick={() => navigate(`/planning/private-label-job-orders?fromSo=${order.id}`)}
+                                  >
+                                    <Factory className="h-4 w-4" />
+                                  </Button>
+                                )}
                                 <Button 
                                   variant="ghost" 
                                   size="icon"

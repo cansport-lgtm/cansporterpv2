@@ -48,6 +48,8 @@ export interface PljoLine {
   packing_type_id: string;
   remarks: string;
   sort_order: number;
+  /** Sales order line this line was taken from, if any. */
+  sales_order_item_id?: string | null;
 }
 
 export interface PljoForm {
@@ -62,6 +64,8 @@ export interface PljoForm {
   customer_po_ref: string;
   priority: PljoPriority;
   remarks: string;
+  /** Sales order this job order was taken from, if any. */
+  sales_order_id?: string | null;
   lines: PljoLine[];
 }
 
@@ -98,6 +102,8 @@ export interface PljoOrder {
   dispatch_note?: string | null;
   created_at: string;
   billing_customer_id: string | null;
+  sales_order_id?: string | null;
+  sales_orders?: { order_number: string } | null;
   customers: { name: string } | null;
   billing_customer: { name: string } | null;
   grades: { name: string } | null;
@@ -244,7 +250,8 @@ export interface CompanyProduct {
 // so each embed names its foreign key.
 const CUSTOMER_EMBEDS =
   "customers:customers!private_label_job_orders_customer_id_fkey(name), " +
-  "billing_customer:customers!private_label_job_orders_billing_customer_id_fkey(name)";
+  "billing_customer:customers!private_label_job_orders_billing_customer_id_fkey(name), " +
+  "sales_orders(order_number)";
 
 export async function fetchOrders(filters: {
   type: PljoOrderType;
@@ -266,6 +273,114 @@ export async function fetchOrders(filters: {
   const { data, error } = await q;
   if (error) throw error;
   return (data ?? []) as PljoOrder[];
+}
+
+// ------------------------------------------------------------ from a sales order
+
+/** Statuses of a private label sales order that can be taken to production. */
+export const SO_PULLABLE_STATUSES = ["confirmed", "in_production"];
+
+export interface SoPullLine {
+  id: string;
+  product_name: string;
+  grade_id: string | null;
+  grade_name: string;
+  ordered: number;
+  /** Dozens already on non-cancelled job orders. */
+  planned: number;
+  remaining: number;
+  remarks: string | null;
+}
+
+export interface SoPullOrder {
+  id: string;
+  order_number: string;
+  order_date: string;
+  required_date: string | null;
+  customer_id: string;
+  customer_name: string;
+  billing_customer_id: string | null;
+  notes: string | null;
+  logo_url: string | null;
+  lines: SoPullLine[];
+  remaining: number;
+}
+
+/** Confirmed private label sales orders that still have dozens left to plan. */
+export async function fetchPullableSalesOrders(): Promise<SoPullOrder[]> {
+  const { data, error } = await db
+    .from("sales_orders")
+    .select(
+      "id, order_number, order_date, required_date, customer_id, notes, logo_url, customers(name, billing_customer), sales_order_items(id, quantity_dozens, remarks, grade_id, products(name, grade_id, grades(name)))",
+    )
+    .eq("sales_segment", "private_label")
+    .in("status", SO_PULLABLE_STATUSES)
+    .order("order_date", { ascending: false });
+  if (error) throw error;
+  const rows = (data ?? []) as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const itemIds = rows.flatMap((o) => (o.sales_order_items ?? []).map((i: { id: string }) => i.id));
+  const planned = new Map<string, number>();
+  if (itemIds.length) {
+    const { data: used, error: e2 } = await db
+      .from("private_label_job_order_items")
+      .select("sales_order_item_id, quantity, private_label_job_orders!inner(status)")
+      .in("sales_order_item_id", itemIds)
+      .neq("private_label_job_orders.status", "Cancelled");
+    if (e2) throw e2;
+    for (const u of (used ?? []) as { sales_order_item_id: string; quantity: number }[])
+      planned.set(u.sales_order_item_id, (planned.get(u.sales_order_item_id) ?? 0) + Number(u.quantity));
+  }
+  return rows
+    .map((o) => {
+      const lines: SoPullLine[] = (o.sales_order_items ?? []).map((i: Record<string, any>) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+        const ordered = Number(i.quantity_dozens) || 0;
+        const done = planned.get(i.id) ?? 0;
+        return {
+          id: i.id,
+          product_name: i.products?.name ?? "—",
+          grade_id: i.grade_id ?? i.products?.grade_id ?? null,
+          grade_name: i.products?.grades?.name ?? "No grade",
+          ordered,
+          planned: done,
+          remaining: Math.max(0, ordered - done),
+          remarks: i.remarks ?? null,
+        };
+      });
+      return {
+        id: o.id,
+        order_number: o.order_number,
+        order_date: o.order_date,
+        required_date: o.required_date,
+        customer_id: o.customer_id,
+        customer_name: o.customers?.name ?? "—",
+        // Billing customer is a free-text name on the customer; the job order needs an id, so default to the customer.
+        billing_customer_id: null,
+        notes: o.notes,
+        logo_url: o.logo_url,
+        lines,
+        remaining: lines.reduce((s, l) => s + l.remaining, 0),
+      } as SoPullOrder;
+    })
+    .filter((o) => o.remaining > 0);
+}
+
+/** Form pre-filled from the chosen sales order lines (one grade). Size, color and packing are left for planning. */
+export function salesOrderToForm(so: SoPullOrder, lines: SoPullLine[], gradeId: string): PljoForm {
+  return {
+    ...blankForm(),
+    customer_id: so.customer_id,
+    grade_id: gradeId,
+    customer_po_ref: so.order_number,
+    required_by_date: so.required_date ?? "",
+    remarks: so.notes ?? "",
+    sales_order_id: so.id,
+    lines: lines.map((l, i) => ({
+      ...blankLine(i),
+      quantity: l.remaining,
+      remarks: l.product_name,
+      sales_order_item_id: l.id,
+    })),
+  };
 }
 
 export async function fetchOrderDetail(id: string): Promise<PljoDetail> {
@@ -301,6 +416,7 @@ export async function fetchOrderDetail(id: string): Promise<PljoDetail> {
       packing_type_id: r.packing_type_id as string,
       remarks: (r.remarks as string) ?? "",
       sort_order: Number(r.sort_order) || 0,
+      sales_order_item_id: (r.sales_order_item_id as string) ?? null,
       size_name: (r.private_label_sizes as { name?: string } | null)?.name ?? "",
       color_name: (r.private_label_colors as { name?: string } | null)?.name ?? "",
       color_swatch: (r.private_label_colors as { swatch?: string | null } | null)?.swatch ?? null,
@@ -406,6 +522,7 @@ const linePayload = (l: PljoLine, i: number) => ({
   packing_type_id: l.packing_type_id,
   remarks: l.remarks.trim() || null,
   sort_order: i,
+  sales_order_item_id: l.sales_order_item_id ?? null,
 });
 
 /**
@@ -429,6 +546,8 @@ export async function saveOrder(
     customer_po_ref: form.customer_po_ref.trim() || null,
     priority: form.priority,
     remarks: form.remarks.trim() || null,
+    // Set once, when created from a sales order.
+    ...(form.id ? {} : { sales_order_id: form.sales_order_id ?? null }),
   };
 
   return saveHeaderAndLines(form.id, header, form.lines, existingLines, onHeaderSaved);

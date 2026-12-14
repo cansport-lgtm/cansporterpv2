@@ -37,7 +37,9 @@ import {
   deleteDraft,
   fetchColors,
   fetchOrderDetail,
+  fetchPullableSalesOrders,
   fetchSizes,
+  salesOrderToForm,
   isImage,
   logPrinted,
   publicUrl,
@@ -63,6 +65,8 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   /** Edit window check (production operators: 48h from creation). */
   canEdit: (order: Pick<PljoOrder, "created_at"> | null) => boolean;
+  /** New order only: pre-select this sales order in "Take from sales order". */
+  initialSalesOrderId?: string | null;
 }
 
 // Bigger controls on the size lines.
@@ -105,7 +109,7 @@ function withSaved(options: SearchableSelectOption[], id: string | null | undefi
   return [...options, { value: id, label: `${label || "—"} (inactive)` }];
 }
 
-export function PrivateLabelJobOrderDialog({ orderId, onOpenChange, canEdit }: Props) {
+export function PrivateLabelJobOrderDialog({ orderId, onOpenChange, canEdit, initialSalesOrderId }: Props) {
   const qc = useQueryClient();
   const [currentId, setCurrentId] = useState<string | null>(orderId);
   const [form, setForm] = useState<PljoForm>(blankForm());
@@ -115,6 +119,8 @@ export function PrivateLabelJobOrderDialog({ orderId, onOpenChange, canEdit }: P
   const [cancelReason, setCancelReason] = useState("");
   const [confirm, setConfirm] = useState<"close" | "delete" | null>(null);
   const [dispatchTarget, setDispatchTarget] = useState<DispatchTarget | null>(null);
+  const [soId, setSoId] = useState(initialSalesOrderId ?? "");
+  const [soGrade, setSoGrade] = useState("");
   const logoInput = useRef<HTMLInputElement>(null);
   const artworkInput = useRef<HTMLInputElement>(null);
 
@@ -168,6 +174,36 @@ export function PrivateLabelJobOrderDialog({ orderId, onOpenChange, canEdit }: P
     },
     enabled: !!form.customer_id,
   });
+
+  const { data: pullable = [] } = useQuery({
+    queryKey: ["pljo-pullable-so"],
+    queryFn: fetchPullableSalesOrders,
+    enabled: !orderId,
+  });
+  const pullSo = pullable.find((o) => o.id === soId) ?? null;
+  const pullGrades = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const l of pullSo?.lines ?? []) if (l.remaining > 0 && l.grade_id) m.set(l.grade_id, l.grade_name);
+    return [...m.entries()].map(([value, label]) => ({ value, label }));
+  }, [pullSo]);
+  const pullGradeId = pullGrades.length === 1 ? pullGrades[0].value : soGrade;
+
+  const applySalesOrder = () => {
+    if (!pullSo || !pullGradeId) return;
+    const lines = pullSo.lines.filter((l) => l.remaining > 0 && l.grade_id === pullGradeId);
+    setForm(salesOrderToForm(pullSo, lines, pullGradeId));
+    if (pullSo.logo_url) setPendingLogo({ url: pullSo.logo_url, label: `From ${pullSo.order_number}` });
+    toast.success(`Filled from ${pullSo.order_number}. Choose size, color and packing on each line.`);
+  };
+
+  // Opened from a sales order with one grade: fill the form straight away.
+  const autoApplied = useRef(false);
+  useEffect(() => {
+    if (!initialSalesOrderId || autoApplied.current || !pullSo || pullGrades.length !== 1) return;
+    autoApplied.current = true;
+    applySalesOrder();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialSalesOrderId, pullSo, pullGrades.length]);
 
   const { data: sizes = [] } = useQuery({ queryKey: ["pljo-sizes"], queryFn: () => fetchSizes() });
   const { data: colors = [] } = useQuery({ queryKey: ["pljo-colors"], queryFn: () => fetchColors() });
@@ -363,6 +399,11 @@ export function PrivateLabelJobOrderDialog({ orderId, onOpenChange, canEdit }: P
             <DialogTitle className="flex flex-wrap items-center gap-2">
               {title}
               {order && <Badge variant={statusVariant(status)}>{status}</Badge>}
+              {(order?.sales_orders?.order_number || form.sales_order_id) && (
+                <Badge variant="outline">
+                  From SO {order?.sales_orders?.order_number ?? pullSo?.order_number ?? ""}
+                </Badge>
+              )}
               {order && status === "Issued" && order.private_label_floor_sequence && (
                 <Badge variant="outline" title="Floor sequence">
                   Floor #{order.private_label_floor_sequence.seq}
@@ -385,6 +426,50 @@ export function PrivateLabelJobOrderDialog({ orderId, onOpenChange, canEdit }: P
             </TabsList>
 
             <TabsContent value="details" className="space-y-5">
+              {/* Take from a sales order (new orders only) */}
+              {!currentId && (
+                <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+                  <Label>Take from sales order (optional)</Label>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto]">
+                    <SearchableSelect
+                      value={soId}
+                      onValueChange={(v) => {
+                        setSoId(v);
+                        setSoGrade("");
+                      }}
+                      options={pullable.map((o) => ({
+                        value: o.id,
+                        label: `${o.order_number} · ${o.customer_name}`,
+                        secondary: `${o.remaining} Dz left`,
+                      }))}
+                      placeholder="Select private label sales order"
+                    />
+                    {pullGrades.length > 1 && (
+                      <div className="min-w-48">
+                        <SearchableSelect
+                          value={soGrade}
+                          onValueChange={setSoGrade}
+                          options={pullGrades}
+                          placeholder="Grade for this job order"
+                        />
+                      </div>
+                    )}
+                    <Button type="button" variant="secondary" disabled={!pullSo || !pullGradeId} onClick={applySalesOrder}>
+                      Fill form
+                    </Button>
+                  </div>
+                  {pullSo && pullGrades.length === 0 && (
+                    <p className="text-xs text-destructive">
+                      The products on this sales order have no grade, so it cannot be pulled in.
+                    </p>
+                  )}
+                  {pullGrades.length > 1 && (
+                    <p className="text-xs text-muted-foreground">
+                      This sales order has several grades. Create one job order per grade.
+                    </p>
+                  )}
+                </div>
+              )}
               {/* Header */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="sm:col-span-2">
