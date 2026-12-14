@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { toBlob } from "html-to-image";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -18,7 +19,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSalesOrdersList, SALES_ORDER_PERIOD_OPTIONS, type SalesOrderPeriod, type SalesOrderLine } from "@/hooks/useSalesOrdersList";
 import { SalesOrdersListFooter } from "@/components/sales/SalesOrdersListFooter";
 import { toast } from "sonner";
-import { Plus, Trash2, Search, Eye, Pencil, ChevronDown, ChevronRight, Factory } from "lucide-react";
+import { Plus, Trash2, Search, Eye, Pencil, ChevronDown, ChevronRight, Factory, Share2 } from "lucide-react";
 import { OrderMaterialCheckButton, toastMaterialCheckResult } from "@/components/materials/OrderMaterialCheck";
 import { useAuth } from "@/contexts/AuthContext";
 import { format } from "date-fns";
@@ -115,6 +116,51 @@ export default function SalesOrdersPage() {
   } = useSalesOrdersList({ segment: 'private_label', search: searchTerm, status: statusFilter, period });
 
   // Primary customer logo (Customer Logo Portal) for the order being viewed
+  const orderShareRef = useRef<HTMLDivElement>(null);
+  const [sharing, setSharing] = useState(false);
+
+  const handleShareWhatsApp = async () => {
+    if (!orderShareRef.current || !viewOrder) return;
+    setSharing(true);
+    try {
+      const opts = { pixelRatio: 2, backgroundColor: '#ffffff', filter: (n: HTMLElement) => !(n.dataset && n.dataset.noShare) };
+      let blob: Blob | null;
+      try {
+        blob = await toBlob(orderShareRef.current, opts);
+      } catch {
+        // Logo may be cross-origin; retry without images
+        blob = await toBlob(orderShareRef.current, { ...opts, filter: (n: HTMLElement) => !(n.dataset && n.dataset.noShare) && n.tagName !== 'IMG' });
+      }
+      if (!blob) throw new Error('Could not create image');
+      const fileName = `${viewOrder.order_number}.jpg`;
+      // Convert PNG blob to JPEG
+      const img = await createImageBitmap(blob);
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width; canvas.height = img.height;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0);
+      const jpeg: Blob = await new Promise((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('JPEG failed')), 'image/jpeg', 0.92));
+      const file = new File([jpeg], fileName, { type: 'image/jpeg' });
+      const text = `Sales Order ${viewOrder.order_number}`;
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], text, title: text });
+      } else {
+        const url = URL.createObjectURL(jpeg);
+        const a = document.createElement('a');
+        a.href = url; a.download = fileName; a.click();
+        URL.revokeObjectURL(url);
+        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+        toast.info('Image downloaded - attach it in WhatsApp');
+      }
+    } catch (e: any) {
+      if (e?.name !== 'AbortError') toast.error('Failed to share: ' + (e?.message || 'unknown error'));
+    } finally {
+      setSharing(false);
+    }
+  };
+
   const { data: viewLogoUrl } = useQuery({
     queryKey: ['order-customer-logo', viewOrder?.customer_id],
     queryFn: async () => {
@@ -1294,7 +1340,9 @@ export default function SalesOrdersPage() {
               <DialogTitle>Order Details - {viewOrder?.order_number}</DialogTitle>
             </DialogHeader>
             {viewOrder && (
-              <div className="space-y-4">
+              <>
+              <div ref={orderShareRef} className="space-y-4 bg-background p-2">
+                <div className="font-semibold text-base">Sales Order - {viewOrder.order_number}</div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 max-sm:[&>*]:!col-span-full gap-4">
                   <div>
                     <div className="text-sm text-muted-foreground">Customer</div>
@@ -1365,6 +1413,10 @@ export default function SalesOrdersPage() {
                   </div>
                 </div>
               </div>
+              <Button onClick={handleShareWhatsApp} disabled={sharing} className="w-full bg-[#25D366] hover:bg-[#1ebe5b] text-white">
+                <Share2 className="h-4 w-4 mr-2" /> {sharing ? 'Preparing image...' : 'Share on WhatsApp'}
+              </Button>
+              </>
             )}
           </DialogContent>
         </Dialog>
