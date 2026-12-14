@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -731,21 +732,7 @@ export default function SalesOrdersPage() {
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                             <div className="space-y-2 sm:col-span-2 lg:col-span-1">
                               <Label>Customer *</Label>
-                              <Select 
-                                value={formData.customer_id} 
-                                onValueChange={handleCustomerChange}
-                              >
-                                <SelectTrigger>
-                                  <SelectValue placeholder="Select customer" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {customers?.map((c) => (
-                                    <SelectItem key={c.id} value={c.id}>
-                                      {c.code} - {c.name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
+                              <SearchableSelect value={formData.customer_id} onValueChange={handleCustomerChange} placeholder="Select customer" options={(customers ?? []).map((c) => ({ value: c.id, label: c.name, secondary: c.code, search: c.code }))} />
                               {formData.customer_id && (() => {
                                 const billing = customers?.find(c => c.id === formData.customer_id)?.billing_customer;
                                 return billing ? (
