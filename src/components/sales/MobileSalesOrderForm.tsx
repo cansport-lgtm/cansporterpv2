@@ -25,6 +25,12 @@ interface Product {
   standard_selling_price?: number | null;
 }
 
+interface Grade {
+  id: string;
+  code: string | null;
+  name: string;
+}
+
 interface CustomerPrice {
   product_id: string;
   price_per_dozen: number;
@@ -32,6 +38,7 @@ interface CustomerPrice {
 
 interface OrderItem {
   product_id: string;
+  grade_id: string;
   quantity_dozens: string;
   price_per_dozen: string;
   remarks: string;
@@ -55,6 +62,7 @@ interface MobileSalesOrderFormProps {
   setFormData: (data: FormData) => void;
   customers?: Customer[];
   products?: Product[];
+  grades?: Grade[];
   customerPricing?: CustomerPrice[];
   onSubmit: (e: React.FormEvent) => void;
   onCancel: () => void;
@@ -69,6 +77,7 @@ export function MobileSalesOrderForm({
   setFormData,
   customers,
   products,
+  grades,
   customerPricing,
   onSubmit,
   onCancel,
@@ -94,6 +103,7 @@ export function MobileSalesOrderForm({
       ...formData,
       items: [...formData.items, {
         product_id: '',
+        grade_id: '',
         quantity_dozens: '',
         price_per_dozen: '',
         remarks: '',
@@ -289,6 +299,24 @@ export function MobileSalesOrderForm({
                           <Plus className="h-4 w-4" />
                         </Button>
                       </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label className="text-xs">Grade</Label>
+                      <Select
+                        value={item.grade_id || 'none'}
+                        onValueChange={(v) => updateItem(index, 'grade_id', v === 'none' ? '' : v)}
+                      >
+                        <SelectTrigger className="h-11">
+                          <SelectValue placeholder="Select Grade" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">No grade</SelectItem>
+                          {grades?.map((g) => (
+                            <SelectItem key={g.id} value={g.id}>{g.code || g.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
