@@ -3159,6 +3159,24 @@ export type Database = {
           },
         ]
       }
+      private_label_order_products: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          product_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          product_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          product_id?: string
+        }
+        Relationships: []
+      }
       customer_logos: {
         Row: {
           created_at: string
@@ -15256,6 +15274,8 @@ export type Database = {
           discount_percent: number | null
           expected_dispatch_date: string | null
           id: string
+          logo_mode: string
+          logo_url: string | null
           net_amount: number | null
           notes: string | null
           order_date: string
@@ -15280,6 +15300,8 @@ export type Database = {
           discount_percent?: number | null
           expected_dispatch_date?: string | null
           id?: string
+          logo_mode?: string
+          logo_url?: string | null
           net_amount?: number | null
           notes?: string | null
           order_date?: string
@@ -15304,6 +15326,8 @@ export type Database = {
           discount_percent?: number | null
           expected_dispatch_date?: string | null
           id?: string
+          logo_mode?: string
+          logo_url?: string | null
           net_amount?: number | null
           notes?: string | null
           order_date?: string

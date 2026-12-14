@@ -120,6 +120,7 @@ import MyTravelVouchersPage from "./pages/hr/MyTravelVouchersPage";
 import SalesDashboard from "./pages/sales/SalesDashboard";
 import CustomersPage from "./pages/sales/CustomersPage";
 import CustomerLogosPage from "./pages/sales/CustomerLogosPage";
+import OrderProductListPage from "./pages/sales/OrderProductListPage";
 import QuotationsPage from "./pages/sales/QuotationsPage";
 import SalesOrdersPage from "./pages/sales/SalesOrdersPage";
 import CustomerVisitDashboard from "./pages/sales/CustomerVisitDashboard";
@@ -766,6 +767,7 @@ const App = () => (
             <Route path="/sales/dashboard" element={<ProtectedRoute><SalesDashboard /></ProtectedRoute>} />
             <Route path="/sales/customers" element={<ProtectedRoute><CustomersPage /></ProtectedRoute>} />
             <Route path="/sales/customer-logos" element={<ProtectedRoute><CustomerLogosPage /></ProtectedRoute>} />
+            <Route path="/sales/order-products" element={<ProtectedRoute><OrderProductListPage /></ProtectedRoute>} />
             <Route path="/sales/quotations" element={<ProtectedRoute><QuotationsPage /></ProtectedRoute>} />
             <Route path="/sales/orders" element={<ProtectedRoute><SalesOrdersPage /></ProtectedRoute>} />
             <Route path="/sales/dispatch" element={<ProtectedRoute><DispatchPage /></ProtectedRoute>} />

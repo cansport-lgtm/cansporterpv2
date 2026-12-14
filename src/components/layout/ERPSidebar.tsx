@@ -374,6 +374,7 @@ const navigationItems: NavItem[] = [
     children: [
       { title: "Customers", href: "/sales/customers" },
       { title: "Customer Logos", href: "/sales/customer-logos" },
+      { title: "Order Product List", href: "/sales/order-products", superAdminOnly: true },
       { title: "Customer Pricing", href: "/sales/customer-pricing" },
       { title: "Sales Orders", href: "/sales/orders" },
       { title: "Awaiting Dispatch", href: "/sales/awaiting-dispatch" },
