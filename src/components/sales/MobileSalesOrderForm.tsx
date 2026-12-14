@@ -58,6 +58,8 @@ interface MobileSalesOrderFormProps {
   onSubmit: (e: React.FormEvent) => void;
   onCancel: () => void;
   isPending: boolean;
+  isEditing?: boolean;
+  existingLogoUrl?: string | null;
   onAddProduct: () => void;
 }
 
@@ -70,6 +72,8 @@ export function MobileSalesOrderForm({
   onSubmit,
   onCancel,
   isPending,
+  isEditing = false,
+  existingLogoUrl = null,
   onAddProduct,
 }: MobileSalesOrderFormProps) {
   const [currentStep, setCurrentStep] = useState(1);
@@ -140,7 +144,7 @@ export function MobileSalesOrderForm({
         <Button variant="ghost" size="icon" onClick={onCancel}>
           <ChevronLeft className="h-5 w-5" />
         </Button>
-        <h1 className="text-lg font-semibold flex-1">New Sales Order</h1>
+        <h1 className="text-lg font-semibold flex-1">{isEditing ? 'Edit Sales Order' : 'New Sales Order'}</h1>
         <div className="text-sm text-muted-foreground">
           Step {currentStep}/3
         </div>
@@ -243,6 +247,7 @@ export function MobileSalesOrderForm({
                 customerName={customers?.find((c) => c.id === formData.customer_id)?.name}
                 mode={formData.logo_mode}
                 file={formData.logo_file}
+                existingUrl={existingLogoUrl}
                 onChange={(logo_mode, logo_file) => setFormData({ ...formData, logo_mode, logo_file })}
               />
             </div>
@@ -422,7 +427,7 @@ export function MobileSalesOrderForm({
               disabled={isPending || formData.items.length === 0}
               className="flex-1 h-12"
             >
-              {isPending ? 'Saving...' : 'Create Order'}
+              {isPending ? 'Saving...' : isEditing ? 'Save Changes' : 'Create Order'}
             </Button>
           )}
         </div>
