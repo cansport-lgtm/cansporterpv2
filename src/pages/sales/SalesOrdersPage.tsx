@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +25,7 @@ import { format } from "date-fns";
 import { DispatchProgress } from "@/components/sales/DispatchProgress";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MobileSalesOrderForm } from "@/components/sales/MobileSalesOrderForm";
+import { getInvoicesLockingOrderItems } from "@/lib/sales/getInvoicesLockingOrderItems";
 import { OrderLogoField, LogoImage, resolveOrderLogo, type OrderLogoMode } from "@/components/sales/OrderLogoField";
 import { AutoCodeField } from "@/components/shared/AutoCodeField";
 
@@ -42,7 +44,7 @@ const STATUS_COLORS: Record<string, string> = {
 export default function SalesOrdersPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { user, hasModulePermission } = useAuth();
+  const { user, roles, hasModulePermission } = useAuth();
   const isMobile = useIsMobile();
   const location = useLocation();
   const [searchTerm, setSearchTerm] = useState('');
@@ -50,6 +52,7 @@ export default function SalesOrdersPage() {
   const [period, setPeriod] = useState<SalesOrderPeriod>('90');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [viewOrder, setViewOrder] = useState<any>(null);
+  const [editingOrder, setEditingOrder] = useState<any>(null);
   const [expandedOrders, setExpandedOrders] = useState<Set<string>>(new Set());
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<{ id: string; code: string; name: string; description: string } | null>(null);
@@ -65,6 +68,8 @@ export default function SalesOrdersPage() {
     logo_mode: 'customer' as OrderLogoMode,
     logo_file: null as File | null,
     items: [] as Array<{
+      id?: string;
+      dispatched?: number;
       product_id: string;
       quantity_dozens: string;
       price_per_dozen: string;
@@ -75,6 +80,17 @@ export default function SalesOrdersPage() {
   const canCreate = hasModulePermission('sales', 'create');
   const canEdit = hasModulePermission('sales', 'edit');
   const canDelete = hasModulePermission('sales', 'delete');
+  const isSuperAdmin = roles.some((r) => r.role === 'super_admin');
+
+  // Super admin can edit an order at any time; everyone else with edit rights only
+  // within 2 hours of creation, and only until it starts dispatching / closes.
+  const EDIT_WINDOW_MS = 2 * 60 * 60 * 1000;
+  const NON_EDITABLE_STATUSES = ['partially_dispatched', 'dispatched', 'delivered', 'completed', 'cancelled'];
+  const canEditOrder = (order: any) => {
+    if (isSuperAdmin) return true;
+    if (!canEdit || NON_EDITABLE_STATUSES.includes(order.status)) return false;
+    return Date.now() - new Date(order.created_at).getTime() <= EDIT_WINDOW_MS;
+  };
 
   // Handle navigation state to open new order dialog
   useEffect(() => {
@@ -202,8 +218,10 @@ export default function SalesOrdersPage() {
   const orderProducts = useMemo(() => {
     if (!allowedProductIds || allowedProductIds.length === 0) return products;
     const allowed = new Set(allowedProductIds);
+    // Keep products already on the order being edited, even if later removed from the list.
+    formData.items.forEach(i => { if (i.id && i.product_id) allowed.add(i.product_id); });
     return products?.filter(p => allowed.has(p.id));
-  }, [products, allowedProductIds]);
+  }, [products, allowedProductIds, formData.items]);
 
   // Fetch grades
   const { data: grades } = useQuery({
@@ -294,6 +312,83 @@ export default function SalesOrdersPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sales-orders'] });
       toast.success('Order created');
+      handleCloseDialog();
+    },
+    onError: (error: Error) => {
+      toast.error(error.message);
+    },
+  });
+
+  // Update an existing order (header + lines)
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: typeof formData }) => {
+      const order = editingOrder;
+      if (!order || !canEditOrder(order)) {
+        throw new Error('This order can no longer be edited.');
+      }
+      const lines = data.items.filter(i => i.product_id && (parseFloat(i.quantity_dozens) || 0) > 0);
+      const keepIds = lines.filter(i => i.id).map(i => i.id!);
+      const existing = (order.sales_order_items || []) as Array<{ id: string; quantity_dispatched: number | null }>;
+      const deleteIds = existing.map(i => i.id).filter(eid => !keepIds.includes(eid));
+
+      // Dispatched lines are frozen: they cannot be removed or cut below what already left.
+      const dispatchedRemoved = existing.find(i => deleteIds.includes(i.id) && (i.quantity_dispatched || 0) > 0);
+      if (dispatchedRemoved) throw new Error('A line that is already dispatched cannot be removed.');
+      const tooLow = lines.find(i => i.id && (parseFloat(i.quantity_dozens) || 0) < (i.dispatched || 0));
+      if (tooLow) throw new Error('A line cannot be reduced below the quantity already dispatched.');
+      if (deleteIds.length > 0) {
+        const locking = await getInvoicesLockingOrderItems(deleteIds);
+        if (locking.length > 0) {
+          throw new Error(`Cannot remove these items: already invoiced (${locking.join(', ')}). Cancel/reverse the invoice(s) first.`);
+        }
+      }
+
+      const totalAmount = lines.reduce((sum, i) => sum + (parseFloat(i.quantity_dozens) || 0) * (parseFloat(i.price_per_dozen) || 0), 0);
+      const discountPercent = parseFloat(data.discount_percent) || 0;
+      const logo = await resolveOrderLogo(data.logo_mode, data.customer_id, data.logo_file, order.logo_mode === 'upload' ? order.logo_url : null);
+
+      const { error } = await supabase
+        .from('sales_orders')
+        .update({
+          customer_id: data.customer_id,
+          order_date: data.order_date,
+          required_date: data.required_date || null,
+          discount_percent: discountPercent,
+          total_amount: totalAmount,
+          net_amount: totalAmount * (1 - discountPercent / 100),
+          payment_terms: data.payment_terms || null,
+          shipping_address: data.shipping_address || null,
+          notes: data.notes || null,
+          logo_mode: logo.logo_mode,
+          logo_url: logo.logo_url,
+        })
+        .eq('id', id);
+      if (error) throw error;
+
+      if (deleteIds.length > 0) {
+        const { error: delError } = await supabase.from('sales_order_items').delete().in('id', deleteIds);
+        if (delError) throw delError;
+      }
+      for (const item of lines) {
+        const qty = parseFloat(item.quantity_dozens) || 0;
+        const rate = parseFloat(item.price_per_dozen) || 0;
+        const row = {
+          product_id: item.product_id,
+          quantity_dozens: qty,
+          price_per_dozen: rate,
+          amount: qty * rate,
+          remarks: item.remarks || null,
+        };
+        const { error: itemError } = item.id
+          ? await supabase.from('sales_order_items').update(row).eq('id', item.id)
+          : await supabase.from('sales_order_items').insert({ ...row, order_id: id, grade_id: null, packing_type: null });
+        if (itemError) throw itemError;
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['sales-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['sales-order-items'] });
+      toast.success('Order updated');
       handleCloseDialog();
     },
     onError: (error: Error) => {
@@ -409,6 +504,7 @@ export default function SalesOrdersPage() {
 
   const handleCloseDialog = () => {
     setIsDialogOpen(false);
+    setEditingOrder(null);
     setFormData({
       customer_id: '',
       order_date: format(new Date(), 'yyyy-MM-dd'),
@@ -421,6 +517,35 @@ export default function SalesOrdersPage() {
       logo_file: null,
       items: [],
     });
+  };
+
+  const handleOpenEdit = (order: any) => {
+    if (!canEditOrder(order)) {
+      toast.error('Orders can only be edited within 2 hours of creation.');
+      return;
+    }
+    const lines = ((order.sales_order_items || []) as any[]).map((item) => ({
+      id: item.id as string,
+      dispatched: Number(item.quantity_dispatched) || 0,
+      product_id: item.product_id || '',
+      quantity_dozens: String(item.quantity_dozens ?? ''),
+      price_per_dozen: String(item.price_per_dozen ?? ''),
+      remarks: item.remarks || '',
+    }));
+    setFormData({
+      customer_id: order.customer_id,
+      order_date: order.order_date,
+      required_date: order.required_date || '',
+      discount_percent: String(order.discount_percent ?? 0),
+      payment_terms: order.payment_terms || '',
+      shipping_address: order.shipping_address || '',
+      notes: order.notes || '',
+      logo_mode: (order.logo_mode as OrderLogoMode) || 'customer',
+      logo_file: null,
+      items: lines,
+    });
+    setEditingOrder(order);
+    setIsDialogOpen(true);
   };
 
   const handleCustomerChange = (customerId: string) => {
@@ -500,7 +625,8 @@ export default function SalesOrdersPage() {
       toast.error('Each item must have a price greater than zero (Rs. 0 not allowed).');
       return;
     }
-    saveMutation.mutate(formData);
+    if (editingOrder) updateMutation.mutate({ id: editingOrder.id, data: formData });
+    else saveMutation.mutate(formData);
   };
 
   const calculateTotal = () => {
@@ -574,7 +700,9 @@ export default function SalesOrdersPage() {
                       customerPricing={customerPricing}
                       onSubmit={handleSubmit}
                       onCancel={handleCloseDialog}
-                      isPending={saveMutation.isPending}
+                      isPending={saveMutation.isPending || updateMutation.isPending}
+                      isEditing={!!editingOrder}
+                      existingLogoUrl={editingOrder?.logo_mode === 'upload' ? editingOrder.logo_url : null}
                       onAddProduct={() => setIsAddProductOpen(true)}
                     />
                   )}
@@ -598,28 +726,14 @@ export default function SalesOrdersPage() {
                       </DialogTrigger>
                       <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
                         <DialogHeader>
-                          <DialogTitle>New Sales Order</DialogTitle>
+                          <DialogTitle>{editingOrder ? `Edit Sales Order - ${editingOrder.order_number}` : 'New Sales Order'}</DialogTitle>
                         </DialogHeader>
                         <form onSubmit={handleSubmit} className="space-y-4">
                           {/* Customer and Dates - Responsive Grid */}
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                             <div className="space-y-2 sm:col-span-2 lg:col-span-1">
                               <Label>Customer *</Label>
-                              <Select 
-                                value={formData.customer_id} 
-                                onValueChange={handleCustomerChange}
-                              >
-                                <SelectTrigger>
-                                  <SelectValue placeholder="Select customer" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {customers?.map((c) => (
-                                    <SelectItem key={c.id} value={c.id}>
-                                      {c.code} - {c.name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
+                              <SearchableSelect value={formData.customer_id} onValueChange={handleCustomerChange} placeholder="Select customer" options={(customers ?? []).map((c) => ({ value: c.id, label: c.name, secondary: c.code, search: c.code }))} />
                               {formData.customer_id && (() => {
                                 const billing = customers?.find(c => c.id === formData.customer_id)?.billing_customer;
                                 return billing ? (
@@ -681,6 +795,7 @@ export default function SalesOrdersPage() {
                             customerName={customers?.find(c => c.id === formData.customer_id)?.name}
                             mode={formData.logo_mode}
                             file={formData.logo_file}
+                            existingUrl={editingOrder?.logo_mode === 'upload' ? editingOrder.logo_url : null}
                             onChange={(logo_mode, logo_file) => setFormData({ ...formData, logo_mode, logo_file })}
                           />
 
@@ -797,8 +912,8 @@ export default function SalesOrdersPage() {
                             <Button type="button" variant="outline" onClick={handleCloseDialog} className="w-full sm:w-auto">
                               Cancel
                             </Button>
-                            <Button type="submit" disabled={saveMutation.isPending} className="w-full sm:w-auto">
-                              {saveMutation.isPending ? 'Saving...' : 'Save'}
+                            <Button type="submit" disabled={saveMutation.isPending || updateMutation.isPending} className="w-full sm:w-auto">
+                              {saveMutation.isPending || updateMutation.isPending ? 'Saving...' : 'Save'}
                             </Button>
                           </div>
                         </form>
@@ -930,6 +1045,16 @@ export default function SalesOrdersPage() {
                                     onClick={() => navigate(`/planning/private-label-job-orders?fromSo=${order.id}`)}
                                   >
                                     <Factory className="h-4 w-4" />
+                                  </Button>
+                                )}
+                                {canEditOrder(order) && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    title="Edit order"
+                                    onClick={() => handleOpenEdit(order)}
+                                  >
+                                    <Pencil className="h-4 w-4" />
                                   </Button>
                                 )}
                                 <Button 
@@ -1096,6 +1221,17 @@ export default function SalesOrdersPage() {
                               <SelectItem value="cancelled">Cancelled</SelectItem>
                             </SelectContent>
                           </Select>
+                        )}
+                        {canEditOrder(order) && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            title="Edit order"
+                            onClick={() => handleOpenEdit(order)}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
                         )}
                         {canDelete && order.status === 'draft' && (
                           <Button 

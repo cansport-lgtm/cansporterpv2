@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Plus, Trash2, ChevronLeft } from "lucide-react";
 import { format } from "date-fns";
@@ -58,6 +59,8 @@ interface MobileSalesOrderFormProps {
   onSubmit: (e: React.FormEvent) => void;
   onCancel: () => void;
   isPending: boolean;
+  isEditing?: boolean;
+  existingLogoUrl?: string | null;
   onAddProduct: () => void;
 }
 
@@ -70,6 +73,8 @@ export function MobileSalesOrderForm({
   onSubmit,
   onCancel,
   isPending,
+  isEditing = false,
+  existingLogoUrl = null,
   onAddProduct,
 }: MobileSalesOrderFormProps) {
   const [currentStep, setCurrentStep] = useState(1);
@@ -140,7 +145,7 @@ export function MobileSalesOrderForm({
         <Button variant="ghost" size="icon" onClick={onCancel}>
           <ChevronLeft className="h-5 w-5" />
         </Button>
-        <h1 className="text-lg font-semibold flex-1">New Sales Order</h1>
+        <h1 className="text-lg font-semibold flex-1">{isEditing ? 'Edit Sales Order' : 'New Sales Order'}</h1>
         <div className="text-sm text-muted-foreground">
           Step {currentStep}/3
         </div>
@@ -168,18 +173,7 @@ export function MobileSalesOrderForm({
             <div className="space-y-3">
               <div className="space-y-2">
                 <Label>Customer *</Label>
-                <Select value={formData.customer_id} onValueChange={handleCustomerChange}>
-                  <SelectTrigger className="h-12">
-                    <SelectValue placeholder="Select customer" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {customers?.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.code} - {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <SearchableSelect value={formData.customer_id} onValueChange={handleCustomerChange} triggerClassName="w-full h-12" placeholder="Select customer" options={(customers ?? []).map((c) => ({ value: c.id, label: c.name, secondary: c.code, search: c.code }))} />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -243,6 +237,7 @@ export function MobileSalesOrderForm({
                 customerName={customers?.find((c) => c.id === formData.customer_id)?.name}
                 mode={formData.logo_mode}
                 file={formData.logo_file}
+                existingUrl={existingLogoUrl}
                 onChange={(logo_mode, logo_file) => setFormData({ ...formData, logo_mode, logo_file })}
               />
             </div>
@@ -422,7 +417,7 @@ export function MobileSalesOrderForm({
               disabled={isPending || formData.items.length === 0}
               className="flex-1 h-12"
             >
-              {isPending ? 'Saving...' : 'Create Order'}
+              {isPending ? 'Saving...' : isEditing ? 'Save Changes' : 'Create Order'}
             </Button>
           )}
         </div>
