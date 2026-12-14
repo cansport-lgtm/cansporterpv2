@@ -131,15 +131,16 @@ export default function RejectionsAnalyticsPage() {
         p_department: deptFilter === "all" ? null : deptFilter,
       });
       if (error) throw error;
-      return (data || []) as { material_id: string; produced_qty: number; grade_key: string }[];
+      return (data || []) as { material_id: string; hp_material_id: string; produced_qty: number; grade_key: string }[];
     },
   });
   const producedMap = useMemo(
-    () => new Map<string, number>(producedRows.map((r) => [r.material_id, Number(r.produced_qty || 0)])),
+    // Entries reference either the R&W master id or the legacy hp_materials id — key on both
+    () => new Map<string, number>(producedRows.flatMap((r) => [[r.material_id, Number(r.produced_qty || 0)], [r.hp_material_id, Number(r.produced_qty || 0)]] as [string, number][])),
     [producedRows],
   );
   const gradeKeyMap = useMemo(
-    () => new Map<string, string>(producedRows.map((r) => [r.material_id, r.grade_key])),
+    () => new Map<string, string>(producedRows.flatMap((r) => [[r.material_id, r.grade_key], [r.hp_material_id, r.grade_key]] as [string, string][])),
     [producedRows],
   );
   // null = material not mapped to a production grade (or nothing produced) → no % shown
