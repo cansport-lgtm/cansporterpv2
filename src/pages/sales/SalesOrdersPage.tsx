@@ -271,7 +271,7 @@ export default function SalesOrdersPage() {
   }, [products, allowedProductIds, formData.items]);
 
   // Fetch grades
-  const { data: grades } = useQuery({
+  const { data: allGrades } = useQuery({
     queryKey: ['grades-active'],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -283,6 +283,23 @@ export default function SalesOrdersPage() {
       return data;
     },
   });
+
+  // Grades the super admin chose for private label orders. Empty list = not restricted yet.
+  const { data: allowedGradeIds } = useQuery({
+    queryKey: ['private-label-order-grades'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('private_label_order_grades').select('grade_id');
+      if (error) throw error;
+      return (data ?? []).map(r => r.grade_id);
+    },
+  });
+  const grades = useMemo(() => {
+    if (!allowedGradeIds || allowedGradeIds.length === 0) return allGrades;
+    const allowed = new Set(allowedGradeIds);
+    // Keep grades already on the order being edited, even if later removed from the list.
+    formData.items.forEach(i => { if (i.id && i.grade_id) allowed.add(i.grade_id); });
+    return allGrades?.filter(g => allowed.has(g.id));
+  }, [allGrades, allowedGradeIds, formData.items]);
 
   // Fetch customer pricing
   const { data: customerPricing } = useQuery({
