@@ -21,6 +21,9 @@ interface MaterialCost {
   unit: string;
   unit_cost: number;
   is_active: boolean;
+  production_grade_id?: string | null;
+  production_department_id?: string | null;
+  production_conversion_factor?: number | null;
 }
 
 interface HPMaterial {
@@ -30,7 +33,11 @@ interface HPMaterial {
   unit: string | null;
 }
 
-const empty = { hp_material_id: "", unit: "pcs", unit_cost: "0", is_active: true };
+const NONE = "none";
+const empty = {
+  hp_material_id: "", unit: "pcs", unit_cost: "0", is_active: true,
+  production_grade_id: NONE, production_department_id: NONE, production_conversion_factor: "1",
+};
 
 export default function RWMaterialsMasterPage() {
   const qc = useQueryClient();
@@ -47,6 +54,24 @@ export default function RWMaterialsMasterPage() {
       return (data || []) as any[];
     },
   });
+
+  const { data: grades = [] } = useQuery({
+    queryKey: ["rw-master-grades"],
+    queryFn: async () => {
+      const { data } = await supabase.from("grades").select("id, name, code").eq("is_active", true).order("name");
+      return (data || []) as { id: string; name: string; code: string }[];
+    },
+  });
+  const gradeMap = useMemo(() => Object.fromEntries(grades.map(g => [g.id, g])), [grades]);
+
+  const { data: prodDepts = [] } = useQuery({
+    queryKey: ["rw-master-depts"],
+    queryFn: async () => {
+      const { data } = await supabase.from("production_departments").select("id, name").eq("is_active", true).order("name");
+      return (data || []) as { id: string; name: string }[];
+    },
+  });
+  const deptMap = useMemo(() => Object.fromEntries(prodDepts.map(d => [d.id, d.name])), [prodDepts]);
 
   const { data: hpMaterials = [] } = useQuery({
     queryKey: ["hp-materials-all"],
@@ -89,7 +114,12 @@ export default function RWMaterialsMasterPage() {
         unit: form.unit.trim(),
         unit_cost: parseFloat(form.unit_cost) || 0,
         is_active: form.is_active,
+        production_grade_id: form.production_grade_id === NONE ? null : form.production_grade_id,
+        production_department_id:
+          form.production_grade_id === NONE || form.production_department_id === NONE ? null : form.production_department_id,
+        production_conversion_factor: parseFloat(form.production_conversion_factor) || 1,
       };
+      if (parseFloat(form.production_conversion_factor) <= 0) throw new Error("Conversion factor must be greater than 0");
       if (editing) {
         const { error } = await (supabase as any).from("rw_materials").update(payload).eq("id", editing.id);
         if (error) throw error;
@@ -163,15 +193,16 @@ export default function RWMaterialsMasterPage() {
                 <TableHead>Material</TableHead>
                 <TableHead>Unit</TableHead>
                 <TableHead className="text-right">Unit Cost (Rs.)</TableHead>
+                <TableHead>Production grade</TableHead>
                 <TableHead>Active</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow><TableCell colSpan={6} className="text-center">Loading...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={7} className="text-center">Loading...</TableCell></TableRow>
               ) : sortedRows.length === 0 ? (
-                <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">No materials yet</TableCell></TableRow>
+                <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">No materials yet</TableCell></TableRow>
               ) : sortedRows.map(r => {
                 const hp = hpMap[r.hp_material_id];
                 return (
@@ -180,6 +211,15 @@ export default function RWMaterialsMasterPage() {
                     <TableCell className="font-medium">{hp?.name || <span className="text-destructive">Missing</span>}</TableCell>
                     <TableCell>{r.unit}</TableCell>
                     <TableCell className="text-right">{Number(r.unit_cost).toLocaleString()}</TableCell>
+                    <TableCell className="text-xs">
+                      {r.production_grade_id && gradeMap[r.production_grade_id]
+                        ? <>
+                            {gradeMap[r.production_grade_id].name}
+                            {r.production_department_id && deptMap[r.production_department_id] ? ` · ${deptMap[r.production_department_id]}` : ""}
+                            {Number(r.production_conversion_factor ?? 1) !== 1 ? ` · ×${Number(r.production_conversion_factor)}` : ""}
+                          </>
+                        : <span className="text-muted-foreground">Not mapped</span>}
+                    </TableCell>
                     <TableCell>{r.is_active ? "Yes" : "No"}</TableCell>
                     <TableCell className="text-right">
                       <Button size="icon" variant="ghost" onClick={() => {
@@ -189,6 +229,9 @@ export default function RWMaterialsMasterPage() {
                           unit: r.unit,
                           unit_cost: String(r.unit_cost ?? 0),
                           is_active: r.is_active,
+                          production_grade_id: r.production_grade_id || NONE,
+                          production_department_id: r.production_department_id || NONE,
+                          production_conversion_factor: String(r.production_conversion_factor ?? 1),
                         });
                         setOpen(true);
                       }}><Pencil className="h-4 w-4" /></Button>
@@ -241,6 +284,40 @@ export default function RWMaterialsMasterPage() {
                 <Label>Unit Cost (Rs.) *</Label>
                 <Input type="number" inputMode="decimal" value={form.unit_cost} onChange={e => setForm({ ...form, unit_cost: e.target.value })} />
               </div>
+            </div>
+            <div className="rounded-md border p-2 space-y-2">
+              <p className="text-xs text-muted-foreground">
+                Production link: used to show loss as a % of what Daily Entry produced for this grade.
+              </p>
+              <div>
+                <Label>Production grade</Label>
+                <Select value={form.production_grade_id} onValueChange={v => setForm({ ...form, production_grade_id: v })}>
+                  <SelectTrigger><SelectValue placeholder="Not mapped" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Not mapped</SelectItem>
+                    {grades.map(g => <SelectItem key={g.id} value={g.id}>{g.name} ({g.code})</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              {form.production_grade_id !== NONE && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label>Department (optional)</Label>
+                    <Select value={form.production_department_id} onValueChange={v => setForm({ ...form, production_department_id: v })}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE}>Any department</SelectItem>
+                        {prodDepts.map(d => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Conversion factor</Label>
+                    <Input type="number" inputMode="decimal" value={form.production_conversion_factor}
+                      onChange={e => setForm({ ...form, production_conversion_factor: e.target.value })} />
+                  </div>
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-2"><Switch checked={form.is_active} onCheckedChange={v => setForm({ ...form, is_active: v })} /><Label>Active</Label></div>
           </div>
