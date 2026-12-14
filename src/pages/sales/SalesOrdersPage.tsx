@@ -24,6 +24,7 @@ import { format } from "date-fns";
 import { DispatchProgress } from "@/components/sales/DispatchProgress";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MobileSalesOrderForm } from "@/components/sales/MobileSalesOrderForm";
+import { OrderLogoField, LogoImage, resolveOrderLogo, type OrderLogoMode } from "@/components/sales/OrderLogoField";
 import { AutoCodeField } from "@/components/shared/AutoCodeField";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -60,6 +61,8 @@ export default function SalesOrdersPage() {
     payment_terms: '',
     shipping_address: '',
     notes: '',
+    logo_mode: 'customer' as OrderLogoMode,
+    logo_file: null as File | null,
     items: [] as Array<{
       product_id: string;
       quantity_dozens: string;
@@ -109,6 +112,15 @@ export default function SalesOrdersPage() {
     },
     enabled: !!viewOrder?.customer_id,
   });
+
+  // Logo printed on the order: its own choice, else (older orders) the customer's logo.
+  const viewLogo: string | null = viewOrder
+    ? viewOrder.logo_mode === 'none'
+      ? null
+      : viewOrder.logo_mode === 'upload' || (viewOrder.logo_mode === 'customer' && viewOrder.logo_url)
+        ? viewOrder.logo_url
+        : (viewLogoUrl || viewOrder.customers?.logo_url || null)
+    : null;
 
   // Fetch order items for viewing
   const { data: orderItems } = useQuery({
@@ -216,6 +228,8 @@ export default function SalesOrdersPage() {
       const discountPercent = parseFloat(data.discount_percent) || 0;
       const netAmount = totalAmount * (1 - discountPercent / 100);
 
+      const logo = await resolveOrderLogo(data.logo_mode, data.customer_id, data.logo_file);
+
       // Insert order
       const { data: newOrder, error: orderError } = await supabase
         .from('sales_orders')
@@ -230,6 +244,8 @@ export default function SalesOrdersPage() {
           payment_terms: data.payment_terms || null,
           shipping_address: data.shipping_address || null,
           notes: data.notes || null,
+          logo_mode: logo.logo_mode,
+          logo_url: logo.logo_url,
           created_by: user?.id,
           status: 'draft',
           sales_segment: 'private_label',
@@ -385,6 +401,8 @@ export default function SalesOrdersPage() {
       payment_terms: '',
       shipping_address: '',
       notes: '',
+      logo_mode: 'customer',
+      logo_file: null,
       items: [],
     });
   };
@@ -641,6 +659,14 @@ export default function SalesOrdersPage() {
                               />
                             </div>
                           </div>
+
+                          <OrderLogoField
+                            customerId={formData.customer_id}
+                            customerName={customers?.find(c => c.id === formData.customer_id)?.name}
+                            mode={formData.logo_mode}
+                            file={formData.logo_file}
+                            onChange={(logo_mode, logo_file) => setFormData({ ...formData, logo_mode, logo_file })}
+                          />
 
                           {/* Items */}
                           <div className="space-y-2">
@@ -1090,16 +1116,8 @@ export default function SalesOrdersPage() {
                   <div>
                     <div className="text-sm text-muted-foreground">Customer</div>
                     <div className="flex items-center gap-2">
-                      {(viewLogoUrl || viewOrder.customers?.logo_url) && (
-                        /\.pdf($|\?)/i.test(viewLogoUrl || viewOrder.customers.logo_url) ? (
-                          <PdfLogoThumb url={viewLogoUrl || viewOrder.customers.logo_url} className="h-10 w-10" />
-                        ) : (
-                          <img
-                            src={viewLogoUrl || viewOrder.customers.logo_url}
-                            alt={`${viewOrder.customers?.name || 'Customer'} logo`}
-                            className="h-10 w-10 object-contain rounded border bg-white"
-                          />
-                        )
+                      {viewLogo && (
+                        <LogoImage url={viewLogo} alt={`${viewOrder.customers?.name || 'Customer'} logo`} className="h-10 w-10" />
                       )}
                       <div className="font-medium">{viewOrder.customers?.name}</div>
                     </div>

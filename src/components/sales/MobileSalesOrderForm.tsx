@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Plus, Trash2, ChevronLeft } from "lucide-react";
 import { format } from "date-fns";
+import { OrderLogoField, type OrderLogoMode } from "@/components/sales/OrderLogoField";
 
 interface Customer {
   id: string;
@@ -43,6 +44,8 @@ interface FormData {
   payment_terms: string;
   shipping_address: string;
   notes: string;
+  logo_mode: OrderLogoMode;
+  logo_file: File | null;
   items: OrderItem[];
 }
 
@@ -234,6 +237,14 @@ export function MobileSalesOrderForm({
                   placeholder="Enter shipping address"
                 />
               </div>
+
+              <OrderLogoField
+                customerId={formData.customer_id}
+                customerName={customers?.find((c) => c.id === formData.customer_id)?.name}
+                mode={formData.logo_mode}
+                file={formData.logo_file}
+                onChange={(logo_mode, logo_file) => setFormData({ ...formData, logo_mode, logo_file })}
+              />
             </div>
           </div>
         )}

@@ -15256,6 +15256,8 @@ export type Database = {
           discount_percent: number | null
           expected_dispatch_date: string | null
           id: string
+          logo_mode: string
+          logo_url: string | null
           net_amount: number | null
           notes: string | null
           order_date: string
@@ -15280,6 +15282,8 @@ export type Database = {
           discount_percent?: number | null
           expected_dispatch_date?: string | null
           id?: string
+          logo_mode?: string
+          logo_url?: string | null
           net_amount?: number | null
           notes?: string | null
           order_date?: string
@@ -15304,6 +15308,8 @@ export type Database = {
           discount_percent?: number | null
           expected_dispatch_date?: string | null
           id?: string
+          logo_mode?: string
+          logo_url?: string | null
           net_amount?: number | null
           notes?: string | null
           order_date?: string
