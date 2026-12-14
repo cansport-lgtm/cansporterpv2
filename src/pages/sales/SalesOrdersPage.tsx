@@ -700,6 +700,7 @@ export default function SalesOrdersPage() {
                       setFormData={setFormData}
                       customers={customers}
                       products={orderProducts}
+                      grades={grades}
                       customerPricing={customerPricing}
                       onSubmit={handleSubmit}
                       onCancel={handleCloseDialog}
