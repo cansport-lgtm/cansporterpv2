@@ -12,6 +12,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, LineChart, L
 import { AlertOctagon, Recycle, Coins, TrendingDown, Droplets, Sigma, Download } from "lucide-react";
 import { exportRwWorkbook } from "@/lib/rwExport";
 import { MaterialReasonSheet, type SelectedMaterial } from "./MaterialReasonSheet";
+import { GradeBreakupSheet, type GradeBreakupSelection, type BreakupKind } from "./GradeBreakupSheet";
 import { ChevronRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { format, subDays, startOfWeek, startOfMonth } from "date-fns";
@@ -30,6 +31,7 @@ export default function RejectionsAnalyticsPage() {
   const [deptFilter, setDeptFilter] = useState<string>("all");
   const [selectedMat, setSelectedMat] = useState<SelectedMaterial | null>(null);
   const [lossSort, setLossSort] = useState<"cost" | "pct">("cost");
+  const [breakup, setBreakup] = useState<GradeBreakupSelection | null>(null);
   const [gradeSort, setGradeSort] = useState<"cost" | "pct" | "az">("cost");
 
   const yesterdayStr = format(subDays(new Date(), 1), "yyyy-MM-dd");
@@ -320,11 +322,11 @@ export default function RejectionsAnalyticsPage() {
     },
   });
   type GradeDeptRow = {
-    grade: string; deptId: string; dept: string;
+    gradeId: string; factor: number; grade: string; deptId: string; dept: string;
     produced: number | null; rej: number; lkg: number; wst: number; cost: number;
     rejPct: number | null; lkgPct: number | null;
   };
-  type GradeGroup = { grade: string; rows: GradeDeptRow[]; rej: number; lkg: number; wst: number; cost: number; worstLkg: number };
+  type GradeGroup = { gradeId: string; factor: number; grade: string; rows: GradeDeptRow[]; rej: number; lkg: number; wst: number; cost: number; worstLkg: number };
   const gradeGroups = useMemo<GradeGroup[]>(() => {
     const byMat = new Map<string, (typeof gradeMaps)[number]>();
     gradeMaps.forEach((m) => { byMat.set(m.rw_id, m); byMat.set(m.hp_id, m); });
@@ -351,12 +353,12 @@ export default function RejectionsAnalyticsPage() {
       const raw = prod.get(`${a.gradeId}|${a.deptId}`);
       const produced = raw && raw > 0 ? raw * (factorOf.get(a.gradeId) || 1) : null;
       const row: GradeDeptRow = {
-        grade: a.grade, deptId: a.deptId, dept: a.deptId === "none" ? "No department" : deptMap[a.deptId] || "—",
+        gradeId: a.gradeId, factor: factorOf.get(a.gradeId) || 1, grade: a.grade, deptId: a.deptId, dept: a.deptId === "none" ? "No department" : deptMap[a.deptId] || "—",
         produced, rej: a.rej, lkg: a.lkg, wst: a.wst, cost: a.cost,
         rejPct: produced && a.rej ? (a.rej / produced) * 100 : null,
         lkgPct: produced && a.lkg ? (a.lkg / produced) * 100 : null,
       };
-      const g = groups.get(a.gradeId) || { grade: a.grade, rows: [], rej: 0, lkg: 0, wst: 0, cost: 0, worstLkg: 0 };
+      const g = groups.get(a.gradeId) || { gradeId: a.gradeId, factor: factorOf.get(a.gradeId) || 1, grade: a.grade, rows: [], rej: 0, lkg: 0, wst: 0, cost: 0, worstLkg: 0 };
       g.rows.push(row);
       g.rej += row.rej; g.lkg += row.lkg; g.wst += row.wst; g.cost += row.cost;
       g.worstLkg = Math.max(g.worstLkg, row.lkgPct ?? 0);
@@ -370,6 +372,27 @@ export default function RejectionsAnalyticsPage() {
       : b.cost - a.cost);
     return list;
   }, [gradeMaps, gradeProdRows, rejections, leakages, wastages, deptMap, gradeSort]);
+  const matGrade = useMemo(() => {
+    const m = new Map<string, string>();
+    gradeMaps.forEach((x) => { m.set(x.rw_id, x.grade_id); m.set(x.hp_id, x.grade_id); });
+    return m;
+  }, [gradeMaps]);
+  const QtyLink = ({ children, kind, row, grp }: { children: React.ReactNode; kind: BreakupKind; row?: GradeDeptRow; grp?: GradeGroup }) => {
+    const src = row || grp!;
+    return (
+      <button
+        type="button"
+        className="rounded px-1 text-primary underline decoration-dotted underline-offset-4 hover:bg-primary/10"
+        title="Click for breakup"
+        onClick={() => setBreakup({
+          kind, gradeId: src.gradeId, grade: src.grade, factor: src.factor,
+          deptId: row ? row.deptId : null, dept: row ? row.dept : "All departments",
+        })}
+      >
+        {children}
+      </button>
+    );
+  };
   const gradeTotals = useMemo(
     () => gradeGroups.reduce((t, g) => ({ rej: t.rej + g.rej, lkg: t.lkg + g.lkg, wst: t.wst + g.wst, cost: t.cost + g.cost }), { rej: 0, lkg: 0, wst: 0, cost: 0 }),
     [gradeGroups],
@@ -818,22 +841,22 @@ export default function RejectionsAnalyticsPage() {
                       <TableRow className="bg-muted/50 font-semibold hover:bg-muted/50">
                         <TableCell>{g.grade}<span className="ml-2 text-xs font-normal text-muted-foreground">{g.rows.length} department{g.rows.length > 1 ? "s" : ""}</span></TableCell>
                         <TableCell className="text-right text-muted-foreground">—</TableCell>
-                        <TableCell className="text-right">{g.rej ? g.rej.toLocaleString() : "—"}</TableCell>
+                        <TableCell className="text-right">{g.rej ? <QtyLink kind="rejection" grp={g}>{g.rej.toLocaleString()}</QtyLink> : "—"}</TableCell>
                         <TableCell className="text-right text-muted-foreground">—</TableCell>
-                        <TableCell className="text-right">{g.lkg ? g.lkg.toLocaleString() : "—"}</TableCell>
+                        <TableCell className="text-right">{g.lkg ? <QtyLink kind="leakage" grp={g}>{g.lkg.toLocaleString()}</QtyLink> : "—"}</TableCell>
                         <TableCell className="text-right text-muted-foreground">—</TableCell>
-                        <TableCell className="text-right">{g.wst ? g.wst.toLocaleString() : "—"}</TableCell>
+                        <TableCell className="text-right">{g.wst ? <QtyLink kind="wastage" grp={g}>{g.wst.toLocaleString()}</QtyLink> : "—"}</TableCell>
                         <TableCell className="text-right">{rs(g.cost)}</TableCell>
                       </TableRow>
                       {g.rows.map((r) => (
                         <TableRow key={`${g.grade}-${r.deptId}`}>
                           <TableCell className="pl-8 font-medium">{r.dept}</TableCell>
-                          <TableCell className="text-right">{r.produced === null ? <span className="text-muted-foreground" title="No production booked for this grade in this department">—</span> : Math.round(r.produced).toLocaleString()}</TableCell>
-                          <TableCell className="text-right">{r.rej ? r.rej.toLocaleString() : <span className="text-muted-foreground">—</span>}</TableCell>
+                          <TableCell className="text-right">{r.produced === null ? <span className="text-muted-foreground" title="No production booked for this grade in this department">—</span> : <QtyLink kind="produced" row={r}>{Math.round(r.produced).toLocaleString()}</QtyLink>}</TableCell>
+                          <TableCell className="text-right">{r.rej ? <QtyLink kind="rejection" row={r}>{r.rej.toLocaleString()}</QtyLink> : <span className="text-muted-foreground">—</span>}</TableCell>
                           <TableCell className={`text-right ${r.rejPct === null ? "text-muted-foreground" : pctClass(r.rejPct)}`}>{r.rejPct === null ? "—" : fmtPct(r.rejPct)}</TableCell>
-                          <TableCell className="text-right">{r.lkg ? r.lkg.toLocaleString() : <span className="text-muted-foreground">—</span>}</TableCell>
+                          <TableCell className="text-right">{r.lkg ? <QtyLink kind="leakage" row={r}>{r.lkg.toLocaleString()}</QtyLink> : <span className="text-muted-foreground">—</span>}</TableCell>
                           <TableCell className={`text-right ${r.lkgPct === null ? "text-muted-foreground" : pctClass(r.lkgPct)}`}>{r.lkgPct === null ? "—" : fmtPct(r.lkgPct)}</TableCell>
-                          <TableCell className="text-right">{r.wst ? r.wst.toLocaleString() : <span className="text-muted-foreground">—</span>}</TableCell>
+                          <TableCell className="text-right">{r.wst ? <QtyLink kind="wastage" row={r}>{r.wst.toLocaleString()}</QtyLink> : <span className="text-muted-foreground">—</span>}</TableCell>
                           <TableCell className="text-right">{rs(r.cost)}</TableCell>
                         </TableRow>
                       ))}
@@ -897,6 +920,19 @@ export default function RejectionsAnalyticsPage() {
         records={selectedMat?.kind === "rejection" ? rejections : selectedMat?.kind === "wastage" ? wastages : leakages}
         reasonMap={reasonMap}
         deptMap={deptMap}
+        dateLabel={`${fromDate} – ${toDate}${deptFilter !== "all" ? ` · ${deptMap[deptFilter] || "Department"}` : " · All departments"}`}
+      />
+      <GradeBreakupSheet
+        selected={breakup}
+        onClose={() => setBreakup(null)}
+        onSelect={setBreakup}
+        records={{ rejection: rejections, leakage: leakages, wastage: wastages }}
+        matGrade={matGrade}
+        matMap={matMap}
+        deptMap={deptMap}
+        reasonMap={reasonMap}
+        fromDate={fromDate}
+        toDate={toDate}
         dateLabel={`${fromDate} – ${toDate}${deptFilter !== "all" ? ` · ${deptMap[deptFilter] || "Department"}` : " · All departments"}`}
       />
     </ERPLayout>
