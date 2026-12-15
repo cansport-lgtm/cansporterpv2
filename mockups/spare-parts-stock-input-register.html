@@ -1,0 +1,74 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Spare Parts Stock Input Register (mockup)</title><style>
+body{font-family:Inter,system-ui,sans-serif;background:#f6f7fb;margin:0;padding:24px;color:#111827;font-size:13px}
+h1{margin:0 0 2px;font-size:22px}.sub{color:#6b7280;margin-bottom:16px}
+.card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 1px 3px #0001}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}
+.kpi .l{color:#6b7280;font-size:12px}.kpi .v{font-size:22px;font-weight:700;margin-top:4px}.kpi .s{font-size:11px;color:#6b7280;margin-top:2px}
+.kpi.g{background:linear-gradient(135deg,#6366f11a,#8b5cf60d);border:1px solid #6366f133}
+.filters{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center}
+.filters span{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:7px 12px}
+.filters .btn{background:#4f46e5;color:#fff;border-color:#4f46e5}.filters .on{background:#eef2ff;border-color:#6366f1;color:#4338ca;font-weight:600}
+.chart{display:flex;gap:18px;align-items:flex-end;height:130px;padding-top:6px}
+.col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:11px}
+.col .b{width:100%;max-width:70px;background:#6366f1;border-radius:4px 4px 0 0;min-height:3px}.col span{color:#6b7280}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;color:#6b7280;font-weight:500;padding:10px 8px;border-bottom:1px solid #e5e7eb;font-size:12px;white-space:nowrap}
+td{padding:8px;border-bottom:1px solid #f1f5f9;vertical-align:middle}
+.num{text-align:right;font-variant-numeric:tabular-nums}th.num{text-align:right}
+tr.dh td{background:#f1f5ff;border-top:1px solid #dbe4ff}
+.mono{font-family:ui-monospace,monospace;font-size:12px}.muted{color:#6b7280;font-size:11px}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:11px;font-weight:600;white-space:nowrap}
+tfoot td{font-weight:700;border-top:2px solid #e5e7eb;background:#f9fafb}
+.note{margin-top:16px;padding:12px 16px;background:#fff;border-left:4px solid #6366f1;border-radius:6px;line-height:1.7}
+.new{border:2px dashed #6366f1;background:#eef2ff;border-radius:12px;padding:14px;margin-top:16px}
+.f{display:inline-block;border:1px solid #c7d2fe;background:#fff;border-radius:6px;padding:5px 10px;margin:3px 4px 3px 0;font-size:12px}
+</style></head><body>
+<h1>Spare Parts Stock Input Register</h1>
+<div class="sub">Maintenance › Spare Parts › Stock Input — <b>MOCKUP</b> (sample data). Stock <b>received</b> only — issues/consumption are excluded.</div>
+<div class="filters"><span>📅 From: <b>02 Jan 2026</b> (first entry)</span><span>To: <b>Today (15 Dec 2026)</b></span><span>Category: All ▾</span><span>Supplier: All ▾</span><span>Source: All ▾</span><span>🔍 Part / ref…</span>
+<span style="margin-left:auto">View:</span><span class="on">Date-wise</span><span>Month-wise</span><span>Part-wise</span><span class="btn">⬇ Export Excel</span><span>🖨 Print</span></div>
+<div class="kpis">
+<div class="card kpi g"><div class="l">Total stock input value</div><div class="v">Rs 454,160</div><div class="s">02 Jan – 15 Dec 2026</div></div>
+<div class="card kpi"><div class="l">Units received</div><div class="v">407</div><div class="s">14 lines · 7 receipt dates</div></div>
+<div class="card kpi"><div class="l">Parts received</div><div class="v">11</div><div class="s">distinct spare parts</div></div>
+<div class="card kpi"><div class="l">Largest single day</div><div class="v">Rs 198,200</div><div class="s">02 Jan 2026 (opening balance*)</div></div>
+</div>
+<div class="card" style="margin-bottom:12px"><b>Stock input value by month</b> <span class="muted">(Rs)</span><div class="chart"><div class="col"><div class="b" style="height:100%"></div><b>198k</b><span>Jan</span></div><div class="col"><div class="b" style="height:11%"></div><b>21k</b><span>Aug</span></div><div class="col"><div class="b" style="height:40%"></div><b>78k</b><span>Oct</span></div><div class="col"><div class="b" style="height:22%"></div><b>44k</b><span>Nov</span></div><div class="col"><div class="b" style="height:57%"></div><b>112k</b><span>Dec</span></div></div></div>
+<div class="card" style="padding:8px 12px;overflow-x:auto"><table>
+<tr><th style="width:10px"></th><th>Code</th><th>Part</th><th class="num">Qty in</th><th class="num">Unit cost</th><th class="num">Value (Rs)</th><th>Supplier</th><th>Reference</th><th>Source</th></tr>
+<tr class="dh"><td colspan="3"><b>15 Dec 2026</b> <span class="muted">Mon</span></td><td class="num muted">104 units</td><td></td><td class="num"><b>Rs 93,200</b></td><td colspan="3" class="muted">2 line(s)</td></tr>
+<tr><td></td><td class="mono">SP-0041</td><td>Hydraulic Oil ISO 68</td><td class="num">100 <span class="muted">ltr</span></td><td class="num">540</td><td class="num">54,000</td><td>Al-Noor Lubricants</td><td class="mono">PO-0412 / GRN-0291</td><td><span class="pill" style="background:#dcfce7;color:#166534">Purchase</span></td></tr>
+<tr><td></td><td class="mono">SP-0044</td><td>Grease EP-2 (16 kg)</td><td class="num">4 <span class="muted">pail</span></td><td class="num">9,800</td><td class="num">39,200</td><td>Al-Noor Lubricants</td><td class="mono">PO-0412 / GRN-0291</td><td><span class="pill" style="background:#dcfce7;color:#166534">Purchase</span></td></tr>
+<tr class="dh"><td colspan="3"><b>09 Dec 2026</b> <span class="muted">Tue</span></td><td class="num muted">5 units</td><td></td><td class="num"><b>Rs 19,000</b></td><td colspan="3" class="muted">1 line(s)</td></tr>
+<tr><td></td><td class="mono">SP-0035</td><td>Solenoid Valve 5/2 24V</td><td class="num">5 <span class="muted">pcs</span></td><td class="num">3,800</td><td class="num">19,000</td><td>Festo Pakistan</td><td class="mono">INV-88213</td><td><span class="pill" style="background:#dcfce7;color:#166534">Purchase</span></td></tr>
+<tr class="dh"><td colspan="3"><b>28 Nov 2026</b> <span class="muted">Fri</span></td><td class="num muted">12 units</td><td></td><td class="num"><b>Rs 39,500</b></td><td colspan="3" class="muted">2 line(s)</td></tr>
+<tr><td></td><td class="mono">SP-0034</td><td>Pneumatic Cylinder 63x100</td><td class="num">2 <span class="muted">pcs</span></td><td class="num">12,500</td><td class="num">25,000</td><td>Festo Pakistan</td><td class="mono">INV-87102</td><td><span class="pill" style="background:#dcfce7;color:#166534">Purchase</span></td></tr>
+<tr><td></td><td class="mono">SP-0063</td><td>Proximity Sensor M18 PNP</td><td class="num">10 <span class="muted">pcs</span></td><td class="num">1,450</td><td class="num">14,500</td><td>Electro Mart</td><td class="mono">INV-5521</td><td><span class="pill" style="background:#dcfce7;color:#166534">Purchase</span></td></tr>
+<tr class="dh"><td colspan="3"><b>14 Nov 2026</b> <span class="muted">Fri</span></td><td class="num muted">12 units</td><td></td><td class="num"><b>Rs 4,560</b></td><td colspan="3" class="muted">1 line(s)</td></tr>
+<tr><td></td><td class="mono">SP-0012</td><td>Bearing 6205-2RS</td><td class="num">12 <span class="muted">pcs</span></td><td class="num">380</td><td class="num">4,560</td><td>—</td><td class="mono">GP-000398 return</td><td><span class="pill" style="background:#e0e7ff;color:#3730a3">Gate pass return</span></td></tr>
+<tr class="dh"><td colspan="3"><b>02 Oct 2026</b> <span class="muted">Fri</span></td><td class="num muted">5 units</td><td></td><td class="num"><b>Rs 78,400</b></td><td colspan="3" class="muted">2 line(s)</td></tr>
+<tr><td></td><td class="mono">SP-0058</td><td>VFD 7.5 kW</td><td class="num">1 <span class="muted">pcs</span></td><td class="num">68,000</td><td class="num">68,000</td><td>Drive Tech</td><td class="mono">INV-3320</td><td><span class="pill" style="background:#dcfce7;color:#166534">Purchase</span></td></tr>
+<tr><td></td><td class="mono">SP-0052</td><td>Contactor 32A 3P</td><td class="num">4 <span class="muted">pcs</span></td><td class="num">2,600</td><td class="num">10,400</td><td>Electro Mart</td><td class="mono">INV-5390</td><td><span class="pill" style="background:#dcfce7;color:#166534">Purchase</span></td></tr>
+<tr class="dh"><td colspan="3"><b>20 Aug 2026</b> <span class="muted">Thu</span></td><td class="num muted">23 units</td><td></td><td class="num"><b>Rs 21,300</b></td><td colspan="3" class="muted">2 line(s)</td></tr>
+<tr><td></td><td class="mono">SP-0081</td><td>Gear Box Seal Kit</td><td class="num">3 <span class="muted">set</span></td><td class="num">1,900</td><td class="num">5,700</td><td>Local market</td><td class="mono">Cash memo</td><td><span class="pill" style="background:#dcfce7;color:#166534">Purchase</span></td></tr>
+<tr><td></td><td class="mono">SP-0074</td><td>Heater Band 220V 500W</td><td class="num">20 <span class="muted">pcs</span></td><td class="num">780</td><td class="num">15,600</td><td>Local market</td><td class="mono">Cash memo</td><td><span class="pill" style="background:#dcfce7;color:#166534">Purchase</span></td></tr>
+<tr class="dh"><td colspan="3"><b>02 Jan 2026</b> <span class="muted">Fri</span></td><td class="num muted">246 units</td><td></td><td class="num"><b>Rs 198,200</b></td><td colspan="3" class="muted">4 line(s)</td></tr>
+<tr><td></td><td class="mono">SP-0012</td><td>Bearing 6205-2RS</td><td class="num">30 <span class="muted">pcs</span></td><td class="num">380</td><td class="num">11,400</td><td>—</td><td class="mono">Opening balance</td><td><span class="pill" style="background:#f3f4f6;color:#4b5563">Opening balance*</span></td></tr>
+<tr><td></td><td class="mono">SP-0041</td><td>Hydraulic Oil ISO 68</td><td class="num">200 <span class="muted">ltr</span></td><td class="num">540</td><td class="num">108,000</td><td>—</td><td class="mono">Opening balance</td><td><span class="pill" style="background:#f3f4f6;color:#4b5563">Opening balance*</span></td></tr>
+<tr><td></td><td class="mono">SP-0021</td><td>V-Belt B-52</td><td class="num">15 <span class="muted">pcs</span></td><td class="num">720</td><td class="num">10,800</td><td>—</td><td class="mono">Opening balance</td><td><span class="pill" style="background:#f3f4f6;color:#4b5563">Opening balance*</span></td></tr>
+<tr><td></td><td class="mono">SP-0058</td><td>VFD 7.5 kW</td><td class="num">1 <span class="muted">pcs</span></td><td class="num">68,000</td><td class="num">68,000</td><td>—</td><td class="mono">Opening balance</td><td><span class="pill" style="background:#f3f4f6;color:#4b5563">Opening balance*</span></td></tr>
+
+<tfoot><tr><td colspan="3">Total · 14 lines</td><td class="num">407</td><td></td><td class="num">454,160</td><td colspan="3"></td></tr></tfoot></table>
+<div class="muted" style="padding:8px">Newest date first (toggle to oldest first). Each date has a subtotal row. *Opening balance = stock that existed before entries were recorded.</div></div>
+
+<div class="new"><b>+ New: "Stock In" entry (needed to capture input going forward)</b> — button on this page and on Spare Parts
+<div style="margin-top:6px"><span class="f">Date ▾ today</span><span class="f">Part ▾ (search)</span><span class="f">Quantity</span><span class="f">Unit cost (defaults to part's)</span><span class="f">Supplier</span><span class="f">Invoice / PO / GRN ref</span><span class="f">Remarks</span><span class="f" style="background:#4f46e5;color:#fff">Save → adds to stock</span></div></div>
+
+<div class="note"><b>⚠ Why a new entry is needed</b><br>
+• Today the system keeps <b>no record of stock received</b>. Stock only goes up when someone edits the quantity on the Spare Parts master (not dated, not logged) — the existing dashboard's "additions" only counts parts by the date the part was created.<br>
+• So the proposal is a small <code>spare_part_stock_in</code> table (date, part, qty, unit cost, supplier, ref, source) plus the Stock In entry above; saving it increases <code>current_stock</code> automatically (like Issues decrease it). This report reads from it.<br>
+• <b>History "from start":</b> back-fill one <i>Opening balance*</i> line per existing part, dated on the part's created date, with qty = current stock + everything issued so far (i.e. total received to date, reconstructed). Real dated receipts are recorded from go-live onward.<br>
+• Gate-pass returns of spare parts (if you want them counted as input) can appear automatically as source "Gate pass return".<br>
+• Page: <b>Maintenance → Stock Input Register</b>; date-wise default, plus month-wise and part-wise views, Excel export, print, mobile card layout like the valuation page.<br>
+<b>Questions:</b> (1) OK to add the Stock In entry + back-fill opening balances as described? (2) Count gate-pass returns as input? (3) Should editing stock on the Spare Parts master be replaced by Stock In / Adjustment entries so everything is traceable? (4) Any extra fields — supplier, invoice no., PO/GRN link?</div>
+</body></html>
