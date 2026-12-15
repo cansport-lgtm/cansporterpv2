@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { supabase } from "@/integrations/supabase/client";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
 const WINDOW_DAYS = 90;
@@ -89,6 +90,7 @@ async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ da
 }
 
 export default function SparePartsInventoryValuationPage() {
+  const isMobile = useIsMobile();
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<PartRow[]>([]);
   const [search, setSearch] = useState("");
@@ -257,38 +259,38 @@ export default function SparePartsInventoryValuationPage() {
     <ERPLayout>
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 print:hidden">
         <PageHeader title="Spare Parts Inventory & Valuation" description="Current stock with value, usage and reorder status — highest value first" />
-        <div className="flex gap-2">
+        <div className="flex gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
           <Button onClick={exportExcel} disabled={!visible.length}><Download className="h-4 w-4 mr-2" />Export Excel</Button>
           <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4 mr-2" />Print</Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-4">
-        <Card className="bg-gradient-to-br from-indigo-500/10 to-violet-500/5 border-indigo-500/20">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4 mb-4">
+        <Card className="col-span-2 md:col-span-1 bg-gradient-to-br from-indigo-500/10 to-violet-500/5 border-indigo-500/20">
           <CardContent className="p-4">
             <p className="text-xs text-muted-foreground">Total stock value</p>
-            <p className="text-2xl font-bold mt-1">Rs {money(totals.totalValue)}</p>
+            <p className="text-xl sm:text-2xl font-bold mt-1">Rs {money(totals.totalValue)}</p>
             <p className="text-xs text-muted-foreground mt-0.5">{rows.length} active parts · at current unit cost</p>
           </CardContent>
         </Card>
-        <Card><CardContent className="p-4">
+        <Card className="min-w-0"><CardContent className="p-3 sm:p-4">
           <p className="text-xs text-muted-foreground">Parts in stock</p>
-          <p className="text-2xl font-bold mt-1">{totals.inStock} / {rows.length}</p>
+          <p className="text-xl sm:text-2xl font-bold mt-1">{totals.inStock} / {rows.length}</p>
           <p className="text-xs text-muted-foreground mt-0.5">{money(totals.units)} units on hand</p>
         </CardContent></Card>
-        <Card><CardContent className="p-4">
+        <Card className="min-w-0"><CardContent className="p-3 sm:p-4">
           <p className="text-xs text-muted-foreground">Low stock (≤ min)</p>
-          <p className="text-2xl font-bold mt-1 text-amber-600">{totals.low}</p>
+          <p className="text-xl sm:text-2xl font-bold mt-1 text-amber-600">{totals.low}</p>
           <p className="text-xs text-muted-foreground mt-0.5">Reorder value ≈ Rs {money(totals.reorderValue)}</p>
         </CardContent></Card>
-        <Card><CardContent className="p-4">
+        <Card className="min-w-0"><CardContent className="p-3 sm:p-4">
           <p className="text-xs text-muted-foreground">Out of stock</p>
-          <p className="text-2xl font-bold mt-1 text-red-600">{totals.out}</p>
+          <p className="text-xl sm:text-2xl font-bold mt-1 text-red-600">{totals.out}</p>
           <p className="text-xs text-muted-foreground mt-0.5">{totals.outUsed} used in last {WINDOW_DAYS} days</p>
         </CardContent></Card>
-        <Card><CardContent className="p-4">
+        <Card className="min-w-0"><CardContent className="p-3 sm:p-4">
           <p className="text-xs text-muted-foreground">Slow / dead stock value</p>
-          <p className="text-2xl font-bold mt-1 text-muted-foreground">Rs {money(totals.deadValue)}</p>
+          <p className="text-xl sm:text-2xl font-bold mt-1 text-muted-foreground">Rs {money(totals.deadValue)}</p>
           <p className="text-xs text-muted-foreground mt-0.5">
             {totals.totalValue ? Math.round((totals.deadValue / totals.totalValue) * 100) : 0}% of total · no issue in {WINDOW_DAYS}d
           </p>
@@ -307,7 +309,7 @@ export default function SparePartsInventoryValuationPage() {
           <CardContent className="space-y-2">
             {byCategory.length === 0 && <p className="text-sm text-muted-foreground">No data</p>}
             {byCategory.map(([name, v]) => (
-              <div key={name} className="grid grid-cols-[130px_1fr_90px] gap-2 items-center text-sm">
+              <div key={name} className="grid grid-cols-[96px_1fr_64px] sm:grid-cols-[130px_1fr_90px] gap-2 items-center text-sm">
                 <span className="truncate" title={name}>{name}</span>
                 <div className="h-2.5 rounded bg-indigo-100"><div className="h-2.5 rounded bg-indigo-500" style={{ width: `${(v / maxCat) * 100}%` }} /></div>
                 <span className="text-right font-medium">{money(v)}</span>
@@ -329,28 +331,39 @@ export default function SparePartsInventoryValuationPage() {
         </Card>
       </div>
 
-      <div className="flex flex-wrap gap-2 mb-3 print:hidden">
-        <div className="relative w-full sm:w-64">
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mb-3 print:hidden">
+        <div className="relative col-span-2 w-full sm:w-64">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input className="pl-8" placeholder="Search code / name…" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <FilterSelect value={category} onChange={setCategory} label="Category" options={categories} />
         <FilterSelect value={location} onChange={setLocation} label="Location" options={locations} />
-        <FilterSelect value={abc} onChange={setAbc} label="ABC" options={["A", "B", "C"]} width="w-[110px]" />
+        <FilterSelect value={abc} onChange={setAbc} label="ABC" options={["A", "B", "C"]} width="w-full sm:w-[110px]" />
       </div>
-      <div className="flex flex-wrap gap-2 mb-3 print:hidden">
+      <div className="flex gap-2 mb-3 overflow-x-auto sm:flex-wrap pb-1 print:hidden">
         {chips.map((c) => (
           <button
             key={c.id}
             type="button"
             onClick={() => setChip(c.id)}
-            className={cn("rounded-full border px-3 py-1 text-xs bg-card", chip === c.id && "bg-indigo-50 border-indigo-500 text-indigo-700 font-semibold")}
+            className={cn("shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 sm:py-1 text-xs bg-card", chip === c.id && "bg-indigo-50 border-indigo-500 text-indigo-700 font-semibold")}
           >
             {c.label} ({c.count})
           </button>
         ))}
       </div>
 
+      {isMobile ? (
+        <MobileList
+          loading={loading}
+          visible={visible}
+          visibleTotals={visibleTotals}
+          sortKey={sortKey}
+          sortDir={sortDir}
+          onSortKey={(k) => { setSortKey(k); setSortDir(k === "code" || k === "name" ? "asc" : "desc"); }}
+          onToggleDir={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+        />
+      ) : (
       <div className="rounded-lg border bg-card overflow-x-auto">
         <Table>
           <TableHeader>
@@ -413,14 +426,15 @@ export default function SparePartsInventoryValuationPage() {
           )}
         </Table>
       </div>
+      )}
     </ERPLayout>
   );
 }
 
-function FilterSelect({ value, onChange, label, options, width = "w-[170px]" }: { value: string; onChange: (v: string) => void; label: string; options: string[]; width?: string }) {
+function FilterSelect({ value, onChange, label, options, width = "w-full sm:w-[170px]" }: { value: string; onChange: (v: string) => void; label: string; options: string[]; width?: string }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className={width}><SelectValue placeholder={label} /></SelectTrigger>
+      <SelectTrigger className={cn("min-w-0", width)}><SelectValue placeholder={label} /></SelectTrigger>
       <SelectContent>
         <SelectItem value="all">{label}: All</SelectItem>
         {options.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
@@ -470,4 +484,106 @@ function build(parts: PartRecord[], issues: IssueRecord[]): PartRow[] {
     r.abc = r.cost === null || r.value === 0 ? "C" : before < 0.7 ? "A" : before < 0.9 ? "B" : "C";
   });
   return list;
+}
+
+const SORT_LABELS: Record<SortKey, string> = {
+  value: "Stock value",
+  code: "Code",
+  name: "Name",
+  stock: "In stock",
+  cost: "Unit cost",
+  issued: `Issued ${WINDOW_DAYS}d`,
+  cover: "Days of cover",
+  last: "Last issued",
+};
+
+function MobileList({
+  loading, visible, visibleTotals, sortKey, sortDir, onSortKey, onToggleDir,
+}: {
+  loading: boolean;
+  visible: PartRow[];
+  visibleTotals: { value: number; issued: number };
+  sortKey: SortKey;
+  sortDir: "asc" | "desc";
+  onSortKey: (k: SortKey) => void;
+  onToggleDir: () => void;
+}) {
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2 items-center">
+        <span className="text-xs text-muted-foreground shrink-0">Sort by</span>
+        <Select value={sortKey} onValueChange={(v) => onSortKey(v as SortKey)}>
+          <SelectTrigger className="min-w-0 flex-1"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => <SelectItem key={k} value={k}>{SORT_LABELS[k]}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Button variant="outline" size="icon" onClick={onToggleDir} aria-label="Toggle sort direction">
+          {sortDir === "asc" ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
+        </Button>
+      </div>
+
+      {loading && <div className="rounded-lg border bg-card px-4 py-8 text-center text-sm text-muted-foreground">Loading…</div>}
+      {!loading && visible.length === 0 && (
+        <div className="rounded-lg border bg-card px-4 py-8 text-center text-sm text-muted-foreground">No spare parts match the filters</div>
+      )}
+
+      {visible.map((r) => (
+        <div
+          key={r.id}
+          className={cn("rounded-xl border bg-card p-3 shadow-xs", (r.status === "out" || r.status === "low") && "bg-amber-50/70 dark:bg-amber-500/10")}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span>#{r.rank}</span>
+                <span className="font-mono">{r.code}</span>
+                <span className={cn("inline-block w-5 text-center rounded font-bold", ABC_CLS[r.abc])}>{r.abc}</span>
+              </div>
+              <div className="font-semibold break-words">{r.name}</div>
+              <div className="text-xs text-muted-foreground break-words">
+                {[r.category, r.location].filter(Boolean).join(" · ") || "-"}
+              </div>
+            </div>
+            <Badge className={cn("text-white whitespace-nowrap shrink-0", STATUS_META[r.status].cls)}>{STATUS_META[r.status].label}</Badge>
+          </div>
+
+          <div className="mt-3 flex items-end justify-between border-t pt-2">
+            <div>
+              <div className="text-[11px] uppercase tracking-wider text-muted-foreground">Stock value</div>
+              <div className="text-lg font-bold tabular-nums">Rs {money(r.value)}</div>
+            </div>
+            <div className="text-right text-xs text-muted-foreground">
+              {r.cost === null ? <span className="text-amber-700">cost missing</span> : `${r.cumPct}% cumulative`}
+            </div>
+          </div>
+
+          <dl className="mt-2 grid grid-cols-3 gap-x-2 gap-y-2 text-sm">
+            <Metric label="In stock" value={<>{r.stock.toLocaleString()} <span className="text-xs text-muted-foreground">{r.uom}</span></>} />
+            <Metric label="Min" value={r.min} />
+            <Metric label="Unit cost" value={r.cost === null ? "-" : money(r.cost)} />
+            <Metric label={`Issued ${WINDOW_DAYS}d`} value={r.issued90} />
+            <Metric label="Cover" value={r.stock === 0 ? "—" : r.cover === null ? "∞" : `${r.cover.toLocaleString()} d`} />
+            <Metric label="Last issued" value={r.lastIssued ? format(parseISO(r.lastIssued), "dd MMM yy") : "—"} />
+          </dl>
+        </div>
+      ))}
+
+      {visible.length > 0 && (
+        <div className="rounded-xl border bg-muted/40 p-3 text-sm flex justify-between font-bold">
+          <span>Total ({visible.length} parts)</span>
+          <span className="tabular-nums">Rs {money(visibleTotals.value)}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</dt>
+      <dd className="tabular-nums break-words">{value}</dd>
+    </div>
+  );
 }
