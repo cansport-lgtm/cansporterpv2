@@ -16199,6 +16199,72 @@ export type Database = {
           },
         ]
       }
+      spare_part_stock_in: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          entry_date: string
+          entry_number: string
+          grn_number: string | null
+          id: string
+          invoice_no: string | null
+          po_number: string | null
+          quantity: number
+          remarks: string | null
+          source: string
+          spare_part_id: string
+          supplier: string | null
+          unit_cost: number | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          entry_date?: string
+          entry_number?: string
+          grn_number?: string | null
+          id?: string
+          invoice_no?: string | null
+          po_number?: string | null
+          quantity: number
+          remarks?: string | null
+          source?: string
+          spare_part_id: string
+          supplier?: string | null
+          unit_cost?: number | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          entry_date?: string
+          entry_number?: string
+          grn_number?: string | null
+          id?: string
+          invoice_no?: string | null
+          po_number?: string | null
+          quantity?: number
+          remarks?: string | null
+          source?: string
+          spare_part_id?: string
+          supplier?: string | null
+          unit_cost?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "spare_part_stock_in_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "app_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spare_part_stock_in_spare_part_id_fkey"
+            columns: ["spare_part_id"]
+            isOneToOne: false
+            referencedRelation: "spare_parts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       spare_parts: {
         Row: {
           category: string | null
@@ -16890,6 +16956,24 @@ export type Database = {
       }
     }
     Views: {
+      spare_part_stock_in_register: {
+        Row: {
+          created_at: string | null
+          entry_date: string | null
+          grn_number: string | null
+          invoice_no: string | null
+          po_number: string | null
+          quantity: number | null
+          reference: string | null
+          remarks: string | null
+          row_id: string | null
+          source: string | null
+          spare_part_id: string | null
+          supplier: string | null
+          unit_cost: number | null
+        }
+        Relationships: []
+      }
       v_consumption_grn_receipts: {
         Row: {
           grn_count: number | null

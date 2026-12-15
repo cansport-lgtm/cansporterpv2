@@ -12,7 +12,9 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Search, Pencil, Package, AlertTriangle, Trash2 } from "lucide-react";
+import { Search, Pencil, Package, AlertTriangle, Trash2, PackagePlus, ClipboardList } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { StockInDialog } from "@/components/maintenance/StockInDialog";
 import { useAuth } from "@/contexts/AuthContext";
 
 interface SparePart {
@@ -31,6 +33,9 @@ interface SparePart {
 
 export default function SparePartsPage() {
   const { hasRole } = useAuth();
+  const navigate = useNavigate();
+  const [stockInPartId, setStockInPartId] = useState<string | null>(null);
+  const [stockInOpen, setStockInOpen] = useState(false);
   const canManage = hasRole('super_admin') || hasRole('maintenance_manager') || hasRole('manager');
   const [parts, setParts] = useState<SparePart[]>([]);
   const [loading, setLoading] = useState(true);
@@ -92,7 +97,7 @@ export default function SparePartsPage() {
             category: formData.category || null,
             unit_of_measure: formData.unit_of_measure || null,
             minimum_stock: formData.minimum_stock,
-            current_stock: formData.current_stock,
+            // Stock quantity is changed only through Stock In entries.
             unit_cost: formData.unit_cost ? parseFloat(formData.unit_cost) : null,
             location: formData.location || null,
             updated_at: new Date().toISOString(),
@@ -102,7 +107,7 @@ export default function SparePartsPage() {
         if (error) throw error;
         toast.success("Spare part updated");
       } else {
-        const { error } = await supabase.from("spare_parts").insert({
+        const { data: created, error } = await supabase.from("spare_parts").insert({
           // Blank code: the database assigns the next one (trg_00_auto_code).
           code: "",
           name: formData.name,
@@ -110,12 +115,23 @@ export default function SparePartsPage() {
           category: formData.category || null,
           unit_of_measure: formData.unit_of_measure || null,
           minimum_stock: formData.minimum_stock,
-          current_stock: formData.current_stock,
+          current_stock: 0,
           unit_cost: formData.unit_cost ? parseFloat(formData.unit_cost) : null,
           location: formData.location || null,
-        });
+        }).select("id").single();
 
         if (error) throw error;
+        // Opening stock goes in as a dated Stock In entry so it shows in the register.
+        if (created && formData.current_stock > 0) {
+          const { error: siError } = await supabase.from("spare_part_stock_in").insert({
+            spare_part_id: created.id,
+            quantity: formData.current_stock,
+            unit_cost: formData.unit_cost ? parseFloat(formData.unit_cost) : null,
+            source: "opening_balance",
+            remarks: "Opening stock when the part was created",
+          });
+          if (siError) throw siError;
+        }
         toast.success("Spare part created");
       }
 
@@ -231,6 +247,9 @@ export default function SparePartsPage() {
     { key: "unit_cost", header: "Unit Cost", render: (row: SparePart) => (row.unit_cost ? `Rs. ${row.unit_cost.toFixed(2)}` : "-") },
     ...(canManage ? [{ key: "id", header: "Actions", render: (row: SparePart) => (
         <div className="flex items-center gap-1">
+          <Button variant="ghost" size="icon" title="Stock In" onClick={() => { setStockInPartId(row.id); setStockInOpen(true); }}>
+            <PackagePlus className="h-4 w-4 text-green-600" />
+          </Button>
           <Button variant="ghost" size="icon" onClick={() => openEditDialog(row)}>
             <Pencil className="h-4 w-4" />
           </Button>
@@ -253,7 +272,18 @@ export default function SparePartsPage() {
           label: "Add Spare Part",
           onClick: () => { resetForm(); setIsDialogOpen(true); },
         }}
-      />
+      >
+        {canManage && (
+          <Button variant="outline" onClick={() => { setStockInPartId(null); setStockInOpen(true); }}>
+            <PackagePlus className="h-4 w-4 mr-2" />Stock In
+          </Button>
+        )}
+        <Button variant="outline" onClick={() => navigate("/maintenance/stock-input")}>
+          <ClipboardList className="h-4 w-4 mr-2" />Stock Input Register
+        </Button>
+      </PageHeader>
+
+      <StockInDialog open={stockInOpen} onOpenChange={setStockInOpen} defaultPartId={stockInPartId} onSaved={fetchData} />
 
       {lowStockCount > 0 && (
         <div className="mb-4 p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg flex items-center gap-3">
@@ -362,13 +392,17 @@ export default function SparePartsPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <Label>Current Stock</Label>
+                <Label>{editingPart ? "Current Stock" : "Opening Stock"}</Label>
                 <Input
                   type="number"
                   value={formData.current_stock}
                   onChange={(e) => setFormData({ ...formData, current_stock: parseInt(e.target.value) || 0 })}
                   min={0}
+                  disabled={!!editingPart}
                 />
+                {editingPart && (
+                  <p className="text-[11px] text-muted-foreground mt-1">Change stock with the Stock In button.</p>
+                )}
               </div>
               <div>
                 <Label>Minimum Stock</Label>
