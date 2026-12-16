@@ -49,6 +49,17 @@ export default function SalesReturnsPage() {
 
   // Create form
   const [dispatchId, setDispatchId] = useState("");
+  // Search box above the dispatch picker. The number is matched on the server
+  // (so old dispatches beyond the newest-200 window can still be found); the
+  // customer name is matched on whatever was loaded.
+  const [dispatchSearch, setDispatchSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  // Keep the chosen dispatch even if a later search no longer lists it.
+  const [pickedDispatch, setPickedDispatch] = useState<any>(null);
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(dispatchSearch.trim()), 300);
+    return () => clearTimeout(t);
+  }, [dispatchSearch]);
   // For a dispatch that carries goods for several customers (each billed on
   // its own invoice), the return is made per customer: pick one here.
   const [pickedCustomerId, setPickedCustomerId] = useState("");
@@ -86,9 +97,9 @@ export default function SalesReturnsPage() {
   };
 
   const { data: dispatches } = useQuery({
-    queryKey: ["sales-returns-dispatches"],
+    queryKey: ["sales-returns-dispatches", debouncedSearch],
     queryFn: async () => {
-      const { data, error } = await sb
+      let q = sb
         .from("sales_dispatches")
         .select(`
           id, dispatch_number, dispatch_date,
@@ -101,6 +112,11 @@ export default function SalesReturnsPage() {
         .eq("sales_segment", "domestic")
         .order("dispatch_date", { ascending: false })
         .limit(200);
+      if (debouncedSearch) {
+        // strip characters that would break the PostgREST filter syntax
+        q = q.ilike("dispatch_number", `%${debouncedSearch.replace(/[%,()*]/g, "")}%`);
+      }
+      const { data, error } = await q;
       if (error) throw error;
       return (data || []).map((d: any) => ({ ...d, customers: customersFromItems(d.items || []) }));
     },
@@ -159,7 +175,14 @@ export default function SalesReturnsPage() {
     })();
   }, [dispatchId, pickedCustomerId]);
 
-  const selectedDispatch = dispatches?.find((d: any) => d.id === dispatchId);
+  const selectedDispatch = dispatches?.find((d: any) => d.id === dispatchId)
+    ?? (pickedDispatch?.id === dispatchId ? pickedDispatch : undefined);
+  const searchLower = dispatchSearch.trim().toLowerCase();
+  const visibleDispatches = (dispatches || []).filter((d: any) =>
+    !searchLower ||
+    String(d.dispatch_number || "").toLowerCase().includes(searchLower) ||
+    (d.customers || []).some((c: any) => String(c.name || "").toLowerCase().includes(searchLower)),
+  );
   const dispatchCustomers = selectedDispatch?.customers as { id: string; name: string }[] | undefined;
   const multiCustomer = (dispatchCustomers?.length || 0) > 1;
   const customerId = multiCustomer
@@ -258,6 +281,8 @@ export default function SalesReturnsPage() {
       });
       setCreateOpen(false);
       setDispatchId("");
+      setPickedDispatch(null);
+      setDispatchSearch("");
       setPickedCustomerId("");
       setReason("Damaged");
       setNotes("");
@@ -351,10 +376,23 @@ export default function SalesReturnsPage() {
           <div className="space-y-3">
             <div>
               <Label>Original Dispatch *</Label>
-              <Select value={dispatchId} onValueChange={(v) => { setDispatchId(v); setPickedCustomerId(""); }}>
+              <Input
+                value={dispatchSearch}
+                onChange={(e) => setDispatchSearch(e.target.value)}
+                placeholder="Search by dispatch number (any age) or customer name…"
+                className="mb-2"
+              />
+              <Select value={dispatchId} onValueChange={(v) => {
+                setDispatchId(v);
+                setPickedCustomerId("");
+                setPickedDispatch((dispatches || []).find((d: any) => d.id === v) ?? null);
+              }}>
                 <SelectTrigger><SelectValue placeholder="Pick a dispatch to return from" /></SelectTrigger>
                 <SelectContent className="max-h-[300px]">
-                  {dispatches?.map((d: any) => {
+                  {visibleDispatches.length === 0 && (
+                    <div className="px-2 py-3 text-xs text-muted-foreground">No dispatches match.</div>
+                  )}
+                  {visibleDispatches.map((d: any) => {
                     const cust = d.customers?.[0]?.name;
                     const more = (d.customers?.length || 0) > 1 ? ` +${d.customers.length - 1} more` : "";
                     return (
