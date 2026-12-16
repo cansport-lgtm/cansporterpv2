@@ -609,6 +609,8 @@ for (const r of ['sales_order_manager', 'dispatch_operator'] as const) {
 // page only. The rest of Planning stays closed to them (the sidebar shows just this entry).
 ROLE_MODULE_ACCESS['production_officer'].push('planning');
 ROLE_ROUTE_RESTRICTIONS['production_officer'].push('/planning/dispatch-plan');
+// Private Label Job Orders: the Production Officer may open, create and edit them too.
+ROLE_ROUTE_RESTRICTIONS['production_officer'].push('/planning/private-label-job-orders');
 // Daily Closing Report: the Production Officer submits it and the Production Manager approves it
 // (the database lets a different person approve). Each gets that one Planning page only.
 ROLE_ROUTE_RESTRICTIONS['production_officer'].push('/planning/closing-report');
