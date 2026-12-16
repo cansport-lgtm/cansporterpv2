@@ -525,6 +525,7 @@ const navigationItems: NavItem[] = [
       { title: "SIM Bills", href: "/facilities/sims/bills" },
       { title: "Equipment Register", href: "/facilities/equipment" },
       { title: "Equipment Tickets", href: "/facilities/equipment/tickets" },
+      { title: "Manual Forms", href: "/facilities/forms", allowedRoles: ["super_admin", "facilities_manager", "facilities_officer", "facilities_viewer"] },
       { title: "Settings", href: "/facilities/settings", superAdminOnly: true },
     ],
   },

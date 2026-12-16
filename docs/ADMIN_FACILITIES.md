@@ -4,7 +4,8 @@ Sidebar group **Admin & Facilities** (module key `facilities`, routes
 `/facilities/...`) for the office administration work: the daily security
 camera check, office cleaning inspections, custody of office assets, the admin
 store and supply requests, employee SIM cards and the upkeep of office
-equipment. Plan and decisions: `docs/ADMIN_FACILITIES_PLAN.md`.
+equipment, and the **Manual Forms** library of print-and-fill forms
+(`docs/MANUAL_FORMS.md`). Plan and decisions: `docs/ADMIN_FACILITIES_PLAN.md`.
 
 Database: `supabase/migrations/20261110120000_facilities_roles.sql` (roles) and
 `20261110120100_facilities_core.sql` (settings, event log, helpers), then one
