@@ -465,6 +465,7 @@ import EquipmentPage from "./pages/facilities/equipment/EquipmentPage";
 import EquipmentTicketsPage from "./pages/facilities/equipment/EquipmentTicketsPage";
 import EquipmentTicketPage from "./pages/facilities/equipment/EquipmentTicketPage";
 import EquipmentTicketFormPage from "./pages/facilities/equipment/EquipmentTicketFormPage";
+import FormsLibraryPage from "./pages/facilities/forms/FormsLibraryPage";
 import DispatchPlannerDashboardPage from "./pages/dispatch-planner/DispatchPlannerDashboardPage";
 import DispatchPlannerBoardPage from "./pages/dispatch-planner/DispatchPlannerBoardPage";
 import DispatchPlannerPendingPage from "./pages/dispatch-planner/DispatchPlannerPendingPage";
@@ -1106,6 +1107,7 @@ const App = () => (
             <Route path="/facilities/equipment/tickets" element={<ProtectedRoute><EquipmentTicketsPage /></ProtectedRoute>} />
             <Route path="/facilities/equipment/tickets/new" element={<ProtectedRoute><EquipmentTicketFormPage /></ProtectedRoute>} />
             <Route path="/facilities/equipment/tickets/:id" element={<ProtectedRoute><EquipmentTicketPage /></ProtectedRoute>} />
+            <Route path="/facilities/forms" element={<ProtectedRoute><FormsLibraryPage /></ProtectedRoute>} />
             <Route path="/facilities/*" element={<ProtectedRoute><ComingSoon title="Admin & Facilities" /></ProtectedRoute>} />
             {/* Self service (every logged-in user; the database checks who may do what) */}
             <Route path="/my-supply-requests" element={<ProtectedRoute><MySupplyRequestsPage /></ProtectedRoute>} />
