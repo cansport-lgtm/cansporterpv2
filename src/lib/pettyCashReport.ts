@@ -9,7 +9,7 @@ export const LOCKED_STATUSES: ReportStatus[] = ["submitted", "verified", "approv
 export const isLocked = (s?: string | null) => LOCKED_STATUSES.includes((s ?? "draft") as ReportStatus);
 
 /** First day the workflow is tracked (earlier days keep the old behaviour). */
-export const PCR_START_DATE = "2026-12-16";
+export const PCR_START_DATE = "2026-12-14";
 
 export const REPORT_STATUS_UI: Record<ReportStatus, { label: string; cls: string }> = {
   draft: { label: "Draft", cls: "border-border bg-muted text-muted-foreground" },
