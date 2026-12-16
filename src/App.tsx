@@ -245,6 +245,7 @@ import AssetReconciliationPage from "./pages/fixed-assets/AssetReconciliationPag
 // Expense Management pages
 import ExpenseDashboard from "./pages/expenses/ExpenseDashboard";
 import PettyCashPage from "./pages/expenses/PettyCashPage";
+import PettyCashReviewPage from "./pages/expenses/PettyCashReviewPage";
 import TripFuelVouchersPage from "./pages/expenses/TripFuelVouchersPage";
 import HrTripFuelAnalysisPage from "./pages/hr/TripFuelAnalysisPage";
 import AccountingTripFuelAnalysisPage from "./pages/accounting/TripFuelAnalysisPage";
@@ -914,6 +915,7 @@ const App = () => (
             {/* Expense Management Routes */}
             <Route path="/expenses/dashboard" element={<ProtectedRoute><ExpenseDashboard /></ProtectedRoute>} />
             <Route path="/expenses/petty-cash" element={<ProtectedRoute><PettyCashPage /></ProtectedRoute>} />
+            <Route path="/expenses/petty-cash-review" element={<ProtectedRoute><PettyCashReviewPage /></ProtectedRoute>} />
             <Route path="/expenses/trip-fuel" element={<ProtectedRoute><TripFuelVouchersPage /></ProtectedRoute>} />
             <Route path="/expenses/general" element={<ProtectedRoute><GeneralExpensesPage /></ProtectedRoute>} />
             <Route path="/expenses/utilities" element={<ProtectedRoute><UtilityBillsPage /></ProtectedRoute>} />

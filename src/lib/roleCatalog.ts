@@ -919,6 +919,13 @@ export const ROLE_META: Record<AppRole, RoleMeta> = {
     description: "Access to Petty Cash page only with entry creation; pays staff trip fuel vouchers (Expenses → Trip Fuel Vouchers)",
     color: "bg-yellow-500/10 text-yellow-500 border-yellow-500/20",
   },
+  pettycash_verifier: {
+    module: "expenses",
+    label: "Pettycash Verifier",
+    tier: "special",
+    description: "Verifies the Petty Cash daily report after the handler submits it (Expenses → Petty Cash Review); view-only on Petty Cash. Super admin gives the final approval",
+    color: "bg-yellow-600/10 text-yellow-600 border-yellow-600/20",
+  },
 
   // fixed_assets
   fixed_assets_manager: {

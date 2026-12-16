@@ -96,6 +96,11 @@ export function RoleBasedRedirect() {
     return <Navigate to="/expenses/petty-cash" replace />;
   }
 
+  // Pettycash Verifier goes to the review queue
+  if (roles.some(r => (r.role as string) === 'pettycash_verifier')) {
+    return <Navigate to="/expenses/petty-cash-review" replace />;
+  }
+
   // Private Label Distributor goes to Private Label Sales Dashboard (view-only)
   if (roles.some(r => r.role === 'private_label_distributor')) {
     return <Navigate to="/sales/dashboard" replace />;

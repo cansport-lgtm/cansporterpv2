@@ -165,6 +165,13 @@ export function ProtectedRoute({
       }
     }
 
+    // For pettycash verifier, only petty cash (view) and the review queue
+    if (roles.some((r) => (r.role as string) === 'pettycash_verifier')) {
+      if (location.pathname !== '/expenses/petty-cash' && location.pathname !== '/expenses/petty-cash-review') {
+        return <Navigate to="/expenses/petty-cash-review" replace />;
+      }
+    }
+
     // For store operator, redirect back to stock closing page if accessing unauthorized page
     if (roles.some((r) => (r.role as string) === 'store_operator')) {
       if (

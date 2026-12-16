@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { format, parseISO, startOfDay } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -20,8 +21,13 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
-import { Plus, CalendarIcon, Check, X, Lock, Wallet, ArrowUpRight, ArrowDownLeft, RefreshCw, Pencil, Printer } from "lucide-react";
+import { Plus, CalendarIcon, Check, X, Lock, Wallet, ArrowUpRight, ArrowDownLeft, RefreshCw, Pencil, Printer, Send, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ACTION_LABEL, REPORT_STATUS_UI, isLocked, type ReportLogRow, type ReportStatus } from "@/lib/pettyCashReport";
+
+// New columns / tables / functions are not in the generated Supabase types yet.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as any;
 
 // Check if a date is today
 const isToday = (date: Date | string) => {
@@ -44,7 +50,12 @@ export default function PettyCashPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isClosingDialogOpen, setIsClosingDialogOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<any>(null);
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [searchParams] = useSearchParams();
+  const [selectedDate, setSelectedDate] = useState<Date>(() => {
+    const d = searchParams.get("date");
+    return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? parseISO(d) : new Date();
+  });
+  const [isSubmitDialogOpen, setIsSubmitDialogOpen] = useState(false);
 
   const [formData, setFormData] = useState({
     entry_type: "expense" as "expense" | "receipt" | "replenishment",
@@ -140,6 +151,40 @@ export default function PettyCashPage() {
     
     return balance;
   }, [effectiveOpeningBalance, entries]);
+
+  const reportStatus = ((todayFund as any)?.report_status ?? "draft") as ReportStatus;
+  const reportLocked = isLocked(reportStatus);
+  // Days before the workflow started ("legacy") keep the old per-entry approval.
+  const usesReportFlow = !!todayFund && reportStatus !== "legacy";
+
+  const { data: reportLog = [], refetch: refetchLog } = useQuery({
+    queryKey: ["petty-cash-report-log", todayFund?.id],
+    enabled: !!todayFund?.id && usesReportFlow,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("petty_cash_report_log")
+        .select("id, action, from_status, to_status, actor_role, remarks, created_at, actor:app_users!petty_cash_report_log_actor_id_fkey(full_name)")
+        .eq("fund_id", todayFund!.id)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as ReportLogRow[];
+    },
+  });
+
+  const submitReportMutation = useMutation({
+    mutationFn: async () => {
+      const { error } = await db.rpc("pcr_submit", { p_fund_id: todayFund!.id });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Report submitted for verification");
+      setIsSubmitDialogOpen(false);
+      refetchFund();
+      refetchEntries();
+      refetchLog();
+    },
+    onError: (error: any) => toast.error(error.message),
+  });
 
   // Open fund mutation
   const openFundMutation = useMutation({
@@ -338,12 +383,16 @@ export default function PettyCashPage() {
 
   // Check if user is pettycash_handler role
   const isPettycashHandler = hasRole('pettycash_handler');
+  // The verifier only looks at this page; they verify from Petty Cash Review.
+  const isVerifierOnly = hasRole('pettycash_verifier') && !hasRole('super_admin');
+  const canSubmitReport = !isVerifierOnly && (hasRole('super_admin') || isPettycashHandler || hasRole('expenses_manager') || hasRole('expenses_officer'));
 
   const isFundClosed = todayFund?.status === "closed";
   const isTodayOrPast = startOfDay(selectedDate) <= startOfDay(new Date());
 
   // Check if entry can be edited by current user
   const canEditEntry = (entry: any) => {
+    if (reportLocked || isVerifierOnly) return false;
     // If pettycash_handler, can only edit same-day entries
     if (isPettycashHandler) {
       return isToday(entry.entry_date);
@@ -353,7 +402,8 @@ export default function PettyCashPage() {
   };
 
   // Check if user can approve entries
-  const canApprove = !isPettycashHandler;
+  // On report-flow days the whole day is approved by the super admin from Petty Cash Review.
+  const canApprove = !isPettycashHandler && !isVerifierOnly && !usesReportFlow;
 
   // Group expenses by category for print report
   const getCategorizedExpenses = () => {
@@ -572,11 +622,18 @@ export default function PettyCashPage() {
           </Popover>
 
           {todayFund ? (
-            <Badge variant={isFundClosed ? "secondary" : "default"} className="text-sm py-1 px-3">
-              {isFundClosed ? <Lock className="h-3 w-3 mr-1" /> : <Wallet className="h-3 w-3 mr-1" />}
-              {isFundClosed ? "Fund Closed" : "Fund Open"}
-            </Badge>
-          ) : (
+            <>
+              <Badge variant={isFundClosed ? "secondary" : "default"} className="text-sm py-1 px-3">
+                {isFundClosed ? <Lock className="h-3 w-3 mr-1" /> : <Wallet className="h-3 w-3 mr-1" />}
+                {isFundClosed ? "Fund Closed" : "Fund Open"}
+              </Badge>
+              {usesReportFlow && (
+                <span className={cn("rounded-full border px-3 py-1 text-xs font-medium", REPORT_STATUS_UI[reportStatus].cls)}>
+                  Report: {REPORT_STATUS_UI[reportStatus].label}
+                </span>
+              )}
+            </>
+          ) : !isVerifierOnly ? (
             <Button 
               size="sm" 
               onClick={() => openFundMutation.mutate(0)}
@@ -584,7 +641,7 @@ export default function PettyCashPage() {
             >
               Open Fund
             </Button>
-          )}
+          ) : null}
         </div>
 
         <div className="flex gap-2">
@@ -594,7 +651,13 @@ export default function PettyCashPage() {
               Print Report
             </Button>
           )}
-          {todayFund && !isFundClosed && (
+          {todayFund && isFundClosed && usesReportFlow && canSubmitReport && (reportStatus === "draft" || reportStatus === "returned") && (
+            <Button onClick={() => setIsSubmitDialogOpen(true)} disabled={entries.length === 0}>
+              <Send className="mr-2 h-4 w-4" />
+              Submit for verification
+            </Button>
+          )}
+          {todayFund && !isFundClosed && !isVerifierOnly && (
             <>
               <Button onClick={() => setIsDialogOpen(true)}>
                 <Plus className="mr-2 h-4 w-4" />
@@ -607,6 +670,21 @@ export default function PettyCashPage() {
           )}
         </div>
       </div>
+
+      {reportStatus === "returned" && (todayFund as any)?.return_remarks && (
+        <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <Undo2 className="mt-0.5 h-4 w-4 shrink-0" />
+          <div>
+            <p className="font-medium">This report was returned. Fix the entries, close the day and submit again.</p>
+            <p>{(todayFund as any).return_remarks}</p>
+          </div>
+        </div>
+      )}
+      {reportLocked && (
+        <p className="flex items-center gap-2 rounded-lg border bg-muted/40 px-4 py-2 text-sm text-muted-foreground">
+          <Lock className="h-4 w-4" /> This day is {REPORT_STATUS_UI[reportStatus].label.toLowerCase()}. Entries are locked.
+        </p>
+      )}
 
       {/* Summary Cards */}
       <div className="grid gap-4 md:grid-cols-4">
@@ -739,6 +817,49 @@ export default function PettyCashPage() {
           </div>
         </CardContent>
       </Card>
+
+      {usesReportFlow && reportLog.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Report history</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ol className="space-y-3 text-sm">
+              {reportLog.map((l) => (
+                <li key={l.id} className="flex gap-3">
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />
+                  <div>
+                    <p className="font-medium">
+                      {ACTION_LABEL[l.action]} <span className="font-normal text-muted-foreground">by {l.actor?.full_name ?? "—"}</span>
+                    </p>
+                    <p className="text-xs text-muted-foreground">{format(new Date(l.created_at), "d MMM yyyy, h:mm a")}</p>
+                    {l.remarks && <p className="mt-0.5">{l.remarks}</p>}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </CardContent>
+        </Card>
+      )}
+
+      <Dialog open={isSubmitDialogOpen} onOpenChange={setIsSubmitDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Submit report for verification</DialogTitle>
+            <DialogDescription>
+              Once submitted, the entries for {format(selectedDate, "PPP")} are locked until the report is verified and approved, or returned to you.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1 text-sm">
+            <div className="flex justify-between"><span>Entries</span><span>{entries.length}</span></div>
+            <div className="flex justify-between"><span>Closing balance</span><span className="font-semibold">₹{runningBalance.toLocaleString()}</span></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsSubmitDialogOpen(false)}>Cancel</Button>
+            <Button onClick={() => submitReportMutation.mutate()} disabled={submitReportMutation.isPending}>Submit</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Add Entry Dialog/Drawer - Responsive */}
       {isMobile ? (

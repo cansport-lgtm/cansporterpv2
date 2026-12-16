@@ -2,10 +2,11 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { format, getDay, parseISO } from "date-fns";
-import { CalendarCheck, ChevronDown, ChevronUp, TriangleAlert } from "lucide-react";
+import { ArrowRight, CalendarCheck, ChevronDown, ChevronUp, TriangleAlert } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { PCR_START_DATE, inr, type PcrDay } from "@/lib/pettyCashReport";
 import { supabase } from "@/integrations/supabase/client";
 import {
   karachiDate,
@@ -22,7 +23,7 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
 
-type ReportKey = "loss" | "rw" | "key" | "closing" | "projects";
+type ReportKey = "loss" | "rw" | "key" | "closing" | "projects" | "petty";
 
 // Submissions are tracked from this day (the closing report uses its own start date setting).
 const TRACKING_START = "2026-11-27";
@@ -33,6 +34,7 @@ const REPORTS: { key: ReportKey; title: string; link: string }[] = [
   { key: "key", title: "Key material usage submission", link: "/consumption/key-raw-materials" },
   { key: "closing", title: "Daily closing report", link: "/planning/closing-report" },
   { key: "projects", title: "Projects daily work report", link: "/projects/daily-report" },
+  { key: "petty", title: "Petty cash daily report", link: "/expenses/petty-cash" },
 ];
 
 const HEALTH: Record<SubmissionHealth, { label: string; cls: string }> = {
@@ -100,7 +102,7 @@ function useSubmissionSources(today: string) {
     queryKey: ["ceo-submission-status", from],
     refetchInterval: 5 * 60_000,
     queryFn: async () => {
-      const [holidayRes, lossRes, rwSetRes, keySetRes, rwDays, keyDays, scrSetRes, scrDays, pdrDays, pdrFirst] = await Promise.all([
+      const [holidayRes, lossRes, rwSetRes, keySetRes, rwDays, keyDays, scrSetRes, scrDays, pdrDays, pdrFirst, pcrDays] = await Promise.all([
         db.from("public_holidays").select("holiday_date").eq("is_active", true).gte("holiday_date", from).lte("holiday_date", to),
         db.from("mph_loss_reports").select("report_date, status, submitted_at").gte("report_date", from).lte("report_date", to),
         db.from("rw_daily_report_settings").select("enabled").maybeSingle(),
@@ -111,9 +113,23 @@ function useSubmissionSources(today: string) {
         db.rpc("scr_days", { p_from: from, p_to: today }),
         db.rpc("pdr_days", { p_from: from, p_to: today }),
         db.from("project_daily_reports").select("report_date").order("report_date").limit(1),
+        db.rpc("pcr_days", { p_from: from, p_to: today }),
       ]);
       for (const r of [holidayRes, lossRes, rwDays, keyDays, scrDays]) if (r.error) throw r.error;
       // The projects report is optional: if it is not set up yet, it simply shows as not started.
+
+      // The petty cash report is optional too: until the migration is applied it simply shows as not started.
+      const pettyDays: PcrDay[] = pcrDays.error ? [] : (pcrDays.data ?? []);
+      const petty = new Map<string, DayRecord>();
+      pettyDays.forEach((r) =>
+        petty.set(r.report_date, {
+          // Submitted counts as done for the day grid; where it is stuck is shown in the pipeline below.
+          done: ["submitted", "verified", "approved", "legacy"].includes(r.report_status),
+          submittedAt: r.submitted_at,
+          started: r.report_status === "draft" || r.report_status === "returned",
+          active: r.is_active,
+        }),
+      );
 
       const holidays = new Set<string>((holidayRes.data ?? []).map((h: { holiday_date: string }) => h.holiday_date));
 
@@ -135,8 +151,9 @@ function useSubmissionSources(today: string) {
         closing: { startDate: scrSetRes.data?.enabled ? scrSetRes.data.start_date : NEVER, records: fromDayRows(scrDays.data ?? []) },
         // Tracked from the day the first report was started, so nothing is "missing" before the role is in use.
         projects: { startDate: pdrFirst.data?.[0]?.report_date ?? NEVER, records: fromDayRows(pdrDays.data ?? []) },
+        petty: { startDate: pcrDays.error ? NEVER : PCR_START_DATE, records: petty },
       };
-      return { holidays, sources };
+      return { holidays, sources, pettyDays };
     },
   });
 }
@@ -266,6 +283,66 @@ function ReportCard({ title, link, summary, startDate, today }: {
   );
 }
 
+const hoursSince = (t: string | null) => (t ? (Date.now() - new Date(t).getTime()) / 3_600_000 : 0);
+const fmtAge = (h: number) => (h < 1 ? "under 1 h" : h < 48 ? `${Math.floor(h)} h` : `${Math.floor(h / 24)} days`);
+
+/** Where the petty cash reports are stuck: submitted, verified, approved. Waiting over a day is flagged. */
+function PettyCashPipeline({ days, today }: { days: PcrDay[]; today: string }) {
+  const tracked = days.filter((d) => d.report_date >= PCR_START_DATE && d.report_date <= today);
+  if (tracked.length === 0) return null;
+  const by = (st: string) => tracked.filter((d) => d.report_status === st);
+  const submitted = by("submitted");
+  const verified = by("verified");
+  const returned = by("returned");
+  const approved = by("approved");
+  const waitSince = (rows: PcrDay[], key: "submitted_at" | "verified_at") =>
+    rows.length ? Math.max(...rows.map((r) => hoursSince(r[key]))) : 0;
+  const sum = (rows: PcrDay[]) => rows.reduce((t, r) => t + Number(r.total_expenses), 0);
+
+  const stages = [
+    { label: "Awaiting verification", rows: submitted, wait: waitSince(submitted, "submitted_at"), tone: "amber" },
+    { label: "Awaiting your approval", rows: verified, wait: waitSince(verified, "verified_at"), tone: "blue" },
+    { label: "Returned to handler", rows: returned, wait: 0, tone: "red" },
+    { label: "Approved", rows: approved, wait: 0, tone: "green" },
+  ] as const;
+  const TONE = {
+    amber: "border-amber-200 bg-amber-50 text-amber-800",
+    blue: "border-blue-200 bg-blue-50 text-blue-800",
+    red: "border-red-200 bg-red-50 text-red-800",
+    green: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  };
+
+  return (
+    <Card>
+      <CardContent className="space-y-2 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-medium">Petty cash approval pipeline</p>
+          <Link to="/expenses/petty-cash-review" className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline">
+            Open review <ArrowRight className="h-3 w-3" />
+          </Link>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          {stages.map((st) => (
+            <Link
+              key={st.label}
+              to="/expenses/petty-cash-review"
+              className={cn("rounded-lg border px-3 py-2 hover:brightness-95", TONE[st.tone], st.wait > 24 && "ring-2 ring-red-500")}
+            >
+              <p className="text-xs">{st.label}</p>
+              <p className="text-xl font-semibold tabular-nums leading-tight">{st.rows.length}</p>
+              <p className="text-xs">
+                {st.rows.length === 0
+                  ? "—"
+                  : `${inr(sum(st.rows))} spent${st.wait > 0 ? ` · oldest waiting ${fmtAge(st.wait)}` : ""}`}
+              </p>
+            </Link>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 const LEGEND: [DayState, string][] = [
   ["submitted", "Submitted on time"], ["late", "Submitted late"], ["missing", "Missing"],
   ["draft", "Draft, not submitted"], ["pending", "Due today"], ["not_required", "Not required"],
@@ -311,11 +388,12 @@ export function SubmissionStatusCard() {
 
       {data && (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {summaries.map((s) => (
               <ReportCard key={s.key} title={s.title} link={s.link} summary={s.summary} startDate={s.startDate} today={today} />
             ))}
           </div>
+          <PettyCashPipeline days={data.pettyDays} today={today} />
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             {LEGEND.map(([state, label]) => (
               <span key={state} className="inline-flex items-center gap-1.5">
