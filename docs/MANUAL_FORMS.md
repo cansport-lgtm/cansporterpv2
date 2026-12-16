@@ -29,12 +29,21 @@ storage bucket both use it.
 * **Find** — search (title, form code, department, notes) and filter by
   department, category and file type. Inactive forms are hidden unless a manager
   turns on *Show inactive*.
-* **PDF** — **Print** opens the print dialog straight away (if the browser will
-  not print from a hidden frame, the PDF opens in a tab instead); the eye button
-  views it.
-* **Excel / Word** — **Download**, then print from Excel or Word. A browser cannot
-  print these files faithfully. For a form that is printed every day, upload a PDF
-  copy as well.
+* **Print** — every active form has a **Print** button and prints straight from the page:
+  * **PDF** prints as it is (if the browser will not print from a hidden frame, the PDF opens
+    in a tab instead). The eye button views it.
+  * **Excel** (`.xlsx`, `.xlsm`, `.xls`) is drawn on the page first (`src/lib/formPrint.ts`, read with
+    `exceljs`): cell text, merged cells, column widths, row heights, borders, fills, fonts and the
+    sheet's *print area* are kept. A workbook with several sheets asks which sheets to print. The
+    sheet's own orientation is used and the width is fitted to the A4 page; a blank form that is
+    only a little taller than a page is shrunk to a single page, while a long log runs over as
+    many pages as it needs. Old `.xls` files lose their borders and fills in reading, so a plain
+    grid is drawn.
+  * **Word** (`.docx`) is drawn with `docx-preview`. Old `.doc` files cannot be read in the
+    browser: **Print** is disabled for them — download the file, or upload a `.docx` / PDF copy.
+  * Not printed from Excel / Word: pictures and logos, charts, headers and footers, text boxes.
+    For a form where the exact layout matters, upload a PDF copy.
+  * The download button (arrow) saves the original file under every form.
 * **Replace the file** (manager, form details) — the new file becomes the current
   version; the old one stays under *Previous versions* (download only), so a new
   revision never loses the old one. Nothing is ever deleted; **Deactivate** hides a
