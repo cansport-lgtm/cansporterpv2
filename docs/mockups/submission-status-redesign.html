@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daily report submissions – mockup</title>
+<style>
+:root{--ok:#d1fae5;--okt:#065f46;--late:#fde68a;--latet:#78350f;--miss:#dc2626;--mut:#6b7280;--bd:#e5e7eb}
+*{box-sizing:border-box}
+body{margin:0;background:#f8fafc;font:15px/1.4 Inter,system-ui,sans-serif;color:#111827}
+.wrap{max-width:440px;margin:0 auto;padding:16px}
+h2{font-size:17px;margin:0 0 4px}
+.sub{color:var(--mut);margin:0 0 14px}.sub b{color:#111827;font-weight:600}
+.card{background:#fff;border:1px solid var(--bd);border-radius:16px;padding:14px;margin-bottom:14px;box-shadow:0 1px 3px #0001}
+.card.behind{border-color:#ef4444}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.top a{font-weight:500;color:inherit}
+.pill{font-size:12px;font-weight:500;border:1px solid;border-radius:99px;padding:2px 9px;white-space:nowrap}
+.p-ok{background:#ecfdf5;border-color:#6ee7b7;color:#047857}.p-watch{background:#fffbeb;border-color:#fcd34d;color:#b45309}.p-behind{background:#dc2626;border-color:#dc2626;color:#fff}
+.big{display:flex;align-items:baseline;gap:8px;margin:6px 0 10px}.big b{font-size:28px}.big span{color:var(--mut)}
+.attn{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:13px;color:#991b1b}
+.attn a{background:var(--miss);color:#fff;text-decoration:none;border-radius:8px;padding:3px 9px;font-weight:600}
+.okmsg{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:13px}
+.lbl{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin:2px 0 6px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.dow{font-size:11px;color:var(--mut);text-align:center}
+.d{position:relative;aspect-ratio:1/1;border-radius:9px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:14px;font-weight:600;text-decoration:none;color:inherit;line-height:1.1}
+.d small{font-size:10px;font-weight:600;margin-top:1px}
+.d.submitted{background:var(--ok);color:var(--okt)}
+.d.late{background:var(--late);color:var(--latet)}
+.d.missing{background:var(--miss);color:#fff}
+.d.draft{background:#fef2f2;border:2px solid var(--miss);color:#991b1b}
+.d.pending{border:2px dashed #374151}
+.d.off{color:#9ca3af;font-weight:400}
+.d.off small{display:none}
+.d.upcoming{color:#d1d5db;font-weight:400}
+.d.blank{visibility:hidden}
+.d.today::after{content:"TODAY";position:absolute;top:-7px;background:#111827;color:#fff;font-size:8px;padding:1px 4px;border-radius:4px;letter-spacing:.04em}
+.mon{grid-column:1/-1;font-size:12px;font-weight:600;color:#374151;margin:6px 0 0;display:flex;align-items:center;gap:8px}
+.mon::after{content:"";flex:1;height:1px;background:var(--bd)}
+.more{width:100%;margin-top:10px;background:none;border:0;border-top:1px solid var(--bd);padding:9px 0 0;color:#1d4ed8;font:500 14px inherit;font-family:inherit;display:flex;justify-content:space-between;cursor:pointer}
+.full{display:none;margin-top:10px}.card.open .full{display:block}.card.open .week{display:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--mut);margin-top:6px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-3px;margin-right:4px}
+.note{font-size:12px;color:var(--mut);margin:10px 0 0}
+</style></head><body><div class="wrap">
+<h2>📅 Daily report submissions · last 30 days</h2>
+<p class="sub"><b>2</b> of 5 submissions are on track. <b>Projects daily work report</b> is furthest behind, at <b>50%</b> of due days submitted.</p>
+<div id="cards"></div>
+<div class="legend" id="legend"></div>
+<p class="note">Tap any date to open that day's report. Sundays, holidays and days before tracking started are greyed out ("not required").</p>
+</div>
+<script>
+const TODAY=new Date(2026,11,16), START=new Date(2026,10,17); // 17 Nov .. 16 Dec
+const key=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+const add=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],DOW=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const dowIdx=d=>(d.getDay()+6)%7;
+// tracking start per report, plus late / missing dates (as "m-d")
+const reports=[
+ {t:'Loss reason report',start:[11,27],late:['11-30','12-2','12-3','12-5','12-9','12-14'],miss:['12-15'],h:['watch','Watch','93.8%','15 of 16 days']},
+ {t:'Rejection and wastage daily report',start:[11,27],late:['11-30','12-2','12-4','12-9','12-11'],miss:['12-15'],h:['watch','Watch','93.8%','15 of 16 days']},
+ {t:'Key material usage submission',start:[11,27],late:['11-30','12-1','12-2','12-3','12-4','12-5','12-9','12-11','12-12'],miss:[],h:['ok','On track','100%','15 of 15 days']},
+ {t:'Projects daily work report',start:[12,1],late:[],miss:['12-3','12-4','12-8','12-10','12-12','12-15'],h:['behind','Behind','50%','6 of 12 days']},
+];
+function state(r,d){
+ const k=(d.getMonth()+1)+'-'+d.getDate();
+ if(d>TODAY)return'upcoming';
+ if(dowIdx(d)===6)return'off';
+ if(d<new Date(2026,r.start[0]-1,r.start[1]))return'off';
+ if(+d===+TODAY)return'pending';
+ if(r.miss.includes(k))return'missing';
+ if(r.late.includes(k))return'late';
+ return'submitted';
+}
+const icon={submitted:'✓',late:'late',missing:'missing',pending:'due',draft:'draft'};
+function cell(r,d){
+ const s=state(r,d);
+ const t=+d===+TODAY?' today':'';
+ return `<a href="#" class="d ${s}${t}" title="${d.getDate()} ${MON[d.getMonth()]}"><span>${d.getDate()}</span><small>${icon[s]||''}</small></a>`;
+}
+function week(r){ // last 7 days with weekday labels
+ let h='<div class="grid">';
+ for(let i=6;i>=0;i--){h+=`<div class="dow">${DOW[dowIdx(add(TODAY,-i))]}</div>`}
+ for(let i=6;i>=0;i--){h+=cell(r,add(TODAY,-i))}
+ return h+'</div>';
+}
+function full(r){
+ let h='<div class="grid">'+DOW.map(x=>`<div class="dow">${x}</div>`).join('');
+ let d=add(START,-dowIdx(START)); // Monday of first week
+ const last=add(TODAY,6-dowIdx(TODAY));
+ let lastMon=-1;
+ for(;d<=last;d=add(d,1)){
+  if(d<START){h+='<div class="d blank"></div>';continue}
+  if(d.getMonth()!==lastMon&&(d.getDate()===1||+d===+START)){
+    // month banner only at row start; place before the row by inserting when Monday, else inline label
+  }
+  h+=cell(r,d); lastMon=d.getMonth();
+ }
+ return h+'</div>';
+}
+const html=reports.map((r,i)=>{
+ const [c,label,pct,days]=r.h;
+ const lastMiss=r.miss.length?r.miss[r.miss.length-1]:null;
+ const attn=r.miss.length?`<div class="attn"><span>⚠ Not submitted:</span>${r.miss.map(m=>{const[mm,dd]=m.split('-');return`<a href="#">${dd} ${MON[mm-1]}</a>`}).join('')}</div>`:`<div class="okmsg">✓ Every due day submitted · ${r.late.length} late</div>`;
+ return `<div class="card ${c==='behind'?'behind':''} ${i===0?'open':''}">
+ <div class="top"><a href="#">${r.t}</a><span class="pill p-${c}">${label}</span></div>
+ <div class="big"><b>${pct}</b><span>${days}</span></div>
+ ${attn}
+ <div class="week"><div class="lbl">Last 7 days</div>${week(r)}</div>
+ <div class="full"><div class="lbl">17 Nov – 16 Dec</div>${full(r)}</div>
+ <button class="more" onclick="this.parentNode.classList.toggle('open');this.firstChild.textContent=this.parentNode.classList.contains('open')?'Hide 30-day calendar':'Show 30-day calendar'"><span>${i===0?'Hide 30-day calendar':'Show 30-day calendar'}</span><span>›</span></button>
+ </div>`}).join('');
+document.getElementById('cards').innerHTML=html;
+document.getElementById('legend').innerHTML=[['#d1fae5','On time'],['#fde68a','Late'],['#dc2626','Missing'],['#fff;border:2px dashed #374151','Due today'],['#f3f4f6','Not required']].map(([c,l])=>`<span><i style="background:${c}"></i>${l}</span>`).join('');
+</script></body></html>
