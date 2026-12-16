@@ -20,6 +20,9 @@
 --   manage   super admin, facilities manager: upload, edit, replace, activate /
 --            deactivate, read the print log
 --
+-- The app has its own login (no Supabase Auth), so requests reach the database as
+-- role anon with an x-app-user-id header; facilities_forms_can() reads that
+-- header (via app_user_id()). Policies and grants therefore cover anon too.
 -- Tables are read-only to clients: every write goes through the SECURITY
 -- DEFINER facilities_form_* functions below. Uploads / replacements / switches
 -- are logged in facilities_events (document_type 'form').
@@ -100,15 +103,15 @@ ALTER TABLE public.facilities_form_prints ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Facilities forms read" ON public.facilities_forms;
 CREATE POLICY "Facilities forms read" ON public.facilities_forms
-  FOR SELECT TO authenticated USING (public.facilities_forms_can('view'));
+  FOR SELECT TO anon, authenticated USING (public.facilities_forms_can('view'));
 DROP POLICY IF EXISTS "Facilities form versions read" ON public.facilities_form_versions;
 CREATE POLICY "Facilities form versions read" ON public.facilities_form_versions
-  FOR SELECT TO authenticated USING (public.facilities_forms_can('view'));
+  FOR SELECT TO anon, authenticated USING (public.facilities_forms_can('view'));
 DROP POLICY IF EXISTS "Facilities form prints read" ON public.facilities_form_prints;
 CREATE POLICY "Facilities form prints read" ON public.facilities_form_prints
-  FOR SELECT TO authenticated USING (public.facilities_forms_can('manage'));
+  FOR SELECT TO anon, authenticated USING (public.facilities_forms_can('manage'));
 
-GRANT SELECT ON public.facilities_forms, public.facilities_form_versions, public.facilities_form_prints TO authenticated;
+GRANT SELECT ON public.facilities_forms, public.facilities_form_versions, public.facilities_form_prints TO anon, authenticated;
 GRANT ALL ON public.facilities_forms, public.facilities_form_versions, public.facilities_form_prints TO service_role;
 
 -- The list page: each form with how often and when it was last printed.
@@ -125,7 +128,7 @@ WITH (security_invoker = true) AS
         FROM public.facilities_form_prints fp WHERE fp.form_id = f.id
     ) p ON true
     LEFT JOIN public.app_users u ON u.id = COALESCE(f.updated_by, f.created_by);
-GRANT SELECT ON public.v_facilities_forms TO authenticated, service_role;
+GRANT SELECT ON public.v_facilities_forms TO anon, authenticated, service_role;
 
 -- 3. Private storage bucket ------------------------------------------------------
 
@@ -135,25 +138,25 @@ ON CONFLICT (id) DO UPDATE SET public = false, file_size_limit = 20971520;
 
 DROP POLICY IF EXISTS "facilities_forms_files_read" ON storage.objects;
 CREATE POLICY "facilities_forms_files_read" ON storage.objects
-  FOR SELECT TO authenticated
+  FOR SELECT TO anon, authenticated
   USING (bucket_id = 'facilities-forms' AND public.facilities_forms_can('view'));
 
 DROP POLICY IF EXISTS "facilities_forms_files_insert" ON storage.objects;
 CREATE POLICY "facilities_forms_files_insert" ON storage.objects
-  FOR INSERT TO authenticated
+  FOR INSERT TO anon, authenticated
   WITH CHECK (bucket_id = 'facilities-forms' AND public.facilities_forms_can('manage'));
 
 -- Only to clean up an upload whose registration failed.
 DROP POLICY IF EXISTS "facilities_forms_files_delete" ON storage.objects;
 CREATE POLICY "facilities_forms_files_delete" ON storage.objects
-  FOR DELETE TO authenticated
+  FOR DELETE TO anon, authenticated
   USING (bucket_id = 'facilities-forms' AND public.facilities_forms_can('manage'));
 
 -- 4. Functions -----------------------------------------------------------------
 
 -- 'pdf' | 'excel' | 'word' from the file name; anything else is refused.
 CREATE OR REPLACE FUNCTION public.facilities_form_file_type(p_name text)
-RETURNS text LANGUAGE plpgsql IMMUTABLE
+RETURNS text LANGUAGE plpgsql IMMUTABLE SET search_path = public
 AS $$
 DECLARE v_ext text := lower(substring(coalesce(p_name, '') from '\.([A-Za-z0-9]+)$'));
 BEGIN
@@ -293,13 +296,6 @@ $$;
 
 -- 5. Grants --------------------------------------------------------------------
 
-REVOKE EXECUTE ON FUNCTION
-  public.facilities_forms_can(text),
-  public.facilities_form_save(uuid, jsonb),
-  public.facilities_form_replace(uuid, jsonb),
-  public.facilities_form_set_active(uuid, boolean),
-  public.facilities_form_log_print(uuid, text, integer)
-  FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION
   public.facilities_forms_can(text),
   public.facilities_form_save(uuid, jsonb),
@@ -307,4 +303,4 @@ GRANT EXECUTE ON FUNCTION
   public.facilities_form_set_active(uuid, boolean),
   public.facilities_form_log_print(uuid, text, integer),
   public.facilities_form_file_type(text)
-  TO authenticated, service_role;
+  TO anon, authenticated, service_role;

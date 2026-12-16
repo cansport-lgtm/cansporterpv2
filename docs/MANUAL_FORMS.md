@@ -42,6 +42,15 @@ storage bucket both use it.
 * **Print log** (manager) — every print, download and view: form, version, user,
   time. The list also shows each form's print count and last printed date.
 
+## How access is checked
+
+The app has its own login (no Supabase Auth), so every request reaches the database as
+role `anon` with an `x-app-user-id` header; `facilities_forms_can()` reads it. This is the
+same model as the rest of Admin & Facilities. The header is set by the browser, so the
+checks are only as strong as that header: the bucket is private and never has a public
+link, but anyone able to send another user's id could read the files. Treat forms as
+internal, not confidential.
+
 ## Storage
 
 Private bucket `facilities-forms` (20 MB per file); files are opened with signed
