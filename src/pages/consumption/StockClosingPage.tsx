@@ -33,6 +33,8 @@ interface StockEntry {
   receipt_quantity: string;
   closing_quantity: string;
   existingId?: string;
+  // True when this saved row is past the edit window and the user is not a super admin.
+  locked?: boolean;
 }
 
 // From this date receipts are sourced from approved GRNs (Purchase module)
@@ -42,8 +44,13 @@ const GRN_RECEIPT_CUTOVER = "2026-07-27";
 // Group label for weekly-frequency materials on the closing sheet.
 const WEEKLY_GROUP = "Weekly Materials";
 
+// Saved closings can be edited by normal users only for this long after they're
+// first saved; after that only a super admin may change them.
+const EDIT_WINDOW_HOURS = 10;
+
 export default function StockClosingPage() {
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
+  const isSuperAdmin = hasRole("super_admin");
   const queryClient = useQueryClient();
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [entries, setEntries] = useState<StockEntry[]>([]);
@@ -216,16 +223,21 @@ export default function StockClosingPage() {
                 : "0",
             closing_quantity: existing ? String(existing.closing_quantity) : "",
             existingId: existing?.id,
+            locked:
+              !isSuperAdmin &&
+              !!existing &&
+              !!existing.created_at &&
+              Date.now() - new Date(existing.created_at).getTime() > EDIT_WINDOW_HOURS * 3600 * 1000,
           };
         });
       setEntries(newEntries);
     }
-  }, [rawMaterials, existingEntries, previousClosing, grnReceipts, prodReceipts, receiptsFromGRN, showWeekly]);
+  }, [rawMaterials, existingEntries, previousClosing, grnReceipts, prodReceipts, receiptsFromGRN, showWeekly, isSuperAdmin]);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
       const toUpsert = entries
-        .filter((e) => e.closing_quantity !== "")
+        .filter((e) => e.closing_quantity !== "" && !e.locked)
         .map((e) => ({
           id: e.existingId,
           closing_date: dateStr,
@@ -349,6 +361,7 @@ export default function StockClosingPage() {
       if (idx === undefined) return;
       if (v === "") return;
       if (Number.isNaN(Number(v))) return;
+      if (next[idx].locked) return;
       next[idx] = { ...next[idx], closing_quantity: v };
       filled++;
     });
@@ -563,6 +576,7 @@ function CategoryGroup({
                   className="w-24 text-right ml-auto"
                   value={entry.receipt_quantity}
                   onChange={(e) => onUpdateEntry(indices[i], "receipt_quantity", e.target.value)}
+                  disabled={entry.locked}
                 />
               )}
             </TableCell>
@@ -573,6 +587,8 @@ function CategoryGroup({
                 className="w-24 text-right ml-auto"
                 value={entry.closing_quantity}
                 onChange={(e) => onUpdateEntry(indices[i], "closing_quantity", e.target.value)}
+                disabled={entry.locked}
+                title={entry.locked ? `Locked after ${EDIT_WINDOW_HOURS} hours — only a super admin can edit` : undefined}
                 onPaste={(e) => {
                   const text = e.clipboardData.getData("text");
                   // Only intercept multi-row pastes; single values paste normally.
