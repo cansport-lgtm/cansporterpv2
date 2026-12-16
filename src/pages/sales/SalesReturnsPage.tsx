@@ -382,28 +382,31 @@ export default function SalesReturnsPage() {
                 placeholder="Search by dispatch number (any age) or customer name…"
                 className="mb-2"
               />
-              <Select value={dispatchId} onValueChange={(v) => {
-                setDispatchId(v);
-                setPickedCustomerId("");
-                setPickedDispatch((dispatches || []).find((d: any) => d.id === v) ?? null);
-              }}>
-                <SelectTrigger><SelectValue placeholder="Pick a dispatch to return from" /></SelectTrigger>
-                <SelectContent className="max-h-[300px]">
-                  {visibleDispatches.length === 0 && (
-                    <div className="px-2 py-3 text-xs text-muted-foreground">No dispatches match.</div>
-                  )}
-                  {visibleDispatches.map((d: any) => {
-                    const cust = d.customers?.[0]?.name;
-                    const more = (d.customers?.length || 0) > 1 ? ` +${d.customers.length - 1} more` : "";
-                    return (
-                      <SelectItem key={d.id} value={d.id}>
-                        <span className="font-mono text-xs mr-2">{d.dispatch_number}</span>
-                        {format(new Date(d.dispatch_date), "dd MMM")} · {cust || "(no customer)"}{more}
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
+              <div className="border rounded-md max-h-[220px] overflow-y-auto divide-y">
+                {visibleDispatches.length === 0 && (
+                  <div className="px-3 py-3 text-xs text-muted-foreground">No dispatches match.</div>
+                )}
+                {visibleDispatches.map((d: any) => {
+                  const cust = d.customers?.[0]?.name;
+                  const more = (d.customers?.length || 0) > 1 ? ` +${d.customers.length - 1} more` : "";
+                  const active = d.id === dispatchId;
+                  return (
+                    <button
+                      type="button"
+                      key={d.id}
+                      onClick={() => {
+                        setDispatchId(d.id);
+                        setPickedCustomerId("");
+                        setPickedDispatch(d);
+                      }}
+                      className={`w-full text-left px-3 py-2 text-sm hover:bg-muted ${active ? "bg-primary/10 font-medium" : ""}`}
+                    >
+                      <span className="font-mono text-xs mr-2">{d.dispatch_number}</span>
+                      {format(new Date(d.dispatch_date), "dd MMM yyyy")} · {cust || "(no customer)"}{more}
+                    </button>
+                  );
+                })}
+              </div>
               {selectedDispatch && multiCustomer && (
                 <div className="mt-2">
                   <Label>Customer *</Label>
