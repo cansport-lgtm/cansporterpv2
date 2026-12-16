@@ -16,7 +16,8 @@ Code: `src/lib/facilitiesForms.ts`, `src/pages/facilities/forms/FormsLibraryPage
 |---|---|
 | `super_admin`, `facilities_manager` | Upload, edit details, replace the file, deactivate / restore, see the **Print log** |
 | `facilities_officer`, `facilities_viewer` | Find, view, print and download |
-| Everyone else (including technicians and cleaning supervisors) | No access — the library is for Admin & Facilities staff only |
+| `facilities_forms_printer` | The same, and **nothing else**: the app confines this role to `/facilities/forms`, so it sees no other Admin & Facilities page. Give it to people (e.g. production supervisors) who only print forms. Assign it in Settings → Users, module "Admin & Facilities" |
+| Everyone else (including technicians and cleaning supervisors) | No access |
 
 `facilities_forms_can('view' | 'manage')` is the database check; the page and the
 storage bucket both use it.

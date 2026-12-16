@@ -859,6 +859,13 @@ export const ROLE_META: Record<AppRole, RoleMeta> = {
     description: "Admin & Facilities – electrician / technician: sees and updates only the equipment tickets assigned to them (start, done with cost)",
     color: "bg-teal-800/10 text-teal-800 border-teal-800/20",
   },
+  facilities_forms_printer: {
+    module: "facilities",
+    label: "Forms Printer (manual forms only)",
+    tier: "special",
+    description: "Admin & Facilities – finds, prints and downloads the manual forms (Manual Forms page); cannot upload or change forms and sees no other page",
+    color: "bg-teal-700/10 text-teal-700 border-teal-700/20",
+  },
   cleaning_supervisor: {
     module: "facilities",
     label: "Cleaning Supervisor",

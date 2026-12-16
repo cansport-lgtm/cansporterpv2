@@ -17460,6 +17460,7 @@ export type Database = {
         | "facilities_officer"
         | "facilities_viewer"
         | "facilities_technician"
+        | "facilities_forms_printer"
         | "cleaning_supervisor"
         | "production_manager"
         | "production_officer"
@@ -17779,6 +17780,7 @@ export const Constants = {
         "facilities_officer",
         "facilities_viewer",
         "facilities_technician",
+        "facilities_forms_printer",
         "cleaning_supervisor",
         "production_manager",
         "production_officer",
