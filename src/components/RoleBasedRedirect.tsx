@@ -186,6 +186,11 @@ export function RoleBasedRedirect() {
     return <Navigate to="/hr/gate-pass/approvals" replace />;
   }
 
+  // Forms Printer lands on the Manual Forms library — their only page
+  if (roles.some(r => (r.role as string) === 'facilities_forms_printer')) {
+    return <Navigate to="/facilities/forms" replace />;
+  }
+
   // Labour Productivity Approver lands on Labour Dashboard (full access)
   if (roles.some(r => (r.role as string) === 'labour_productivity_approver')) {
     return <Navigate to="/labour/dashboard" replace />;

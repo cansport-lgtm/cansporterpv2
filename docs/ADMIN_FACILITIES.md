@@ -32,6 +32,7 @@ document's timeline.
 | `facilities_viewer` | Read only |
 | `facilities_technician` | Only the equipment tickets assigned to them (`/facilities/equipment/tickets`) |
 | `cleaning_supervisor` | Only the cleaning action items assigned to them (`/facilities/cleaning/actions`) |
+| `facilities_forms_printer` | Only the Manual Forms page (`/facilities/forms`): find, print and download forms; no upload, no print log, no other page |
 | Department heads | Approve the supply requests of their department (same heads as Purchase Requests) |
 | `super_admin` | All of the above and `/facilities/settings` |
 

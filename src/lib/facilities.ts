@@ -20,7 +20,7 @@ export const FACILITIES_ROLES = {
   cleaning: ["super_admin", "facilities_manager", "facilities_officer", "cleaning_supervisor"],
   settings: ["super_admin"],
   // Manual Forms library: find, open, download and print (managers also upload — "manage").
-  forms: ["super_admin", "facilities_manager", "facilities_officer", "facilities_viewer"],
+  forms: ["super_admin", "facilities_manager", "facilities_officer", "facilities_viewer", "facilities_forms_printer"],
 } as const;
 
 export type FacilitiesAction = keyof typeof FACILITIES_ROLES;
