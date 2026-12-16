@@ -1,7 +1,8 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { format, parseISO } from "date-fns";
-import { CalendarCheck } from "lucide-react";
+import { format, getDay, parseISO } from "date-fns";
+import { CalendarCheck, ChevronDown, ChevronUp, TriangleAlert } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -12,6 +13,7 @@ import {
   summariseMonth,
   type DayRecord,
   type DayState,
+  type MonthDay,
   type MonthSummary,
   type SubmissionHealth,
 } from "@/lib/submissionStatus";
@@ -43,11 +45,22 @@ const HEALTH: Record<SubmissionHealth, { label: string; cls: string }> = {
 const DAY_CLS: Record<DayState, string> = {
   submitted: "bg-emerald-100 text-emerald-900",
   late: "bg-amber-200 text-amber-900",
-  missing: "bg-red-600 text-white font-semibold",
-  draft: "border border-red-500 bg-red-50 text-red-800",
-  pending: "border border-dashed border-foreground/50",
-  upcoming: "text-muted-foreground/60",
-  not_required: "text-muted-foreground/40",
+  missing: "bg-red-600 text-white",
+  draft: "border-2 border-red-500 bg-red-50 text-red-800",
+  pending: "border-2 border-dashed border-foreground/60",
+  upcoming: "font-normal text-muted-foreground/40",
+  not_required: "font-normal text-muted-foreground/60",
+};
+
+/** Short word printed under the date so colour is never the only signal. */
+const DAY_TAG: Record<DayState, string> = {
+  submitted: "✓",
+  late: "late",
+  missing: "missing",
+  draft: "draft",
+  pending: "due",
+  upcoming: "",
+  not_required: "",
 };
 
 const DAY_TEXT: Record<DayState, string> = {
@@ -132,39 +145,80 @@ function fmtDay(d: string) {
   return format(parseISO(d), "d MMM");
 }
 
-/** One small bar per day of the month. Hover a bar for its date and status. */
-function DayStrip({ summary, link }: { summary: MonthSummary; link: string }) {
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const weekdayIndex = (d: string) => (getDay(parseISO(d)) + 6) % 7;
+
+/** One date box: the day number, a short status word, and a link to that day's report. */
+function DayBox({ day, link, isToday }: { day: MonthDay; link: string; isToday: boolean }) {
   return (
-    <div className="flex gap-0.5" aria-label="Last 30 days">
-      {summary.days.map((d) => (
-        <Link
-          key={d.date}
-          to={`${link}?date=${d.date}`}
-          title={`${fmtDay(d.date)}: ${DAY_TEXT[d.state]}. Click to open`}
-          aria-label={`Open report for ${fmtDay(d.date)}, ${DAY_TEXT[d.state]}`}
-          className={cn("h-4 min-w-0 flex-1 rounded-sm hover:outline hover:outline-2 hover:outline-offset-1 hover:outline-foreground", DAY_CLS[d.state], d.state === "not_required" && "bg-muted opacity-50", d.state === "upcoming" && "bg-muted opacity-30")}
-        />
-      ))}
+    <Link
+      to={`${link}?date=${day.date}`}
+      title={`${fmtDay(day.date)}: ${DAY_TEXT[day.state]}. Click to open`}
+      aria-label={`Open report for ${fmtDay(day.date)}, ${DAY_TEXT[day.state]}`}
+      className={cn(
+        "relative flex aspect-square min-w-0 flex-col items-center justify-center rounded-lg text-sm font-semibold leading-none hover:outline hover:outline-2 hover:outline-offset-1 hover:outline-foreground",
+        DAY_CLS[day.state],
+      )}
+    >
+      {isToday && (
+        <span className="absolute -top-1.5 rounded bg-foreground px-1 text-[8px] font-medium leading-3 tracking-wide text-background">TODAY</span>
+      )}
+      <span>{format(parseISO(day.date), "d")}</span>
+      <span className="mt-0.5 text-[10px] font-semibold">{DAY_TAG[day.state]}</span>
+    </Link>
+  );
+}
+
+function WeekdayHeader({ labels }: { labels: string[] }) {
+  return labels.map((l, i) => (
+    <div key={`${l}${i}`} className="text-center text-[11px] text-muted-foreground">{l}</div>
+  ));
+}
+
+/** The last 7 days, each labelled with its weekday. */
+function WeekView({ summary, link, today }: { summary: MonthSummary; link: string; today: string }) {
+  const days = summary.days.slice(-7);
+  return (
+    <div>
+      <p className="mb-1.5 text-xs uppercase tracking-wide text-muted-foreground">Last 7 days</p>
+      <div className="grid grid-cols-7 gap-1.5">
+        <WeekdayHeader labels={days.map((d) => WEEKDAYS[weekdayIndex(d.date)])} />
+        {days.map((d) => <DayBox key={d.date} day={d} link={link} isToday={d.date === today} />)}
+      </div>
     </div>
   );
 }
 
-function ReportCard({ title, link, summary, startDate }: {
-  title: string; link: string; summary: MonthSummary; startDate: string;
+/** All 30 days laid out as a Monday to Sunday calendar. */
+function MonthView({ summary, link, today }: { summary: MonthSummary; link: string; today: string }) {
+  const first = summary.days[0];
+  const last = summary.days[summary.days.length - 1];
+  const lead = weekdayIndex(first.date);
+  const trail = 6 - weekdayIndex(last.date);
+  return (
+    <div>
+      <p className="mb-1.5 text-xs uppercase tracking-wide text-muted-foreground">{fmtDay(first.date)} – {fmtDay(last.date)}</p>
+      <div className="grid grid-cols-7 gap-1.5">
+        <WeekdayHeader labels={WEEKDAYS} />
+        {Array.from({ length: lead }, (_, i) => <div key={`l${i}`} />)}
+        {summary.days.map((d) => <DayBox key={d.date} day={d} link={link} isToday={d.date === today} />)}
+        {Array.from({ length: trail }, (_, i) => <div key={`t${i}`} />)}
+      </div>
+    </div>
+  );
+}
+
+function ReportCard({ title, link, summary, startDate, today }: {
+  title: string; link: string; summary: MonthSummary; startDate: string; today: string;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const h = HEALTH[summary.health];
   const open = (d: string) => `${link}?date=${d}`;
   const latestDue = [...summary.days].reverse().find((d) => d.state !== "upcoming" && d.state !== "not_required")?.date;
-  const firstGap = summary.days.find((d) => d.state === "missing" || d.state === "draft")?.date;
-  const note =
-    summary.due === 0
-      ? `No days due yet. Tracking starts ${startDate >= "9999" ? "when the report is switched on" : fmtDay(startDate)}.`
-      : summary.streak > 0
-        ? `Not submitted for ${summary.streak} ${summary.streak === 1 ? "day" : "days in a row"}`
-        : `Last submitted ${summary.lastSubmitted ? fmtDay(summary.lastSubmitted) : "never"}${summary.late > 0 ? ` · ${summary.late} late` : ""}`;
+  const gaps = summary.days.filter((d) => d.state === "missing" || d.state === "draft");
   return (
     <Card className={cn("min-w-0", summary.health === "behind" && "border-red-500")}>
-      <CardContent className="space-y-2 p-3">
+      <CardContent className="space-y-3 p-3">
         <div className="flex items-start justify-between gap-2">
           <Link to={latestDue ? open(latestDue) : link} className="text-sm font-medium leading-snug hover:underline">{title}</Link>
           <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium", h.cls)}>{h.label}</span>
@@ -175,14 +229,38 @@ function ReportCard({ title, link, summary, startDate }: {
             {summary.due ? `${summary.done} of ${summary.due} days` : "Not started"}
           </span>
         </div>
-        <DayStrip summary={summary} link={link} />
-        <p className="text-sm text-muted-foreground">{note}</p>
-        <div className="flex items-center justify-between gap-2 border-t pt-2 text-sm font-medium">
-          <Link to={latestDue ? open(latestDue) : link} className="text-blue-700 hover:underline">View report →</Link>
-          {firstGap && (
-            <Link to={open(firstGap)} className="text-red-700 hover:underline">Open missing day: {fmtDay(firstGap)}</Link>
-          )}
-        </div>
+
+        {summary.due === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No days due yet. Tracking starts {startDate >= "9999" ? "when the report is switched on" : fmtDay(startDate)}.
+          </p>
+        ) : gaps.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-xs text-red-800">
+            <TriangleAlert className="h-3.5 w-3.5" />
+            <span>Not submitted:</span>
+            {gaps.map((g) => (
+              <Link key={g.date} to={open(g.date)} className="rounded-md bg-red-600 px-2 py-0.5 text-xs font-semibold text-white hover:bg-red-700">
+                {fmtDay(g.date)}
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs text-emerald-800">
+            ✓ Every due day submitted{summary.late > 0 ? ` · ${summary.late} late` : ""}
+          </p>
+        )}
+
+        {expanded ? <MonthView summary={summary} link={link} today={today} /> : <WeekView summary={summary} link={link} today={today} />}
+
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          aria-expanded={expanded}
+          className="flex w-full items-center justify-between border-t pt-2 text-sm font-medium text-blue-700 hover:underline"
+        >
+          {expanded ? "Hide 30-day calendar" : "Show 30-day calendar"}
+          {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+        </button>
       </CardContent>
     </Card>
   );
@@ -235,13 +313,13 @@ export function SubmissionStatusCard() {
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             {summaries.map((s) => (
-              <ReportCard key={s.key} title={s.title} link={s.link} summary={s.summary} startDate={s.startDate} />
+              <ReportCard key={s.key} title={s.title} link={s.link} summary={s.summary} startDate={s.startDate} today={today} />
             ))}
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             {LEGEND.map(([state, label]) => (
               <span key={state} className="inline-flex items-center gap-1.5">
-                <i className={cn("inline-block h-3.5 w-3.5 rounded", DAY_CLS[state])} /> {label}
+                <i className={cn("inline-block h-3.5 w-3.5 rounded", DAY_CLS[state], state === "not_required" && "bg-muted")} /> {label}
               </span>
             ))}
           </div>
