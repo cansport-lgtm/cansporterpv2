@@ -6,6 +6,7 @@ import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { FormUploadDialog } from "@/components/facilities/FormUploadDialog";
 import { FormDetailsDialog } from "@/components/facilities/FormDetailsDialog";
+import { SheetPickerDialog } from "@/components/facilities/SheetPickerDialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -19,13 +20,15 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage, facilitiesCan, fmtDate, fmtDateTime } from "@/lib/facilities";
 import {
-  FILE_TYPE_LABEL, fmtFileSize, loadForms, loadPrintLog, logFormUse, openFile, printPdf,
+  FILE_TYPE_LABEL, downloadFormBlob, fileExtension, fmtFileSize, loadForms, loadPrintLog, logFormUse, openFile, printPdf,
   type FacilitiesForm, type FormFileType,
 } from "@/lib/facilitiesForms";
+import { parseExcel, printDocx, printExcelSheets, type ParsedExcel } from "@/lib/formPrint";
 
 const ALL = "all";
 const TYPE_ICON: Record<FormFileType, typeof FileText> = { pdf: FileText, excel: FileSpreadsheet, word: FileType2 };
 const TYPE_BADGE: Record<FormFileType, "destructive" | "success" | "info"> = { pdf: "destructive", excel: "success", word: "info" };
+const isOldWord = (f: FacilitiesForm) => f.file_type === "word" && fileExtension(f.file_name) === "doc";
 const ACTION_LABEL = { print: "Printed", download: "Downloaded", open: "Opened" } as const;
 
 /** Admin & Facilities → Manual Forms: upload Excel / Word / PDF forms once; print or download them whenever needed. */
@@ -45,6 +48,7 @@ export default function FormsLibraryPage() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [details, setDetails] = useState<FacilitiesForm | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [picker, setPicker] = useState<{ form: FacilitiesForm; parsed: ParsedExcel } | null>(null);
 
   const { data: forms = [], isLoading } = useQuery<FacilitiesForm[]>({
     queryKey: ["facilities-forms"], queryFn: loadForms, enabled: canView,
@@ -81,16 +85,41 @@ export default function FormsLibraryPage() {
     } finally { setBusyId(null); }
   };
 
-  // PDF: straight to the print dialog; if the browser won't print from a frame, open it in a tab.
+  // Direct print. PDF: straight to the print dialog (a tab when the browser won't print from a frame).
+  // Excel / Word: the file is drawn on the page first (src/lib/formPrint.ts), then printed.
   const print = (f: FacilitiesForm) => run(f, async () => {
-    const printed = await printPdf(f.file_path);
-    if (!printed) {
-      await openFile(f.file_path, f.file_name, "view");
-      toast({ title: "Opened in a new tab", description: "Use the print button of the PDF viewer." });
+    if (f.file_type === "pdf") {
+      const printed = await printPdf(f.file_path);
+      if (!printed) {
+        await openFile(f.file_path, f.file_name, "view");
+        toast({ title: "Opened in a new tab", description: "Use the print button of the PDF viewer." });
+      }
+    } else if (f.file_type === "word") {
+      await printDocx(await downloadFormBlob(f.file_path), f.title);
+    } else {
+      const blob = await downloadFormBlob(f.file_path);
+      const parsed = await parseExcel(await blob.arrayBuffer(), fileExtension(f.file_name));
+      if (parsed.sheets.length === 0) throw new Error("The workbook has no visible sheets.");
+      if (parsed.sheets.length > 1) { setPicker({ form: f, parsed }); return; } // logged when the sheets are chosen
+      if (!(await printExcelSheets(parsed, parsed.sheets, f.title))) throw new Error("The sheet is empty.");
     }
     await logFormUse(f.id, "print", f.version_no);
     refresh();
   }, "Could not print");
+
+  const printPicked = async (names: string[]) => {
+    if (!picker) return;
+    const { form, parsed } = picker;
+    setBusyId(form.id);
+    try {
+      if (!(await printExcelSheets(parsed, names, form.title))) throw new Error("The chosen sheets are empty.");
+      await logFormUse(form.id, "print", form.version_no);
+      refresh();
+      setPicker(null);
+    } catch (e) {
+      toast({ title: "Could not print", description: errorMessage(e), variant: "destructive" });
+    } finally { setBusyId(null); }
+  };
 
   const view = (f: FacilitiesForm) => run(f, async () => {
     await openFile(f.file_path, f.file_name, "view");
@@ -226,20 +255,17 @@ export default function FormsLibraryPage() {
                             {f.last_printed_at && <p className="text-xs text-muted-foreground">{fmtDate(f.last_printed_at)}</p>}
                           </TableCell>
                           <TableCell className="text-right whitespace-nowrap">
-                            {f.is_active && f.file_type === "pdf" && (
+                            {f.is_active && (
                               <>
-                                <Button size="sm" className="mr-1" disabled={busy} onClick={() => print(f)}>
+                                <Button size="sm" className="mr-1" disabled={busy || isOldWord(f)} onClick={() => print(f)}
+                                  title={isOldWord(f) ? "Old .doc files cannot be printed from here — download it, or upload a .docx or PDF copy" : undefined}>
                                   {busy ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Printer className="h-4 w-4 mr-1" />} Print
                                 </Button>
-                                <Button size="icon" variant="ghost" disabled={busy} onClick={() => view(f)} aria-label={`View ${f.title}`}><Eye className="h-4 w-4" /></Button>
+                                {f.file_type === "pdf" && (
+                                  <Button size="icon" variant="ghost" disabled={busy} onClick={() => view(f)} aria-label={`View ${f.title}`}><Eye className="h-4 w-4" /></Button>
+                                )}
+                                <Button size="icon" variant="ghost" disabled={busy} onClick={() => download(f)} aria-label={`Download ${f.title}`}><Download className="h-4 w-4" /></Button>
                               </>
-                            )}
-                            {f.is_active && (
-                              <Button size="sm" variant={f.file_type === "pdf" ? "ghost" : "default"} disabled={busy}
-                                onClick={() => download(f)} aria-label={`Download ${f.title}`}>
-                                {busy && f.file_type !== "pdf" ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Download className="h-4 w-4 mr-1" />}
-                                {f.file_type === "pdf" ? "" : "Download"}
-                              </Button>
                             )}
                             {canManage && (
                               <Button size="icon" variant="ghost" onClick={() => setDetails(f)} aria-label={`Manage ${f.title}`}><Pencil className="h-4 w-4" /></Button>
@@ -253,8 +279,8 @@ export default function FormsLibraryPage() {
               </CardContent>
             </Card>
             <p className="text-xs text-muted-foreground">
-              PDF forms print straight from here. Excel and Word forms download — open the file and print it from Excel or Word.
-              Every print and download is recorded.
+              Every form prints straight from here. Excel and Word forms are drawn on the page first, so pictures and logos inside
+              them are not printed — upload a PDF copy where the exact layout matters. Every print and download is recorded.
             </p>
           </>
         ) : (
@@ -290,6 +316,10 @@ export default function FormsLibraryPage() {
       </div>
 
       <FormUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} onUploaded={refresh} />
+      {picker && (
+        <SheetPickerDialog title={picker.form.title} sheets={picker.parsed.sheets} busy={busyId === picker.form.id}
+          onPrint={printPicked} onClose={() => setPicker(null)} />
+      )}
       <FormDetailsDialog form={details} onClose={() => setDetails(null)} onChanged={refresh} />
     </ERPLayout>
   );

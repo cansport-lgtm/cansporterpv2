@@ -47,6 +47,8 @@ export default defineConfig(({ mode }) => ({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        // Excel / Word form printing (Manual Forms): loaded on first use, not pre-cached on every device.
+        globIgnores: ["**/exceljs*.js", "**/docx-preview*.js"],
         // Adds Web Push `push`/`notificationclick` handling to the generated
         // service worker without switching off the generateSW strategy —
         // see public/push-sw.js and docs/SYSTEM_NOTIFICATIONS.md.

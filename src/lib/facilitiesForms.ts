@@ -192,6 +192,13 @@ export async function signedFileUrl(path: string, downloadAs?: string): Promise<
   return data.signedUrl;
 }
 
+/** The stored file's bytes (for drawing an Excel / Word form before printing it). */
+export async function downloadFormBlob(path: string): Promise<Blob> {
+  const { data, error } = await supabase.storage.from(FORMS_BUCKET).download(path);
+  if (error || !data) throw error ?? new Error("Could not open the file.");
+  return data;
+}
+
 /** The PDF as a same-origin blob URL (so it can be shown and printed from the page). */
 export async function pdfBlobUrl(path: string): Promise<string> {
   const { data, error } = await supabase.storage.from(FORMS_BUCKET).download(path);
