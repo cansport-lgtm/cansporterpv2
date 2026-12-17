@@ -405,6 +405,26 @@ export default function PettyCashPage() {
   // On report-flow days the whole day is approved by the super admin from Petty Cash Review.
   const canApprove = !isPettycashHandler && !isVerifierOnly && !usesReportFlow;
 
+  const renderEntryActions = (entry: any) => (
+    <div className="flex gap-1">
+      {(entry.approval_status === "pending" || entry.entry_type !== "expense") && canEditEntry(entry) && (
+        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleEditEntry(entry)} title="Edit entry">
+          <Pencil className="h-4 w-4" />
+        </Button>
+      )}
+      {entry.approval_status === "pending" && entry.entry_type === "expense" && canApprove && (
+        <>
+          <Button size="icon" variant="ghost" className="h-7 w-7 text-green-500" onClick={() => updateApprovalMutation.mutate({ id: entry.id, status: "approved" })}>
+            <Check className="h-4 w-4" />
+          </Button>
+          <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => updateApprovalMutation.mutate({ id: entry.id, status: "rejected" })}>
+            <X className="h-4 w-4" />
+          </Button>
+        </>
+      )}
+    </div>
+  );
+
   // Group expenses by category for print report
   const getCategorizedExpenses = () => {
     const expenseEntries = entries.filter(e => e.entry_type === "expense");
@@ -601,11 +621,11 @@ export default function PettyCashPage() {
       />
 
       {/* Date Selector & Fund Status */}
-      <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-col sm:flex-row gap-4 items-stretch sm:items-center justify-between">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-4">
           <Popover>
             <PopoverTrigger asChild>
-              <Button variant="outline" className="w-[200px] justify-start">
+              <Button variant="outline" className="flex-1 sm:flex-none sm:w-[200px] justify-start">
                 <CalendarIcon className="mr-2 h-4 w-4" />
                 {format(selectedDate, "PPP")}
               </Button>
@@ -644,7 +664,7 @@ export default function PettyCashPage() {
           ) : null}
         </div>
 
-        <div className="flex gap-2">
+        <div className="grid grid-cols-2 sm:flex gap-2 [&>button]:w-full sm:[&>button]:w-auto">
           {todayFund && entries.length > 0 && (
             <Button variant="outline" onClick={handlePrintReport}>
               <Printer className="mr-2 h-4 w-4" />
@@ -652,7 +672,7 @@ export default function PettyCashPage() {
             </Button>
           )}
           {todayFund && isFundClosed && usesReportFlow && canSubmitReport && (reportStatus === "draft" || reportStatus === "returned") && (
-            <Button onClick={() => setIsSubmitDialogOpen(true)} disabled={entries.length === 0}>
+            <Button className="col-span-2 sm:col-span-1" onClick={() => setIsSubmitDialogOpen(true)} disabled={entries.length === 0}>
               <Send className="mr-2 h-4 w-4" />
               Submit for verification
             </Button>
@@ -687,41 +707,41 @@ export default function PettyCashPage() {
       )}
 
       {/* Summary Cards */}
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
         <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-muted-foreground">Opening Balance</CardTitle>
+          <CardHeader className="p-3 pb-1 md:p-6 md:pb-2">
+            <CardTitle className="text-xs md:text-sm text-muted-foreground">Opening Balance</CardTitle>
           </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold">₹{effectiveOpeningBalance.toLocaleString()}</p>
+          <CardContent className="p-3 pt-0 md:p-6 md:pt-0">
+            <p className="text-lg sm:text-xl md:text-2xl font-bold break-words">₹{effectiveOpeningBalance.toLocaleString()}</p>
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-muted-foreground">Total Expenses</CardTitle>
+          <CardHeader className="p-3 pb-1 md:p-6 md:pb-2">
+            <CardTitle className="text-xs md:text-sm text-muted-foreground">Total Expenses</CardTitle>
           </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold text-destructive">
+          <CardContent className="p-3 pt-0 md:p-6 md:pt-0">
+            <p className="text-lg sm:text-xl md:text-2xl font-bold break-words text-destructive">
               ₹{entries.filter(e => e.entry_type === "expense").reduce((sum, e) => sum + Number(e.amount), 0).toLocaleString()}
             </p>
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-muted-foreground">Total Receipts</CardTitle>
+          <CardHeader className="p-3 pb-1 md:p-6 md:pb-2">
+            <CardTitle className="text-xs md:text-sm text-muted-foreground">Total Receipts</CardTitle>
           </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold text-green-500">
+          <CardContent className="p-3 pt-0 md:p-6 md:pt-0">
+            <p className="text-lg sm:text-xl md:text-2xl font-bold break-words text-green-500">
               ₹{entries.filter(e => e.entry_type !== "expense").reduce((sum, e) => sum + Number(e.amount), 0).toLocaleString()}
             </p>
           </CardContent>
         </Card>
         <Card className="border-primary">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-muted-foreground">Running Balance</CardTitle>
+          <CardHeader className="p-3 pb-1 md:p-6 md:pb-2">
+            <CardTitle className="text-xs md:text-sm text-muted-foreground">Running Balance</CardTitle>
           </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold">₹{runningBalance.toLocaleString()}</p>
+          <CardContent className="p-3 pt-0 md:p-6 md:pt-0">
+            <p className="text-lg sm:text-xl md:text-2xl font-bold break-words">₹{runningBalance.toLocaleString()}</p>
           </CardContent>
         </Card>
       </div>
@@ -732,7 +752,41 @@ export default function PettyCashPage() {
           <CardTitle className="text-base">Entries for {format(selectedDate, "PPP")}</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
+          {/* Mobile: card list */}
+          <div className="md:hidden space-y-3">
+            {entries.map((entry) => (
+              <div key={entry.id} className="rounded-lg border p-3 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {getEntryTypeIcon(entry.entry_type)}
+                    <span className="text-xs capitalize">{entry.entry_type}</span>
+                    <span className="font-mono text-xs text-muted-foreground truncate">{entry.entry_number}</span>
+                  </div>
+                  <span className={cn("font-semibold whitespace-nowrap", entry.entry_type === "expense" ? "text-destructive" : "text-green-500")}>
+                    {entry.entry_type === "expense" ? "-" : "+"}₹{Number(entry.amount).toLocaleString()}
+                  </span>
+                </div>
+                <p className="text-sm break-words">{entry.description}</p>
+                {(entry.expense_categories?.name || entry.paid_to) && (
+                  <p className="text-xs text-muted-foreground">
+                    {[entry.expense_categories?.name, entry.paid_to && `Paid to ${entry.paid_to}`].filter(Boolean).join(" · ")}
+                  </p>
+                )}
+                <div className="flex items-center justify-between">
+                  {getApprovalBadge(entry.approval_status)}
+                  {renderEntryActions(entry)}
+                </div>
+              </div>
+            ))}
+            {entries.length === 0 && (
+              <p className="text-center text-muted-foreground py-8 text-sm">
+                {todayFund ? "No entries for this date" : "Open the fund to start adding entries"}
+              </p>
+            )}
+          </div>
+
+          {/* Desktop: table */}
+          <div className="hidden md:block overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -767,41 +821,7 @@ export default function PettyCashPage() {
                     </TableCell>
                     <TableCell>{getApprovalBadge(entry.approval_status)}</TableCell>
                     <TableCell>
-                      <div className="flex gap-1">
-                        {/* Edit button - show for pending expenses OR for receipts/replenishments */}
-                        {(entry.approval_status === "pending" || entry.entry_type !== "expense") && canEditEntry(entry) && (
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7"
-                            onClick={() => handleEditEntry(entry)}
-                            title="Edit entry"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                        )}
-                        {/* Approve/Reject buttons - only for pending expenses */}
-                        {entry.approval_status === "pending" && entry.entry_type === "expense" && canApprove && (
-                          <>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7 text-green-500"
-                            onClick={() => updateApprovalMutation.mutate({ id: entry.id, status: "approved" })}
-                          >
-                            <Check className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7 text-destructive"
-                            onClick={() => updateApprovalMutation.mutate({ id: entry.id, status: "rejected" })}
-                          >
-                            <X className="h-4 w-4" />
-                          </Button>
-                          </>
-                        )}
-                      </div>
+                      {renderEntryActions(entry)}
                     </TableCell>
                   </TableRow>
                 ))}
