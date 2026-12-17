@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -16,7 +16,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { productsForCustomerParty, partyIdOfCustomer } from '@/lib/customerSkus';
 import { toast } from "sonner";
-import { Plus, Trash2, Search, Eye } from "lucide-react";
+import { Plus, Trash2, Search, Eye, Share2 } from "lucide-react";
+import { shareElementAsImage } from "@/lib/shareElementImage";
 import { OrderMaterialCheckButton, toastMaterialCheckResult } from "@/components/materials/OrderMaterialCheck";
 import { useAuth } from "@/contexts/AuthContext";
 import { format } from "date-fns";
@@ -52,6 +53,20 @@ export default function SalesOrdersPageBase({ segment, title }: SalesOrdersPageB
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [viewOrder, setViewOrder] = useState<any>(null);
+  const orderShareRef = useRef<HTMLDivElement>(null);
+  const [sharing, setSharing] = useState(false);
+  const handleShareWhatsApp = async () => {
+    if (!orderShareRef.current || !viewOrder) return;
+    setSharing(true);
+    try {
+      const r = await shareElementAsImage(orderShareRef.current, viewOrder.order_number, `Sales Order ${viewOrder.order_number}`);
+      if (r === 'downloaded') toast.info('Image downloaded - attach it in WhatsApp');
+    } catch (e: any) {
+      toast.error('Failed to share: ' + (e?.message || 'unknown error'));
+    } finally {
+      setSharing(false);
+    }
+  };
   const [formData, setFormData] = useState({
     customer_id: '',
     order_date: format(new Date(), 'yyyy-MM-dd'),
@@ -742,7 +757,8 @@ export default function SalesOrdersPageBase({ segment, title }: SalesOrdersPageB
               <DialogTitle>Order Details - {viewOrder?.order_number}</DialogTitle>
             </DialogHeader>
             {viewOrder && (
-              <div className="space-y-4">
+              <>
+              <div ref={orderShareRef} className="space-y-4 bg-background p-2">
                 <div className="grid grid-cols-2 gap-4 text-sm">
                   <div>
                     <p className="text-muted-foreground">Customer</p>
@@ -785,6 +801,10 @@ export default function SalesOrdersPageBase({ segment, title }: SalesOrdersPageB
                   </Table>
                 </div>
               </div>
+              <Button onClick={handleShareWhatsApp} disabled={sharing} className="w-full bg-[#25D366] hover:bg-[#1ebe5b] text-white">
+                <Share2 className="h-4 w-4 mr-2" /> {sharing ? 'Preparing image...' : 'Share on WhatsApp'}
+              </Button>
+              </>
             )}
           </DialogContent>
         </Dialog>
