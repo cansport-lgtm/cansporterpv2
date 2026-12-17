@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -22,7 +22,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { usePackingTypes, dozensForLabel } from "@/hooks/usePackingTypes";
 import { getInvoicesLockingOrderItems } from "@/lib/sales/getInvoicesLockingOrderItems";
 import { toast } from "sonner";
-import { Plus, Trash2, Search, Eye, ChevronDown, ChevronRight, Pencil, Printer, CalendarClock, Check, ChevronsUpDown } from "lucide-react";
+import { Plus, Trash2, Search, Eye, ChevronDown, ChevronRight, Pencil, Printer, CalendarClock, Check, ChevronsUpDown, Share2 } from "lucide-react";
+import { shareElementAsImage } from "@/lib/shareElementImage";
 import { OrderMaterialCheckButton, toastMaterialCheckResult } from "@/components/materials/OrderMaterialCheck";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -57,6 +58,20 @@ export default function DomesticSalesOrdersPage() {
   const isMobile = useIsMobile();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [viewOrder, setViewOrder] = useState<any>(null);
+  const orderShareRef = useRef<HTMLDivElement>(null);
+  const [sharing, setSharing] = useState(false);
+  const handleShareWhatsApp = async () => {
+    if (!orderShareRef.current || !viewOrder) return;
+    setSharing(true);
+    try {
+      const r = await shareElementAsImage(orderShareRef.current, viewOrder.order_number, `Sales Order ${viewOrder.order_number}`);
+      if (r === 'downloaded') toast.info('Image downloaded - attach it in WhatsApp');
+    } catch (e: any) {
+      toast.error('Failed to share: ' + (e?.message || 'unknown error'));
+    } finally {
+      setSharing(false);
+    }
+  };
   const [editOrder, setEditOrder] = useState<any>(null);
   const [deadlineRequestOrder, setDeadlineRequestOrder] = useState<any>(null);
   const [deadlineRequestDate, setDeadlineRequestDate] = useState('');
@@ -1382,7 +1397,8 @@ export default function DomesticSalesOrdersPage() {
               <DialogTitle>Order Details - {viewOrder?.order_number}</DialogTitle>
             </DialogHeader>
             {viewOrder && (
-              <div className="space-y-4">
+              <>
+              <div ref={orderShareRef} className="space-y-4 bg-background p-2">
                 <div className="grid grid-cols-2 gap-4 text-sm">
                   <div>
                     <p className="text-muted-foreground">Customer</p>
@@ -1438,12 +1454,16 @@ export default function DomesticSalesOrdersPage() {
                     <p className="text-sm">{viewOrder.notes}</p>
                   </div>
                 )}
-                <div className="flex justify-end pt-2">
-                  <Button variant="outline" size="sm" onClick={() => handlePrintOrder(viewOrder, orderItems || [])}>
-                    <Printer className="h-4 w-4 mr-2" /> Print for Packing
-                  </Button>
-                </div>
               </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="outline" size="sm" onClick={() => handlePrintOrder(viewOrder, orderItems || [])}>
+                  <Printer className="h-4 w-4 mr-2" /> Print for Packing
+                </Button>
+                <Button size="sm" onClick={handleShareWhatsApp} disabled={sharing} className="bg-[#25D366] hover:bg-[#1ebe5b] text-white">
+                  <Share2 className="h-4 w-4 mr-2" /> {sharing ? 'Preparing image...' : 'Share on WhatsApp'}
+                </Button>
+              </div>
+              </>
             )}
           </DialogContent>
         </Dialog>
