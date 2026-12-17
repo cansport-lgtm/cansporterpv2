@@ -8,7 +8,6 @@ import { OfficialTimingsDialog } from "@/components/hr/OfficialTimingsDialog";
 import { formatTiming, lateAfter, shortTime } from "@/lib/officialTiming";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { AutoCodeField } from "@/components/shared/AutoCodeField";
 import { DataTable } from "@/components/shared/DataTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -231,6 +230,7 @@ const EmployeesPage = () => {
   const saveMutation = useMutation({
     mutationFn: async (data: typeof formData) => {
       const payload = {
+        employee_code: data.employee_code.trim(),
         full_name: data.full_name.trim(),
         department_id: data.department_id || null,
         designation_id: data.designation_id || null,
@@ -264,7 +264,7 @@ const EmployeesPage = () => {
       } else {
         const { error } = await supabase
           .from("employees")
-          .insert({ ...payload, employee_code: "" }); // code assigned by the DB (trg_00_auto_code)
+          .insert(payload);
         if (error) throw error;
       }
     },
@@ -388,7 +388,7 @@ const EmployeesPage = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.full_name) {
+    if (!formData.full_name || !formData.employee_code.trim()) {
       toast.error("Please fill in required fields");
       return;
     }
@@ -539,12 +539,15 @@ const EmployeesPage = () => {
           <form onSubmit={handleSubmit}>
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
-                <AutoCodeField
-                  entity="employees"
-                  value={editingEmployee?.employee_code}
-                  isEdit={!!editingEmployee}
-                  label="Employee Code"
-                />
+                <div>
+                  <Label>Employee Code *</Label>
+                  <Input
+                    value={formData.employee_code}
+                    onChange={(e) => setFormData({ ...formData, employee_code: e.target.value })}
+                    placeholder="Enter employee code"
+                    required
+                  />
+                </div>
                 <div>
                   <Label>Full Name *</Label>
                   <Input
