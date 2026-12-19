@@ -49,6 +49,8 @@ interface AutoCodeFieldProps {
   label?: string;
   id?: string;
   className?: string;
+  /** When set (super admin only), the code is editable while editing a record. */
+  onCodeChange?: (code: string) => void;
 }
 
 export function AutoCodeField({
@@ -60,11 +62,27 @@ export function AutoCodeField({
   label = "Code",
   id,
   className,
+  onCodeChange,
 }: AutoCodeFieldProps) {
   const { data: nextCode, isLoading } = useNextCode(entity, group, !isEdit, reuse);
 
   const shown = isEdit ? value || "" : nextCode || "";
   const placeholder = isEdit ? "" : isLoading ? "Generating…" : "Auto-generated";
+
+  if (isEdit && onCodeChange) {
+    return (
+      <div className={className ?? "space-y-2"}>
+        <Label htmlFor={id}>{label}</Label>
+        <Input
+          id={id}
+          value={value ?? ""}
+          onChange={(e) => onCodeChange(e.target.value)}
+          className="font-mono"
+          required
+        />
+      </div>
+    );
+  }
 
   return (
     <div className={className ?? "space-y-2"}>
