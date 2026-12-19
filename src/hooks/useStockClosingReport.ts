@@ -54,6 +54,9 @@ export type WipLevel = {
 };
 export type WipCheck = { date: string; from_date?: string; levels: WipLevel[] };
 /** One day of the variance trend: report total vs WIP ledger for each level, as calculated live for that date. */
+/** Number of days shown in the variance trend (one extra earlier day is fetched as the baseline). */
+export const WIP_TREND_DAYS = 12;
+
 export type WipTrendDay = {
   date: string;
   /** false when no stock closing was entered that day, so the variance is not meaningful. */
@@ -260,7 +263,7 @@ export function useStockClosingReport(dateStr: string) {
   const wipTrend = useQuery<WipTrendDay[]>({
     queryKey: [...KEY, "wip-trend", dateStr],
     queryFn: async () => {
-      const dates = [6, 5, 4, 3, 2, 1, 0].map((n) => format(subDays(parseISO(dateStr), n), "yyyy-MM-dd"));
+      const dates = Array.from({ length: WIP_TREND_DAYS + 1 }, (_, i) => WIP_TREND_DAYS - i).map((n) => format(subDays(parseISO(dateStr), n), "yyyy-MM-dd"));
       const [levels, closing] = await Promise.all([
         Promise.all(dates.map((d) => db.rpc("scr_wip_levels", { p_date: d }))),
         db.from("daily_stock_closing").select("closing_date").in("closing_date", dates),
