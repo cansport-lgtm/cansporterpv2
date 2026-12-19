@@ -40,7 +40,8 @@ interface Grade {
 
 export default function GradesPage() {
   const queryClient = useQueryClient();
-  const { hasModulePermission } = useAuth();
+  const { hasModulePermission, hasRole } = useAuth();
+  const isSuperAdmin = hasRole("super_admin");
   // Master Data tiers: manager/officer create + edit, viewer read-only; delete stays
   // with super admin (or an explicit per-user delete grant on the module).
   const canCreate = hasModulePermission("master_data", "create");
@@ -74,6 +75,8 @@ export default function GradesPage() {
         const { error } = await supabase
           .from("grades")
           .update({
+            // Only super admin may change the code; others keep the existing one.
+            ...(isSuperAdmin && data.code.trim() ? { code: data.code.trim() } : {}),
             name: data.name,
             description: data.description || null,
             is_active: data.is_active,
@@ -212,8 +215,13 @@ export default function GradesPage() {
                 <AutoCodeField
                   entity="grades"
                   id="code"
-                  value={selectedItem?.code}
+                  value={isSuperAdmin ? formData.code : selectedItem?.code}
                   isEdit={!!selectedItem}
+                  onCodeChange={
+                    isSuperAdmin
+                      ? (code) => setFormData({ ...formData, code })
+                      : undefined
+                  }
                   label="Code"
                 />
                 <div className="space-y-2">
