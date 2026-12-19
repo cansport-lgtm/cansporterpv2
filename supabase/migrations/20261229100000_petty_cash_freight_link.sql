@@ -293,12 +293,7 @@ CREATE TRIGGER trg_petty_cash_freight_statement
 GRANT EXECUTE ON FUNCTION
   public.petty_cash_pay_freight(uuid[], jsonb),
   public.petty_cash_remove_freight_entry(uuid)
-TO authenticated, service_role;
-
-REVOKE EXECUTE ON FUNCTION
-  public.petty_cash_pay_freight(uuid[], jsonb),
-  public.petty_cash_remove_freight_entry(uuid)
-FROM PUBLIC, anon;
+TO anon, authenticated, service_role;  -- the app signs in through its own users table; the functions check the role themselves
 
 REVOKE EXECUTE ON FUNCTION
   public.petty_cash_release_freight(uuid, text, text),
