@@ -125,6 +125,8 @@ export type FreightVoucher = {
   paid_photo_path: string | null;
   paid_remark: string | null;
   statement_id: string | null;
+  petty_cash_entry_id?: string | null;
+  petty_cash_entries?: { entry_number: string } | null;
   cancelled_at: string | null;
   cancel_reason: string | null;
   replaces_voucher_id: string | null;
@@ -146,7 +148,7 @@ export const voucherParty = (v: Pick<FreightVoucher, "direction" | "customer_nam
 
 export const VOUCHER_SELECT =
   "*, gate_passes(pass_number), payer_user:app_users!gate_pass_freight_vouchers_paid_by_fkey(full_name)," +
-  "gate_pass_freight_statements(statement_number)";
+  "gate_pass_freight_statements(statement_number), petty_cash_entries!petty_cash_entry_id(entry_number)";
 
 export type FreightStatement = {
   id: string;
@@ -242,6 +244,7 @@ export const FREIGHT_EVENT_LABEL: Record<string, string> = {
   reissued: "Re-issued",
   corrected: "Corrected",
   paid: "Paid",
+  unpaid: "Back to unpaid",
   cancelled: "Cancelled",
 };
 

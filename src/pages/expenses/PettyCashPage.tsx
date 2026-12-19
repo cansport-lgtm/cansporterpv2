@@ -21,8 +21,9 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
-import { Plus, CalendarIcon, Check, X, Lock, Wallet, ArrowUpRight, ArrowDownLeft, RefreshCw, Pencil, Printer, Send, Undo2 } from "lucide-react";
+import { Plus, CalendarIcon, Check, X, Lock, Wallet, ArrowUpRight, ArrowDownLeft, RefreshCw, Pencil, Printer, Send, Undo2, Truck, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PayFreightDialog } from "@/components/expenses/PayFreightDialog";
 import { ACTION_LABEL, REPORT_STATUS_UI, isLocked, type ReportLogRow, type ReportStatus } from "@/lib/pettyCashReport";
 
 // New columns / tables / functions are not in the generated Supabase types yet.
@@ -49,6 +50,7 @@ export default function PettyCashPage() {
   const queryClient = useQueryClient();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isClosingDialogOpen, setIsClosingDialogOpen] = useState(false);
+  const [isPayFreightOpen, setIsPayFreightOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<any>(null);
   const [searchParams] = useSearchParams();
   const [selectedDate, setSelectedDate] = useState<Date>(() => {
@@ -112,9 +114,9 @@ export default function PettyCashPage() {
   const { data: entries = [], refetch: refetchEntries } = useQuery({
     queryKey: ["petty-cash-entries", format(selectedDate, "yyyy-MM-dd")],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from("petty_cash_entries")
-        .select("*, expense_categories(*), approved_by_user:app_users!petty_cash_entries_approved_by_fkey(full_name), created_by_user:app_users!petty_cash_entries_created_by_fkey(full_name)")
+        .select("*, expense_categories(*), gate_pass_freight_vouchers!petty_cash_entry_id(id, voucher_number, direction), approved_by_user:app_users!petty_cash_entries_approved_by_fkey(full_name), created_by_user:app_users!petty_cash_entries_created_by_fkey(full_name)")
         .eq("entry_date", format(selectedDate, "yyyy-MM-dd"))
         .order("created_at", { ascending: true });
       if (error) throw error;
@@ -279,6 +281,22 @@ export default function PettyCashPage() {
     onError: (error) => toast.error("Failed to add entry: " + error.message),
   });
 
+  // A freight payment is undone by removing its entry: the vouchers it paid go back to unpaid.
+  const removeFreightEntryMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const { data, error } = await db.rpc("petty_cash_remove_freight_entry", { p_entry_id: id });
+      if (error) throw error;
+      return data as number;
+    },
+    onSuccess: (n) => {
+      toast.success(`Entry removed. ${n} freight voucher${n === 1 ? " is" : "s are"} unpaid again.`);
+      queryClient.invalidateQueries({ queryKey: ["gate-pass-freight-vouchers"] });
+      queryClient.invalidateQueries({ queryKey: ["gate-pass-freight-log"] });
+      refetchEntries();
+    },
+    onError: (error: Error) => toast.error("Could not remove entry: " + error.message),
+  });
+
   // Approve/Reject mutation
   const updateApprovalMutation = useMutation({
     mutationFn: async ({ id, status, remarks }: { id: string; status: "approved" | "rejected"; remarks?: string }) => {
@@ -405,9 +423,22 @@ export default function PettyCashPage() {
   // On report-flow days the whole day is approved by the super admin from Petty Cash Review.
   const canApprove = !isPettycashHandler && !isVerifierOnly && !usesReportFlow;
 
-  const renderEntryActions = (entry: any) => (
+  const renderEntryActions = (entry: any) => {
+    const linked = (entry.gate_pass_freight_vouchers?.length ?? 0) > 0;
+    return (
     <div className="flex gap-1">
-      {(entry.approval_status === "pending" || entry.entry_type !== "expense") && canEditEntry(entry) && (
+      {linked && canEditEntry(entry) && (
+        <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" title="Remove entry (vouchers become unpaid)"
+          disabled={removeFreightEntryMutation.isPending}
+          onClick={() => {
+            if (window.confirm(`Remove ${entry.entry_number}? The freight voucher(s) it paid go back to unpaid.`)) {
+              removeFreightEntryMutation.mutate(entry.id);
+            }
+          }}>
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      )}
+      {!linked && (entry.approval_status === "pending" || entry.entry_type !== "expense") && canEditEntry(entry) && (
         <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleEditEntry(entry)} title="Edit entry">
           <Pencil className="h-4 w-4" />
         </Button>
@@ -423,7 +454,20 @@ export default function PettyCashPage() {
         </>
       )}
     </div>
-  );
+    );
+  };
+
+  // Freight vouchers this entry paid, shown under the description.
+  const renderFreightChips = (entry: any) =>
+    (entry.gate_pass_freight_vouchers?.length ?? 0) > 0 ? (
+      <div className="flex flex-wrap gap-1 pt-0.5">
+        {entry.gate_pass_freight_vouchers.map((v: any) => (
+          <Badge key={v.id} variant="outline" className="gap-1 font-mono text-[10px]">
+            <Truck className="h-3 w-3" />{v.voucher_number}{v.direction === "inward" ? " · in" : ""}
+          </Badge>
+        ))}
+      </div>
+    ) : null;
 
   // Group expenses by category for print report
   const getCategorizedExpenses = () => {
@@ -683,6 +727,12 @@ export default function PettyCashPage() {
                 <Plus className="mr-2 h-4 w-4" />
                 Add Entry
               </Button>
+              {!reportLocked && (
+                <Button variant="outline" onClick={() => setIsPayFreightOpen(true)}>
+                  <Truck className="mr-2 h-4 w-4" />
+                  Pay Freight
+                </Button>
+              )}
               <Button variant="outline" onClick={() => setIsClosingDialogOpen(true)}>
                 Close Day
               </Button>
@@ -767,6 +817,7 @@ export default function PettyCashPage() {
                   </span>
                 </div>
                 <p className="text-sm break-words">{entry.description}</p>
+                {renderFreightChips(entry)}
                 {(entry.expense_categories?.name || entry.paid_to) && (
                   <p className="text-xs text-muted-foreground">
                     {[entry.expense_categories?.name, entry.paid_to && `Paid to ${entry.paid_to}`].filter(Boolean).join(" · ")}
@@ -811,7 +862,10 @@ export default function PettyCashPage() {
                     </TableCell>
                     <TableCell className="font-mono text-xs">{entry.entry_number}</TableCell>
                     <TableCell>{entry.expense_categories?.name || "-"}</TableCell>
-                    <TableCell className="max-w-[200px] truncate">{entry.description}</TableCell>
+                    <TableCell className="max-w-[260px]">
+                      <div className="truncate">{entry.description}</div>
+                      {renderFreightChips(entry)}
+                    </TableCell>
                     <TableCell>{entry.paid_to || "-"}</TableCell>
                     <TableCell className={cn(
                       "text-right font-medium",
@@ -1156,6 +1210,12 @@ export default function PettyCashPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <PayFreightDialog
+        open={isPayFreightOpen}
+        onOpenChange={setIsPayFreightOpen}
+        entryDate={format(selectedDate, "yyyy-MM-dd")}
+        onPaid={() => refetchEntries()}
+      />
     </div>
     </ERPLayout>
   );

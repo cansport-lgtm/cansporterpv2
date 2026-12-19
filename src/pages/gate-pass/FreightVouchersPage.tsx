@@ -28,7 +28,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { PhotoInput } from "@/components/gate-pass/PhotoInput";
+import { PayFreightDialog } from "@/components/expenses/PayFreightDialog";
 import { errorMessage, gpDb, photoUrl, todayPk } from "@/lib/gatePass";
 import {
   ALL_MODES, FREIGHT_EVENT_LABEL, STATEMENT_SELECT, VOUCHER_SELECT, fmtRs, modeLabel, printFreightStatement,
@@ -68,12 +68,10 @@ export default function FreightVouchersPage() {
   const [modeFilter, setModeFilter] = useState("all");
   const [direction, setDirection] = useState<Direction>("all");
   const [selected, setSelected] = useState<string[]>([]);
-  const [payOne, setPayOne] = useState<FreightVoucher | null>(null);
-  const [paySelectedOpen, setPaySelectedOpen] = useState(false);
+  const [payIds, setPayIds] = useState<string[] | null>(null);
   const [cancelTarget, setCancelTarget] = useState<FreightVoucher | null>(null);
   const [detail, setDetail] = useState<FreightVoucher | null>(null);
   const [statement, setStatement] = useState<FreightStatement | null>(null);
-  const [pay, setPay] = useState({ date: today, amount: "", photo: "", remark: "" });
   const [reason, setReason] = useState("");
   const qrRef = useRef<HTMLDivElement>(null);
   const [qrFor, setQrFor] = useState<FreightVoucher | null>(null);
@@ -189,14 +187,9 @@ export default function FreightVouchersPage() {
     },
     onSuccess: (data, v) => {
       toast({ title: v.done });
-      setPayOne(null); setPaySelectedOpen(false); setCancelTarget(null); setDetail(null);
-      setPay({ date: today, amount: "", photo: "", remark: "" }); setReason("");
+      setCancelTarget(null); setDetail(null);
+      setReason("");
       refresh();
-      if (v.fn === "gate_pass_freight_pay_selected" && data?.id) {
-        setSelected([]);
-        gpDb.from("gate_pass_freight_statements").select(STATEMENT_SELECT).eq("id", data.id).maybeSingle()
-          .then(({ data: st }: { data: FreightStatement | null }) => { if (st) setStatement(st); });
-      }
     },
     onError: (e) => toast({ title: "Could not complete", description: errorMessage(e), variant: "destructive" }),
   });
@@ -385,13 +378,13 @@ export default function FreightVouchersPage() {
                 <Input id="fv-search" placeholder="FV, GP, DC, GRN, PO, supplier, vehicle, driver, ride ref…" value={search} onChange={(e) => setSearch(e.target.value)} />
               </div>
               {tab === "unpaid" && canPay && selected.length > 0 && (
-                <Button disabled={selectedTransporters.size !== 1} onClick={() => setPaySelectedOpen(true)}>
-                  <Banknote className="h-4 w-4 mr-1" /> Pay selected ({selected.length}) · {fmtRs(sum(selectedRows))}
+                <Button disabled={selectedTransporters.size !== 1} onClick={() => setPayIds(selected)}>
+                  <Banknote className="h-4 w-4 mr-1" /> Pay from petty cash ({selected.length}) · {fmtRs(sum(selectedRows))}
                 </Button>
               )}
             </div>
             {tab === "unpaid" && selected.length > 0 && selectedTransporters.size > 1 && (
-              <p className="text-xs text-red-700">A statement pays one transporter: tick the trips of one transporter only.</p>
+              <p className="text-xs text-red-700">One petty cash entry pays one transporter: tick the trips of one transporter only.</p>
             )}
 
             <div className="overflow-x-auto -mx-4">
@@ -455,7 +448,7 @@ export default function FreightVouchersPage() {
                         <TableCell className="text-right whitespace-nowrap">
                           <Button size="sm" variant="ghost" onClick={() => print(v)} aria-label={`Print ${v.voucher_number}`}><Printer className="h-4 w-4" /></Button>
                           {canPay && v.status === "unpaid" && (
-                            <Button size="sm" onClick={() => { setPay({ date: today, amount: String(v.amount), photo: "", remark: "" }); setPayOne(v); }}>Mark paid</Button>
+                            <Button size="sm" onClick={() => setPayIds([v.id])}>Pay from petty cash</Button>
                           )}
                         </TableCell>
                       </TableRow>
@@ -475,55 +468,20 @@ export default function FreightVouchersPage() {
         </div>
       </div>
 
-      {/* Mark one paid */}
-      <Dialog open={Boolean(payOne)} onOpenChange={(o) => { if (!o) setPayOne(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Mark {payOne?.voucher_number} paid</DialogTitle>
-            <DialogDescription>{payOne && `${fmtRs(payOne.amount)} to ${payOne.transporter_name} for ${voucherSource(payOne)}. The signed voucher is the cash proof.`}</DialogDescription>
-          </DialogHeader>
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label htmlFor="pay-date">Paid on</Label><Input id="pay-date" type="date" max={today} value={pay.date} onChange={(e) => setPay({ ...pay, date: e.target.value })} /></div>
-            <div><Label htmlFor="pay-amount">Cash paid (Rs)</Label><Input id="pay-amount" type="number" min="0" step="1" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></div>
-            <div className="col-span-2"><Label htmlFor="pay-remark">Remark{payOne && Number(pay.amount) !== Number(payOne.amount) ? " * (amount differs)" : ""}</Label><Textarea id="pay-remark" rows={2} value={pay.remark} onChange={(e) => setPay({ ...pay, remark: e.target.value })} /></div>
-            <div className="col-span-2"><PhotoInput id="pay-photo" label="Photo of the signed voucher (optional)" folder="freight" value={pay.photo} onChange={(p) => setPay({ ...pay, photo: p })} /></div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPayOne(null)}>Back</Button>
-            <Button disabled={run.isPending} onClick={() => payOne && run.mutate({
-              fn: "gate_pass_freight_voucher_pay",
-              args: { p_id: payOne.id, p_data: { paid_date: pay.date, paid_amount: pay.amount, photo_path: pay.photo, remark: pay.remark } },
-              done: `${payOne.voucher_number} marked paid`,
-            })}>Mark paid</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Pay several trips of one contractor */}
-      <Dialog open={paySelectedOpen} onOpenChange={setPaySelectedOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Pay {selected.length} trip{selected.length === 1 ? "" : "s"} to {selectedRows[0]?.transporter_name}</DialogTitle>
-            <DialogDescription>Total {fmtRs(sum(selectedRows))}. One payment statement is made listing every trip; each voucher is marked paid on it.</DialogDescription>
-          </DialogHeader>
-          <ul className="max-h-40 overflow-y-auto text-sm space-y-0.5 rounded-md border p-2">
-            {selectedRows.map((v) => <li key={v.id} className="flex justify-between"><span className="font-mono">{v.voucher_number} · {fmtDate(v.voucher_date)} · {voucherSource(v)}</span><span className="tabular-nums">{fmtRs(v.amount)}</span></li>)}
-          </ul>
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label htmlFor="ps-date">Paid on</Label><Input id="ps-date" type="date" max={today} value={pay.date} onChange={(e) => setPay({ ...pay, date: e.target.value })} /></div>
-            <div><Label htmlFor="ps-remark">Remark</Label><Input id="ps-remark" value={pay.remark} onChange={(e) => setPay({ ...pay, remark: e.target.value })} /></div>
-            <div className="col-span-2"><PhotoInput id="ps-photo" label="Photo of the signed statement (optional)" folder="freight" value={pay.photo} onChange={(p) => setPay({ ...pay, photo: p })} /></div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPaySelectedOpen(false)}>Back</Button>
-            <Button disabled={run.isPending} onClick={() => run.mutate({
-              fn: "gate_pass_freight_pay_selected",
-              args: { p_ids: selected, p_data: { paid_date: pay.date, photo_path: pay.photo, remark: pay.remark } },
-              done: "Paid — printing the statement",
-            })}>Pay and print statement</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Every freight payment goes through petty cash: one entry, vouchers marked paid with it */}
+      <PayFreightDialog
+        open={payIds !== null}
+        onOpenChange={(o) => { if (!o) setPayIds(null); }}
+        preselectedIds={payIds ?? []}
+        dateEditable
+        onPaid={(r) => {
+          setSelected([]); setDetail(null); refresh();
+          if (r.statement_id) {
+            gpDb.from("gate_pass_freight_statements").select(STATEMENT_SELECT).eq("id", r.statement_id).maybeSingle()
+              .then(({ data: st }: { data: FreightStatement | null }) => { if (st) setStatement(st); });
+          }
+        }}
+      />
 
       {/* Cancel */}
       <Dialog open={Boolean(cancelTarget)} onOpenChange={(o) => { if (!o) setCancelTarget(null); }}>
@@ -568,6 +526,7 @@ export default function FreightVouchersPage() {
                   ...(detail.status === "paid" ? [
                     ["Paid", `${fmtRs(detail.paid_amount ?? detail.amount)} on ${fmtDate(detail.paid_date)}`],
                     ["Paid by", detail.payer_user?.full_name ?? "—"],
+                    ...(detail.petty_cash_entries?.entry_number ? [["Petty cash entry", detail.petty_cash_entries.entry_number]] : []),
                     ...(detail.gate_pass_freight_statements?.statement_number ? [["Statement", detail.gate_pass_freight_statements.statement_number]] : []),
                     ...(detail.paid_remark ? [["Remark", detail.paid_remark]] : []),
                   ] : []),
@@ -597,7 +556,7 @@ export default function FreightVouchersPage() {
                 )}
                 <Button variant="outline" onClick={() => print(detail)}><Printer className="h-4 w-4 mr-1" /> Print</Button>
                 {canPay && detail.status === "unpaid" && (
-                  <Button onClick={() => { setPay({ date: today, amount: String(detail.amount), photo: "", remark: "" }); setPayOne(detail); setDetail(null); }}>Mark paid</Button>
+                  <Button onClick={() => { setPayIds([detail.id]); setDetail(null); }}>Pay from petty cash</Button>
                 )}
               </DialogFooter>
             </>

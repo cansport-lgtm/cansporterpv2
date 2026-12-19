@@ -259,3 +259,20 @@ these roles; the tables are read-only to the app.
   all with reference type `gate_pass`.
 - Spare parts: `current_stock` goes down when a spare part goes out on a
   returnable pass and back up when it is received.
+
+## Freight is paid through petty cash (Dec 2026)
+
+Migration `20261229100000_petty_cash_freight_link.sql` (rollback in `supabase/rollbacks/`).
+
+- Every freight voucher — outward (gate pass) and inward (GRN) — is paid **only** by a petty cash
+  expense entry. "Mark paid" is gone; use **Pay from petty cash** on the Freight Vouchers page or
+  **Pay Freight** on the Petty Cash page. Both call `petty_cash_pay_freight()`.
+- One voucher → one entry. Several trips of **one transporter** → one entry for the total plus a
+  payment statement `FPS-…`.
+- Category: *Bykea* for online rickshaw / bike, else *Gate out expenses* (the cashier can pick another).
+- A voucher is **paid as soon as the entry is saved**. If the entry is **rejected** or **removed**
+  (trash icon on the Petty Cash row, `petty_cash_remove_freight_entry()`), the vouchers go back to
+  **unpaid** and the statement is deleted. A submitted / verified / approved day stays locked.
+- A linked entry's amount and date cannot be edited; a paid voucher linked to an entry cannot be
+  cancelled until that entry is removed. Vouchers paid before this change keep no link.
+- The petty cash day must be **open** (not closed, not submitted) for the entry date.
