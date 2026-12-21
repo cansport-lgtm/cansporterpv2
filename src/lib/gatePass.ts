@@ -12,7 +12,7 @@ import { esc, printDocument } from "@/lib/printDocument";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const gpDb = supabase as any;
 
-export type GatePassType = "sales" | "sample" | "returnable" | "job_work" | "supplier_return" | "scrap";
+export type GatePassType = "sales" | "sample" | "returnable" | "job_work" | "supplier_return" | "scrap" | "asset_sale";
 export type GatePassStatus =
   | "draft" | "pending_approval" | "approved" | "held" | "out"
   | "partially_returned" | "returned" | "closed" | "rejected" | "cancelled";
@@ -31,6 +31,7 @@ export const PASS_TYPES: {
   { value: "returnable", label: "Returnable", description: "Repair or loan, due back by a date", approval: "Needs returnable manager approval", available: true, badgeClass: "bg-sky-50 text-sky-700 ring-sky-200" },
   { value: "job_work", label: "Job work", description: "Sent for processing, comes back processed", approval: "Needs job work manager approval", available: true, badgeClass: "bg-violet-50 text-violet-700 ring-violet-200" },
   { value: "scrap", label: "Scrap", description: "Scrap sold, weighed at the gate", approval: "Needs scrap manager approval", available: true, badgeClass: "bg-stone-100 text-stone-700 ring-stone-200" },
+  { value: "asset_sale", label: "Machine / asset sale", description: "Machine or fixed asset sold, leaves for good", approval: "Needs asset sale manager approval", available: true, badgeClass: "bg-rose-50 text-rose-700 ring-rose-200" },
 ];
 
 // Who approves each pass type: its own manager role (or super admin). The general
@@ -40,10 +41,11 @@ export const TYPE_APPROVER_ROLE: Partial<Record<GatePassType, string>> = {
   returnable: "gate_pass_returnable_manager",
   job_work: "gate_pass_jobwork_manager",
   scrap: "gate_pass_scrap_manager",
+  asset_sale: "gate_pass_asset_manager",
 };
 
 // Types whose maker may not approve or reject their own pass (super admin excepted).
-export const SELF_REVIEW_BLOCKED: GatePassType[] = ["sample"];
+export const SELF_REVIEW_BLOCKED: GatePassType[] = ["sample", "asset_sale"];
 
 export const isSuperAdmin = (roles: { role: string }[]) => roles.some((r) => r.role === "super_admin");
 

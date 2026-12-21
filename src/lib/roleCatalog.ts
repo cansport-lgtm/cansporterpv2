@@ -799,6 +799,13 @@ export const ROLE_META: Record<AppRole, RoleMeta> = {
     description: "Gate Pass – approve or reject scrap passes only (sees scrap rates)",
     color: "bg-stone-700/10 text-stone-700 border-stone-700/20",
   },
+  gate_pass_asset_manager: {
+    module: "gate_pass",
+    label: "Asset Sale Pass Approver",
+    tier: "special",
+    description: "Gate Pass – approve or reject machine / asset sale passes only (sees sale prices)",
+    color: "bg-stone-700/10 text-stone-700 border-stone-700/20",
+  },
   gate_security: {
     module: "gate_pass",
     label: "Gate Security (gate check only)",

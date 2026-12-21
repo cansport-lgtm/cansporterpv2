@@ -24,7 +24,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { BackfillInfo, ReturnsSection, ScrapSection } from "@/components/gate-pass/PassExtraSections";
+import { AssetSaleSection, BackfillInfo, ReturnsSection, ScrapSection } from "@/components/gate-pass/PassExtraSections";
 import { FreightCard } from "@/components/gate-pass/FreightCard";
 import {
   PASS_SELECT, canReviewGatePass, countUnit, isOwnPassBlocked, errorMessage, expectedCount, fmtQty, gpDb, passTypeMeta, printGatePass,
@@ -181,7 +181,7 @@ export default function GatePassDetailPage() {
                 </Button>
               </>
             )}
-            {pass.status === "held" && canApprove && pass.pass_type !== "scrap" && (
+            {pass.status === "held" && canApprove && pass.pass_type !== "scrap" && pass.pass_type !== "asset_sale" && (
               <Button onClick={() => setDialog("release")}>
                 <Unlock className="h-4 w-4 mr-1" /> Release with counted quantity
               </Button>
@@ -232,7 +232,9 @@ export default function GatePassDetailPage() {
                 <div className="text-red-900">Vehicle at the gate: <b>{pass.gate_vehicle_number}</b> — pass says <b>{pass.vehicle_number}</b>.</div>
               )}
               <div className="text-red-900">
-                {pass.pass_type === "scrap"
+                {pass.pass_type === "asset_sale"
+                  ? "A held asset-sale vehicle is never released: the machine / asset or vehicle must match the pass. Fix it and have the guard check again, or cancel the pass."
+                  : pass.pass_type === "scrap"
                   ? "A held scrap vehicle is never released: unload to the approved weight and have the guard weigh again, or cancel the pass."
                   : pass.pass_type === "sales"
                   ? "Short count: correct the dispatch to what was counted (or take that dispatch off), then release. Extra goods can never be released."
@@ -303,6 +305,7 @@ export default function GatePassDetailPage() {
               <ReturnsSection pass={pass} canReceive={canCreate} canClose={canApprove} />
             )}
             {pass.pass_type === "scrap" && <ScrapSection pass={pass} />}
+            {pass.pass_type === "asset_sale" && <AssetSaleSection pass={pass} />}
 
             {pass.pass_type === "sales" && <FreightCard pass={pass} />}
 

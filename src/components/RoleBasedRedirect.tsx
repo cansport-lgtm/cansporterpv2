@@ -72,7 +72,7 @@ export function RoleBasedRedirect() {
   }
 
   // Gate Pass type managers land on the approvals they act on
-  if (roles.some(r => ['gate_pass_sample_manager', 'gate_pass_returnable_manager', 'gate_pass_jobwork_manager', 'gate_pass_scrap_manager'].includes(r.role as string))) {
+  if (roles.some(r => ['gate_pass_sample_manager', 'gate_pass_returnable_manager', 'gate_pass_jobwork_manager', 'gate_pass_scrap_manager', 'gate_pass_asset_manager'].includes(r.role as string))) {
     return <Navigate to="/gate-pass/approvals" replace />;
   }
 

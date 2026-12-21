@@ -19,6 +19,7 @@ Database: `supabase/migrations/20260928120000_gate_pass_roles.sql` (roles),
 | Returnable | Supplier / repairer or anyone; machines, fixed assets, spare parts, store items, products or free text; due-back date | Returnable manager | Store items / products move to **Out for repair**; spare parts leave `spare_parts.current_stock`; both come back on a receipt |
 | Job work | Vendor, process (printing, cutting…), material sent and what it comes back as; due-back date | Job work manager | Material moves to **At job work**; each receipt uses it up there and receives the processed item; the rest is vendor wastage on close |
 | Scrap | Buyer; scrap categories with expected weight and a rate for this sale | Scrap manager | Out of the **Scrap Yard** by the weight measured at the gate |
+| Machine / asset sale | Buyer; machines and / or fixed assets (one each), with a sale price per line | Asset sale manager (not the maker) | None in stock. When it goes **Out**: fixed asset → **Sold** (gate-out date, price, value 0); machine → inactive. See below |
 | Manual backfill | Any type above, entered later from a paper pass | Entered by a manager | Same as its type, dated on the paper |
 
 A dispatch or purchase return can be on only one live pass at a time
@@ -128,6 +129,29 @@ the pass.
   than the yard holds, or the total is over the approved weight by more than
   the allowed overweight (default 10%). Unload and weigh again, or cancel.
 
+## Machine / asset sale (Dec 2026)
+
+Migrations `20261230100000_gate_pass_asset_sale_role.sql` and `20261230100100_gate_pass_asset_sale.sql`
+(rollback in `supabase/rollbacks/`).
+
+- **Pass:** buyer (customer, supplier or a name), vehicle / driver as usual, then one line per
+  machine or fixed asset with a **sale price** (required). Only active machines and active /
+  under-maintenance fixed assets can be picked. An asset that is already sold, or is on another
+  live asset-sale or returnable pass, is refused.
+- **Approval:** `gate_pass_asset_manager` (or super admin); whoever made the pass cannot approve
+  it themselves (super admin excepted).
+- **Gate:** counted like any pass (plate and each line). A difference holds it and a held
+  asset-sale pass is **never released**: fix it and re-check, or cancel.
+- **At Out:** each fixed asset becomes `sold` with the gate-out day as disposal date, the price
+  as disposal value, current value 0 and the pass in the reason (what Asset Disposal does); each
+  machine becomes inactive (status `sold`). A machine and a fixed asset that share a **code or
+  serial number** are treated as the same thing, so both records are updated whichever one is on the pass.
+- **Prices** live in `gate_pass_asset_prices`, readable only by the gate pass office roles, the
+  asset sale manager, fixed-asset managers and accounting. They are not printed and the guard
+  cannot read them.
+- **Accounting:** nothing is posted to the ledger. Accounts raise the sale invoice and any gain /
+  loss on disposal separately.
+
 ## Freight voucher (sales passes)
 
 Database: `supabase/migrations/20261012130000_gate_pass_freight.sql`; plan and
@@ -232,6 +256,7 @@ vouchers, for purchase deliveries:
 | `gate_pass_returnable_manager` | Approve / reject Returnable passes only |
 | `gate_pass_jobwork_manager` | Approve / reject Job work passes only |
 | `gate_pass_scrap_manager` | Approve / reject Scrap passes only (can read scrap rates) |
+| `gate_pass_asset_manager` | Approve / reject Machine / asset sale passes only (can read sale prices; cannot approve a pass they made) |
 | `gate_pass_officer` | Make and submit passes; cancel own draft / pending pass; receive goods back; Scrap In |
 | `gate_pass_viewer` | Read only |
 | `gate_security` | Gate Check page only (count, or weigh scrap); never sees prices or scrap rates |

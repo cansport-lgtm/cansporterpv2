@@ -39,6 +39,14 @@ export const goodsLinesPayload = (lines: GoodsLine[]) =>
 export type ScrapLine = { key: string; scrap_category_id: string; quantity: string; rate: string };
 export const newScrapLine = (): ScrapLine => ({ key: crypto.randomUUID(), scrap_category_id: "", quantity: "", rate: "" });
 
+// Machine / asset sale: one line per machine or fixed asset, with its sale price (office only).
+export type AssetSaleLine = { key: string; kind: "machine" | "fixed_asset"; ref_id: string; price: string };
+export const newAssetSaleLine = (): AssetSaleLine => ({ key: crypto.randomUUID(), kind: "machine", ref_id: "", price: "" });
+export const assetSaleLinesPayload = (lines: AssetSaleLine[]) =>
+  lines
+    .filter((l) => l.ref_id || l.price)
+    .map((l) => ({ kind: l.kind, ref_id: l.ref_id || null, price: l.price }));
+
 export type YardRow = { category_id: string; name: string; uom: string; is_active: boolean; opening: number; scrap_in: number; scrap_out: number; balance: number };
 
 export function useScrapYard() {
