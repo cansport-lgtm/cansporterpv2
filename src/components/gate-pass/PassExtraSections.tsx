@@ -437,3 +437,51 @@ export function BackfillInfo({ pass }: { pass: GatePass }) {
     </div>
   );
 }
+
+/** Machine / asset sale: what is sold, the sale price per line (office only) and the effect on the asset records. */
+export function AssetSaleSection({ pass }: { pass: GatePass }) {
+  const { data: prices = [], isError } = useQuery<{ gate_pass_item_id: string; price: number }[]>({
+    queryKey: ["gate-pass-asset-prices", pass.id],
+    queryFn: async () => {
+      const { data, error } = await gpDb.from("gate_pass_asset_prices").select("gate_pass_item_id, price").eq("gate_pass_id", pass.id);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const items = [...(pass.gate_pass_items ?? [])].sort((a, b) => a.line_no - b.line_no);
+  const priceOf = (id: string) => prices.find((p) => p.gate_pass_item_id === id)?.price;
+  const total = items.reduce((s, i) => s + Number(priceOf(i.id) ?? 0), 0);
+  const out = ["out", "closed"].includes(pass.status);
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base">Machine / asset sold to {pass.party_name}</CardTitle>
+        <p className="text-sm text-muted-foreground">
+          {out
+            ? "The vehicle left: fixed assets are marked Sold with the price below and the gate-out date, and machines are inactive. Raise the sale invoice in accounts — nothing is posted from here."
+            : "When the vehicle leaves, fixed assets are marked Sold with the price below and machines are made inactive. Prices are never printed or shown to the guard."}
+        </p>
+      </CardHeader>
+      <CardContent className="p-0">
+        <Table>
+          <TableHeader>
+            <TableRow><TableHead>#</TableHead><TableHead>Item</TableHead><TableHead>Kind</TableHead><TableHead className="text-right">Sale price (Rs)</TableHead></TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.map((i) => (
+              <TableRow key={i.id}>
+                <TableCell>{i.line_no}</TableCell>
+                <TableCell>{i.description}</TableCell>
+                <TableCell>{i.fixed_asset_id ? "Fixed asset" : "Machine"}</TableCell>
+                <TableCell className="text-right tabular-nums">{priceOf(i.id) !== undefined ? fmtQty(priceOf(i.id)) : "—"}</TableCell>
+              </TableRow>
+            ))}
+            {!isError && prices.length > 0 && (
+              <TableRow><TableCell colSpan={3} className="text-right font-semibold">Total</TableCell><TableCell className="text-right font-semibold tabular-nums">{fmtQty(total)}</TableCell></TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}

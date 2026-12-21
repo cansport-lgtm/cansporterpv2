@@ -23,14 +23,15 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { GoodsLinesEditor } from "@/components/gate-pass/GoodsLinesEditor";
 import { ScrapLinesEditor } from "@/components/gate-pass/ScrapLinesEditor";
+import { AssetSaleLinesEditor } from "@/components/gate-pass/AssetSaleLinesEditor";
 import { BackfillFields } from "@/components/gate-pass/BackfillFields";
 import {
   FreightSection, emptyFreight, freightFromRow, freightPayload, type FreightFormState,
 } from "@/components/gate-pass/FreightSection";
 import { fmtRs, modeLabel, payerLabel, type GatePassFreight } from "@/lib/gatePassFreight";
 import {
-  backfillPayload, emptyBackfill, goodsLinesPayload, newGoodsLine, newScrapLine, scrapLinesPayload,
-  type BackfillState, type GoodsKind, type GoodsLine, type ScrapLine,
+  assetSaleLinesPayload, backfillPayload, emptyBackfill, goodsLinesPayload, newAssetSaleLine, newGoodsLine, newScrapLine, scrapLinesPayload,
+  type AssetSaleLine, type BackfillState, type GoodsKind, type GoodsLine, type ScrapLine,
 } from "@/lib/gatePassForms";
 import {
   PASS_SELECT, PASS_TYPES, errorMessage, fmtQty, gpDb, sortedItems, type GatePass, type GatePassType,
@@ -76,6 +77,7 @@ const PARTY_KINDS: Partial<Record<GatePassType, { value: string; label: string }
   returnable: [{ value: "supplier", label: "Supplier / vendor" }, { value: "other", label: "Someone else" }],
   job_work: [{ value: "supplier", label: "Supplier / vendor" }, { value: "other", label: "Someone else" }],
   scrap: [{ value: "other", label: "Scrap buyer (name)" }, { value: "customer", label: "Customer" }, { value: "supplier", label: "Supplier" }],
+  asset_sale: [{ value: "customer", label: "Customer" }, { value: "other", label: "Buyer (name)" }, { value: "supplier", label: "Supplier" }],
 };
 const partyLabel = (kind: string) =>
   kind === "customer" ? "Customer" : kind === "distributor" ? "Distributor" : kind === "supplier" ? "Supplier / vendor" : "Name";
@@ -119,6 +121,7 @@ export default function GatePassFormPage() {
   const [processName, setProcessName] = useState("");
   const [goodsLines, setGoodsLines] = useState<GoodsLine[]>([newGoodsLine("machine")]);
   const [scrapLines, setScrapLines] = useState<ScrapLine[]>([newScrapLine()]);
+  const [assetLines, setAssetLines] = useState<AssetSaleLine[]>([newAssetSaleLine()]);
   const [backfillOn, setBackfillOn] = useState(false);
   const [backfill, setBackfill] = useState<BackfillState>(emptyBackfill());
   const [freight, setFreight] = useState<FreightFormState>(emptyFreight());
@@ -182,6 +185,15 @@ export default function GatePassFormPage() {
           setScrapLines(sortedItems(editing).map((i) => ({
             key: i.id, scrap_category_id: i.scrap_category_id ?? "", quantity: String(i.estimated_quantity ?? i.quantity),
             rate: String(data?.find((r) => r.scrap_category_id === i.scrap_category_id)?.rate ?? ""),
+          })));
+        });
+    }
+    if (editing.pass_type === "asset_sale") {
+      gpDb.from("gate_pass_asset_prices").select("gate_pass_item_id, price").eq("gate_pass_id", editing.id)
+        .then(({ data }: { data: { gate_pass_item_id: string; price: number }[] | null }) => {
+          setAssetLines(sortedItems(editing).map((i) => ({
+            key: i.id, kind: i.fixed_asset_id ? "fixed_asset" : "machine", ref_id: i.fixed_asset_id ?? i.machine_id ?? "",
+            price: String(data?.find((r) => r.gate_pass_item_id === i.id)?.price ?? ""),
           })));
         });
     }
@@ -370,6 +382,7 @@ export default function GatePassFormPage() {
         data.lines = goodsLinesPayload(goodsLines);
       }
       if (passType === "scrap") data.lines = scrapLinesPayload(scrapLines);
+      if (passType === "asset_sale") data.lines = assetSaleLinesPayload(assetLines);
       if (backfillOn && canBackfill) data.backfill = backfillPayload(backfill);
       if (passType === "sample") {
         data.lines = lines
@@ -649,7 +662,7 @@ export default function GatePassFormPage() {
             {partyKinds.length > 0 && (
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">3. {passType === "scrap" ? "Buyer" : passType === "sample" ? "Going to" : "Vendor / repairer"}</CardTitle>
+                  <CardTitle className="text-base">3. {passType === "scrap" || passType === "asset_sale" ? "Buyer" : passType === "sample" ? "Going to" : "Vendor / repairer"}</CardTitle>
                 </CardHeader>
                 <CardContent className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-3">
                   <div>
@@ -718,6 +731,21 @@ export default function GatePassFormPage() {
                 </CardHeader>
                 <CardContent>
                   <ScrapLinesEditor lines={scrapLines} setLines={setScrapLines} weightLabel={backfillOn ? "Weight on paper" : "Expected weight"} />
+                </CardContent>
+              </Card>
+            )}
+
+            {passType === "asset_sale" && (
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">4. Machine / asset sold</CardTitle>
+                  <p className="text-sm text-muted-foreground">
+                    When the vehicle leaves, a fixed asset is marked Sold (with this price and the gate-out date) and a machine is made inactive.
+                    Prices are for the office only: they are never printed or shown to the guard. The sale invoice is raised separately by accounts.
+                  </p>
+                </CardHeader>
+                <CardContent>
+                  <AssetSaleLinesEditor lines={assetLines} setLines={setAssetLines} />
                 </CardContent>
               </Card>
             )}
@@ -834,6 +862,7 @@ export default function GatePassFormPage() {
                     returnable: "Moves to “Out for repair”",
                     job_work: "Moves to “At job work”",
                     scrap: "Out of the Scrap Yard, by weight",
+                    asset_sale: "Asset marked Sold / machine made inactive",
                   }[passType as string] ?? "No movement (already done)"}</span></div>
               </CardContent>
             </Card>
@@ -848,6 +877,7 @@ export default function GatePassFormPage() {
                     : passType === "supplier_return" ? "The purchase return is the approval, so the pass goes straight to the gate."
                     : backfillOn && canBackfill ? "Entered by a manager, so it is approved and recorded as out straight away."
                     : passType === "sample" ? "A sample manager must approve before the guard can let it out. Whoever raises the pass cannot approve it themselves."
+                    : passType === "asset_sale" ? "An asset sale manager must approve before the guard can let it out. Whoever raises the pass cannot approve it themselves."
                     : "A gate pass manager must approve before the guard can let it out."}
                 </div>
               </div>
