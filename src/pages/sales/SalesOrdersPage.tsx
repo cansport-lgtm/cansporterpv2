@@ -1362,12 +1362,12 @@ export default function SalesOrdersPage() {
                 <div className="font-semibold text-base">Sales Order - {viewOrder.order_number}</div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 max-sm:[&>*]:!col-span-full gap-4">
                   <div>
-                    <div className="text-sm text-muted-foreground">Customer</div>
-                    <div className="flex items-center gap-2">
+                    <div className="text-sm text-muted-foreground mb-1.5">Customer</div>
+                    <div className="flex items-center gap-3">
                       {viewLogo && (
-                        <LogoImage url={viewLogo} alt={`${viewOrder.customers?.name || 'Customer'} logo`} className="h-10 w-10" />
+                        <LogoImage url={viewLogo} alt={`${viewOrder.customers?.name || 'Customer'} logo`} className="h-24 w-24 shrink-0" />
                       )}
-                      <div className="font-medium">{viewOrder.customers?.name}</div>
+                      <div className="font-medium text-base">{viewOrder.customers?.name}</div>
                     </div>
                     {viewOrder.customers?.billing_customer && (
                       <div className="text-xs text-blue-600 font-medium">
