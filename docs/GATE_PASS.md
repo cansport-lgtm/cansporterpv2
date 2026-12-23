@@ -301,3 +301,22 @@ Migration `20261229100000_petty_cash_freight_link.sql` (rollback in `supabase/ro
 - A linked entry's amount and date cannot be edited; a paid voucher linked to an entry cannot be
   cancelled until that entry is removed. Vouchers paid before this change keep no link.
 - The petty cash day must be **open** (not closed, not submitted) for the entry date.
+
+### Matching old petty cash entries (Dec 2026)
+
+Migration `20261229110000_petty_cash_freight_match.sql`; screen **Expenses → Match Old Freight**
+(`/expenses/freight-matching`).
+
+Freight paid before the petty cash link was typed into petty cash by hand while its voucher stayed
+unpaid. Paying those vouchers again would count the cash twice, so the cashier **matches** them instead:
+pick an old petty cash entry, tick the vouchers it paid, **Match**. The vouchers become paid (dated on the
+entry's day) and point at that entry. No new entry is made and the entry is never changed, so verified /
+approved days stay untouched.
+
+- The linked vouchers may never total more than the entry ("Rs X left to match"); an entry can be matched
+  in several goes. Rejected entries cannot be matched.
+- Suggestions: sets of up to 4 unpaid vouchers (within 45 days before / 3 days after the entry) that add up
+  exactly, transporters named on the entry first.
+- A mistaken match is undone from the **Already matched** tab (`petty_cash_unmatch_freight`). Payments made
+  by *Pay from petty cash* are not undone there; remove their entry instead.
+

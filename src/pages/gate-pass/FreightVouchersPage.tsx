@@ -280,6 +280,7 @@ export default function FreightVouchersPage() {
         <PageHeader title="Freight Vouchers" description="Cash owed to drivers and transporters for dispatches that left the gate and purchase deliveries received on a GRN. Reconciled by hand with the cash book." icon={Wallet}>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={exportExcel} disabled={rows.length === 0}><Download className="h-4 w-4 mr-1" /> Excel</Button>
+            {canPay && <Button variant="outline" asChild><Link to="/expenses/freight-matching">Match old petty cash entries</Link></Button>}
             {inGatePass && canManage && <Button variant="outline" asChild><Link to="/gate-pass/transporters">Transporters</Link></Button>}
           </div>
         </PageHeader>

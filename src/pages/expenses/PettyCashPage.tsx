@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { format, parseISO, startOfDay } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -733,6 +733,9 @@ export default function PettyCashPage() {
                   Pay Freight
                 </Button>
               )}
+              <Button variant="ghost" asChild>
+                <Link to="/expenses/freight-matching">Match old freight</Link>
+              </Button>
               <Button variant="outline" onClick={() => setIsClosingDialogOpen(true)}>
                 Close Day
               </Button>

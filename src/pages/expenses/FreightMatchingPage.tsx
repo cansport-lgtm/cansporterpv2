@@ -1,0 +1,370 @@
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { format, subDays } from "date-fns";
+import { toast } from "sonner";
+import { Link2, Undo2, Wallet } from "lucide-react";
+
+import { ERPLayout } from "@/components/layout/ERPLayout";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { cn } from "@/lib/utils";
+import { errorMessage, gpDb, todayPk } from "@/lib/gatePass";
+import {
+  VOUCHER_SELECT, fmtRs, modeLabel, voucherGoods, voucherParty, voucherSource, type FreightVoucher,
+} from "@/lib/gatePassFreight";
+import { suggestMatches } from "@/lib/freightMatching";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as any;
+
+type EntryRow = {
+  id: string;
+  entry_number: string;
+  entry_date: string;
+  description: string;
+  paid_to: string | null;
+  amount: number;
+  approval_status: string;
+  expense_categories: { name: string } | null;
+  gate_pass_freight_vouchers: { id: string; amount: number }[] | null;
+};
+type Entry = EntryRow & { remaining: number };
+
+const FREIGHT_CATEGORIES = ["gate out expenses", "bykea"];
+const MATCH_ROLES = [
+  "super_admin", "pettycash_handler", "expenses_manager", "expenses_officer", "gate_pass_manager",
+  "accounting_poster", "accounting_officer", "accounting_manager",
+];
+const fmtDate = (s: string | null | undefined) => (s ? format(new Date(s), "dd MMM yyyy") : "—");
+
+export default function FreightMatchingPage() {
+  const queryClient = useQueryClient();
+  const { roles } = useAuth();
+  const canMatch = roles.some((r) => MATCH_ROLES.includes(r.role as string));
+  const today = todayPk();
+
+  const [tab, setTab] = useState<"match" | "matched">("match");
+  const [from, setFrom] = useState(format(subDays(new Date(), 60), "yyyy-MM-dd"));
+  const [to, setTo] = useState(today);
+  const [allCategories, setAllCategories] = useState(false);
+  const [entrySearch, setEntrySearch] = useState("");
+  const [voucherSearch, setVoucherSearch] = useState("");
+  const [entryId, setEntryId] = useState<string | null>(null);
+  const [ticked, setTicked] = useState<string[]>([]);
+
+  const { data: entries = [], isLoading: entriesLoading } = useQuery<Entry[]>({
+    queryKey: ["freight-match-entries", from, to],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("petty_cash_entries")
+        .select("id, entry_number, entry_date, description, paid_to, amount, approval_status, expense_categories(name), gate_pass_freight_vouchers!petty_cash_entry_id(id, amount)")
+        .eq("entry_type", "expense").neq("approval_status", "rejected")
+        .gte("entry_date", from).lte("entry_date", to)
+        .order("entry_date", { ascending: false }).order("entry_number", { ascending: false });
+      if (error) throw error;
+      return ((data ?? []) as EntryRow[]).map((e) => ({
+        ...e,
+        remaining: Number(e.amount) - (e.gate_pass_freight_vouchers ?? []).reduce((s, v) => s + Number(v.amount), 0),
+      }));
+    },
+  });
+
+  const { data: unpaid = [] } = useQuery<FreightVoucher[]>({
+    queryKey: ["gate-pass-freight-vouchers", "unpaid"],
+    queryFn: async () => {
+      const { data, error } = await gpDb.from("gate_pass_freight_vouchers").select(VOUCHER_SELECT)
+        .eq("status", "unpaid").order("voucher_date").order("voucher_number");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const { data: matched = [] } = useQuery<(FreightVoucher & { petty_cash_matched_at: string })[]>({
+    queryKey: ["gate-pass-freight-vouchers", "matched"],
+    enabled: tab === "matched",
+    queryFn: async () => {
+      const { data, error } = await gpDb.from("gate_pass_freight_vouchers").select(VOUCHER_SELECT)
+        .not("petty_cash_matched_at", "is", null).order("petty_cash_matched_at", { ascending: false }).limit(300);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const unpaidAmounts = useMemo(() => {
+    const m = new Map<number, number>();
+    unpaid.forEach((v) => m.set(Number(v.amount), (m.get(Number(v.amount)) ?? 0) + 1));
+    return m;
+  }, [unpaid]);
+
+  const openEntries = useMemo(() => {
+    const q = entrySearch.trim().toLowerCase();
+    return entries.filter((e) =>
+      e.remaining > 0.009 &&
+      (allCategories || FREIGHT_CATEGORIES.includes((e.expense_categories?.name ?? "").trim().toLowerCase())) &&
+      (!q || [e.entry_number, e.description, e.paid_to, e.expense_categories?.name].some((x) => (x ?? "").toLowerCase().includes(q))));
+  }, [entries, allCategories, entrySearch]);
+
+  const entry = openEntries.find((e) => e.id === entryId) ?? entries.find((e) => e.id === entryId) ?? null;
+
+  const suggestions = useMemo(() => (entry ? suggestMatches(entry, unpaid) : []), [entry, unpaid]);
+
+  // Vouchers shown for the selected entry: ones whose transporter is named on the entry first, then by closeness in date.
+  const voucherRows = useMemo(() => {
+    if (!entry) return [];
+    const text = `${entry.description} ${entry.paid_to ?? ""}`.toLowerCase();
+    const q = voucherSearch.trim().toLowerCase();
+    const day = (s: string) => new Date(s).getTime();
+    return unpaid
+      .filter((v) => !q || [v.voucher_number, v.transporter_name, v.grn_number, v.gate_passes?.pass_number, v.dispatch_numbers, v.supplier_name, v.customer_names]
+        .some((x) => (x ?? "").toLowerCase().includes(q)))
+      .map((v) => ({
+        v,
+        named: v.transporter_name.trim().length > 2 && text.includes(v.transporter_name.trim().toLowerCase()),
+        gap: Math.abs(day(entry.entry_date) - day(v.voucher_date)),
+      }))
+      .sort((a, b) => Number(b.named) - Number(a.named) || a.gap - b.gap);
+  }, [entry, unpaid, voucherSearch]);
+
+  const chosen = unpaid.filter((v) => ticked.includes(v.id));
+  const total = chosen.reduce((s, v) => s + Number(v.amount), 0);
+  const over = entry ? total > entry.remaining + 0.009 : false;
+
+  const select = (e: Entry) => { setEntryId(e.id); setTicked([]); setVoucherSearch(""); };
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["freight-match-entries"] });
+    queryClient.invalidateQueries({ queryKey: ["gate-pass-freight-vouchers"] });
+    queryClient.invalidateQueries({ queryKey: ["gate-pass-freight-log"] });
+    queryClient.invalidateQueries({ queryKey: ["petty-cash-entries"] });
+  };
+
+  const match = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await db.rpc("petty_cash_match_freight", { p_entry_id: entryId, p_voucher_ids: ticked });
+      if (error) throw error;
+      return data as { entry_number: string; voucher_count: number; total_amount: number; remaining: number };
+    },
+    onSuccess: (r) => {
+      toast.success(`${r.voucher_count} voucher${r.voucher_count === 1 ? "" : "s"} (${fmtRs(r.total_amount)}) matched to ${r.entry_number}`
+        + (r.remaining > 0 ? `. ${fmtRs(r.remaining)} of the entry is left.` : "."));
+      setTicked([]);
+      refresh();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  const unmatch = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await db.rpc("petty_cash_unmatch_freight", { p_voucher_id: id });
+      if (error) throw error;
+    },
+    onSuccess: () => { toast.success("Match undone: the voucher is unpaid again"); refresh(); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  return (
+    <ERPLayout>
+      <div className="space-y-4">
+        <PageHeader
+          title="Match old petty cash entries"
+          description="Freight paid in cash and typed into petty cash before vouchers were linked. Pair each entry with the vouchers it paid so they stop showing as unpaid. No new entry is made and the entry is not changed."
+          icon={Wallet}
+        >
+          <Button variant="outline" asChild><Link to="/expenses/freight-vouchers">Freight Vouchers</Link></Button>
+        </PageHeader>
+
+        {!canMatch && (
+          <p className="rounded-lg border bg-muted/40 px-4 py-2 text-sm text-muted-foreground">You can look at this page, but only the petty cash handler can match.</p>
+        )}
+
+        <Tabs value={tab} onValueChange={(v) => setTab(v as "match" | "matched")}>
+          <TabsList>
+            <TabsTrigger value="match">To match</TabsTrigger>
+            <TabsTrigger value="matched">Already matched</TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        {tab === "match" && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {/* Left: petty cash entries */}
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">1. Pick a petty cash entry ({openEntries.length})</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex flex-wrap items-end gap-3">
+                  <div><Label htmlFor="fm-from" className="text-xs">From</Label><Input id="fm-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
+                  <div><Label htmlFor="fm-to" className="text-xs">To</Label><Input id="fm-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>
+                  <div className="min-w-[160px] flex-1"><Label htmlFor="fm-es" className="text-xs">Search</Label><Input id="fm-es" placeholder="Entry, description, paid to…" value={entrySearch} onChange={(e) => setEntrySearch(e.target.value)} /></div>
+                </div>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={allCategories} onCheckedChange={(c) => setAllCategories(c === true)} />
+                  Show every category (default: Gate out expenses and Bykea)
+                </label>
+                <div className="max-h-[60vh] overflow-y-auto rounded-md border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Date / Entry</TableHead>
+                        <TableHead>Description</TableHead>
+                        <TableHead className="text-right">Left to match</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {entriesLoading && <TableRow><TableCell colSpan={3} className="py-6 text-center text-muted-foreground">Loading…</TableCell></TableRow>}
+                      {!entriesLoading && openEntries.length === 0 && (
+                        <TableRow><TableCell colSpan={3} className="py-6 text-center text-muted-foreground">No entries left to match in this range.</TableCell></TableRow>
+                      )}
+                      {openEntries.map((e) => (
+                        <TableRow key={e.id} onClick={() => select(e)}
+                          className={cn("cursor-pointer", entryId === e.id && "bg-primary/10")}>
+                          <TableCell className="whitespace-nowrap text-xs">
+                            <div>{fmtDate(e.entry_date)}</div>
+                            <div className="font-mono text-muted-foreground">{e.entry_number}</div>
+                          </TableCell>
+                          <TableCell className="max-w-[240px]">
+                            <div className="truncate text-sm">{e.description}</div>
+                            <div className="truncate text-xs text-muted-foreground">
+                              {[e.expense_categories?.name, e.paid_to && `Paid to ${e.paid_to}`].filter(Boolean).join(" · ")}
+                            </div>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-right">
+                            <div className="font-semibold">{fmtRs(e.remaining)}</div>
+                            {e.remaining < Number(e.amount) - 0.009 && <div className="text-xs text-muted-foreground">of {fmtRs(e.amount)}</div>}
+                            {unpaidAmounts.has(Number(e.remaining)) && <Badge variant="secondary" className="mt-0.5 text-[10px]">possible match</Badge>}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Right: unpaid vouchers */}
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">2. Tick the vouchers it paid</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {!entry && <p className="py-10 text-center text-sm text-muted-foreground">Pick an entry on the left.</p>}
+                {entry && (
+                  <>
+                    <div className="rounded-md border bg-muted/30 p-3 text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span><span className="font-mono">{entry.entry_number}</span> · {fmtDate(entry.entry_date)}</span>
+                        <span className="font-semibold">{fmtRs(entry.remaining)} left to match</span>
+                      </div>
+                      <p className="mt-1 break-words text-muted-foreground">
+                        {entry.description}{entry.paid_to ? ` · Paid to ${entry.paid_to}` : ""}
+                      </p>
+                    </div>
+
+                    {suggestions.length > 0 && (
+                      <div className="space-y-1">
+                        <p className="text-xs font-medium text-muted-foreground">Suggested (adds up to exactly {fmtRs(entry.remaining)})</p>
+                        {suggestions.map((s, i) => (
+                          <Button key={i} size="sm" variant="outline" className="h-auto w-full justify-start whitespace-normal py-1.5 text-left"
+                            onClick={() => setTicked(s.ids)}>
+                            {s.labels.join(" + ")}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+
+                    <Input placeholder="Find voucher: FV, transporter, GP, GRN, party…" value={voucherSearch} onChange={(e) => setVoucherSearch(e.target.value)} />
+                    <div className="max-h-[42vh] divide-y overflow-y-auto rounded-md border">
+                      {voucherRows.length === 0 && <p className="p-4 text-sm text-muted-foreground">No unpaid voucher matches.</p>}
+                      {voucherRows.map(({ v, named }) => {
+                        const after = v.voucher_date > entry.entry_date;
+                        return (
+                          <label key={v.id} className="flex cursor-pointer items-start gap-3 p-3 text-sm hover:bg-muted/40">
+                            <Checkbox checked={ticked.includes(v.id)} disabled={!canMatch}
+                              onCheckedChange={() => setTicked((cur) => (cur.includes(v.id) ? cur.filter((x) => x !== v.id) : [...cur, v.id]))}
+                              className="mt-0.5" />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-xs">{v.voucher_number}</span>
+                                <span className="text-xs text-muted-foreground">{fmtDate(v.voucher_date)}</span>
+                                <Badge variant="secondary">{v.direction === "inward" ? "Inward" : "Outward"}</Badge>
+                                <span className="font-medium">{v.transporter_name}</span>
+                                {named && <Badge className="text-[10px]">named on entry</Badge>}
+                                {after && <Badge variant="outline" className="text-[10px] text-amber-700">after entry date</Badge>}
+                              </div>
+                              <p className="truncate text-xs text-muted-foreground">
+                                {[modeLabel(v.mode), voucherSource(v), voucherGoods(v), voucherParty(v)].filter(Boolean).join(" · ")}
+                              </p>
+                            </div>
+                            <span className="whitespace-nowrap font-semibold">{fmtRs(v.amount)}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className={cn("text-sm", over ? "font-medium text-destructive" : "text-muted-foreground")}>
+                        Ticked {ticked.length} · {fmtRs(total)}
+                        {over ? ` — more than the ${fmtRs(entry.remaining)} left` : ` — ${fmtRs(entry.remaining - total)} would be left`}
+                      </p>
+                      <Button disabled={!canMatch || ticked.length === 0 || over || match.isPending} onClick={() => match.mutate()}>
+                        <Link2 className="mr-1 h-4 w-4" /> Match {ticked.length || ""} voucher{ticked.length === 1 ? "" : "s"} to {entry.entry_number}
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {tab === "matched" && (
+          <Card>
+            <CardContent className="p-4">
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Voucher</TableHead><TableHead>Transporter</TableHead><TableHead>For</TableHead>
+                      <TableHead>Petty cash entry</TableHead><TableHead>Matched</TableHead>
+                      <TableHead className="text-right">Amount</TableHead><TableHead />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {matched.length === 0 && <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">Nothing matched yet.</TableCell></TableRow>}
+                    {matched.map((v) => (
+                      <TableRow key={v.id}>
+                        <TableCell className="font-mono text-xs">{v.voucher_number}</TableCell>
+                        <TableCell>{v.transporter_name}</TableCell>
+                        <TableCell className="text-xs">{[voucherSource(v), voucherParty(v)].filter(Boolean).join(" · ")}</TableCell>
+                        <TableCell className="font-mono text-xs">{v.petty_cash_entries?.entry_number ?? "—"} <span className="text-muted-foreground">{fmtDate(v.paid_date)}</span></TableCell>
+                        <TableCell className="text-xs">{fmtDate(v.petty_cash_matched_at)}</TableCell>
+                        <TableCell className="text-right">{fmtRs(v.amount)}</TableCell>
+                        <TableCell className="text-right">
+                          {canMatch && (
+                            <Button size="sm" variant="ghost" disabled={unmatch.isPending}
+                              onClick={() => { if (window.confirm(`Undo the match of ${v.voucher_number}? It becomes unpaid again.`)) unmatch.mutate(v.id); }}>
+                              <Undo2 className="mr-1 h-4 w-4" /> Undo
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </ERPLayout>
+  );
+}
