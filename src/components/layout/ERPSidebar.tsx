@@ -541,6 +541,7 @@ const navigationItems: NavItem[] = [
       { title: "Petty Cash Review", href: "/expenses/petty-cash-review" },
       { title: "Trip Fuel Vouchers", href: "/expenses/trip-fuel" },
       { title: "Freight Vouchers", href: "/expenses/freight-vouchers" },
+      { title: "Match Old Freight", href: "/expenses/freight-matching" },
       { title: "General Expenses", href: "/expenses/general" },
       { title: "Utility Bills", href: "/expenses/utilities" },
       { title: "Budgets", href: "/expenses/budgets" },
