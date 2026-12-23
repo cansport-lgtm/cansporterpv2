@@ -320,3 +320,8 @@ approved days stay untouched.
 - A mistaken match is undone from the **Already matched** tab (`petty_cash_unmatch_freight`). Payments made
   by *Pay from petty cash* are not undone there; remove their entry instead.
 
+**Voucher paid in parts** (migration `20270101100000_petty_cash_freight_split_match.sql`): when one voucher
+was typed in as several entries (Rs 2,900 as 2,580 + 320), tick the box on each entry, tick the one voucher,
+**Match**. What is left of the entries must add up to exactly the voucher amount. The voucher is dated on the
+latest entry; removing or rejecting any of the entries, or **Undo**, makes it unpaid again.
+
