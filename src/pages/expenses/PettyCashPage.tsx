@@ -116,11 +116,18 @@ export default function PettyCashPage() {
     queryFn: async () => {
       const { data, error } = await db
         .from("petty_cash_entries")
-        .select("*, expense_categories(*), gate_pass_freight_vouchers!petty_cash_entry_id(id, voucher_number, direction), approved_by_user:app_users!petty_cash_entries_approved_by_fkey(full_name), created_by_user:app_users!petty_cash_entries_created_by_fkey(full_name)")
+        .select("*, expense_categories(*), gate_pass_freight_vouchers!petty_cash_entry_id(id, voucher_number, direction), gate_pass_freight_voucher_splits(gate_pass_freight_vouchers(id, voucher_number, direction)), approved_by_user:app_users!petty_cash_entries_approved_by_fkey(full_name), created_by_user:app_users!petty_cash_entries_created_by_fkey(full_name)")
         .eq("entry_date", format(selectedDate, "yyyy-MM-dd"))
         .order("created_at", { ascending: true });
       if (error) throw error;
-      return data || [];
+      // A voucher paid in parts shows on every entry that paid it, not only the one it points at.
+      return (data || []).map((e: any) => {
+        const vouchers = new Map<string, any>((e.gate_pass_freight_vouchers ?? []).map((v: any) => [v.id, v]));
+        for (const part of e.gate_pass_freight_voucher_splits ?? []) {
+          if (part.gate_pass_freight_vouchers) vouchers.set(part.gate_pass_freight_vouchers.id, part.gate_pass_freight_vouchers);
+        }
+        return { ...e, gate_pass_freight_vouchers: [...vouchers.values()] };
+      });
     },
   });
 
