@@ -21,6 +21,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { PhotoInput } from "@/components/gate-pass/PhotoInput";
+import { DispatchPlanPicker } from "@/components/store-pass/DispatchPlanPicker";
 import { SP_SELECT, errorMessage, fmtQty, spDb, type StorePass } from "@/lib/storePass";
 
 type LineEdit = { key: string; description: string; product_id: string; quantity: string; packages: string; remarks: string };
@@ -107,7 +108,7 @@ export default function StorePassFormPage() {
       return { id: id as string, issue };
     },
     onSuccess: ({ id, issue }) => {
-      ["store-passes", "dispatch-store-pass", "store-gate-tracking", "store-gate-recon"].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
+      ["store-passes", "store-pass-plans", "dispatch-store-pass", "store-gate-tracking", "store-gate-recon"].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
       queryClient.invalidateQueries({ queryKey: ["store-pass", id] });
       toast({ title: issue ? "Store pass issued" : "Draft saved", description: issue ? "Time-stamped and ready to print. It travels with the goods to the gate." : undefined });
       navigate(`/store-pass/passes/${id}`);
@@ -143,12 +144,7 @@ export default function StorePassFormPage() {
             <Card>
               <CardHeader className="pb-3"><CardTitle className="text-base">1. Dispatch plan</CardTitle></CardHeader>
               <CardContent className="grid grid-cols-1 sm:grid-cols-[1fr_180px] gap-3">
-                <div>
-                  <Label htmlFor="sp-plan">Dispatch plan no. *</Label>
-                  <Input id="sp-plan" value={planNo} className="h-11 text-lg" placeholder="e.g. 12"
-                    onChange={(e) => setPlanNo(e.target.value.toUpperCase())} />
-                  <p className="text-xs text-muted-foreground mt-1">Write the number on the dispatch plan. It is for reference only; the dispatch operator links the pass to the dispatch sheet.</p>
-                </div>
+                <DispatchPlanPicker value={planNo} onChange={setPlanNo} passId={editId} />
                 <div>
                   <Label htmlFor="sp-date">Date</Label>
                   <Input id="sp-date" type="date" className="h-11" value={passDate} onChange={(e) => setPassDate(e.target.value)} />
@@ -255,7 +251,7 @@ export default function StorePassFormPage() {
               <Link2 className="h-5 w-5 shrink-0 mt-0.5" />
               <div>
                 <b className="text-foreground">Linking to the dispatch sheet is not your job.</b> The dispatch operator links this pass to its
-                dispatch (DC) from the Domestic Dispatch page once the sheet is made; the plan number you write tells them which one.
+                dispatch (DC) from the Domestic Dispatch page once the sheet is made; the dispatch plan you pick tells them which one.
               </div>
             </div>
           </div>
@@ -277,7 +273,7 @@ export default function StorePassFormPage() {
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 space-y-1">
                 <div className="font-semibold">To issue, still needed:</div>
                 <ul className="list-disc pl-4">
-                  {!planNo.trim() && <li>the dispatch plan number</li>}
+                  {!planNo.trim() && <li>the dispatch plan</li>}
                   {filled.length === 0 && <li>at least one item</li>}
                   {incomplete > 0 && <li>a quantity on every item</li>}
                   {!handedTo.trim() && <li>who the goods were handed over to</li>}
