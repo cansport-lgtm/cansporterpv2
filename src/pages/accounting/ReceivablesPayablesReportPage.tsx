@@ -10,7 +10,11 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Download, ArrowUpRight, ArrowDownRight, Scale } from "lucide-react";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { printArApReport } from "@/lib/accounting/arApPrint";
+import { Printer, Download, ArrowUpRight, ArrowDownRight, Scale } from "lucide-react";
 import { format, parseISO, differenceInCalendarDays } from "date-fns";
 import * as XLSX from "xlsx";
 
@@ -156,7 +160,7 @@ export default function ReceivablesPayablesReportPage() {
     },
   });
 
-  const { data: arLines } = useQuery({
+  const { data: arLines, isSuccess: arLoaded } = useQuery({
     queryKey: ["ar-report-lines", defaults?.ar, asOf],
     queryFn: async () => {
       if (!defaults?.ar) return [];
@@ -174,7 +178,7 @@ export default function ReceivablesPayablesReportPage() {
     enabled: !!defaults?.ar,
   });
 
-  const { data: apLines } = useQuery({
+  const { data: apLines, isSuccess: apLoaded } = useQuery({
     queryKey: ["ap-report-lines", defaults?.ap, asOf],
     queryFn: async () => {
       if (!defaults?.ap) return [];
@@ -269,6 +273,24 @@ export default function ReceivablesPayablesReportPage() {
         <div className="flex gap-2 items-center">
           <span className="text-xs text-muted-foreground">As of</span>
           <Input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} className="w-[160px]" />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline" disabled={!asOf || !arLoaded || !apLoaded}>
+                <Printer className="h-4 w-4 mr-1" />Print / PDF
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => printArApReport("receivables", asOf, arRows, apRows)}>
+                Receivables only
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => printArApReport("payables", asOf, arRows, apRows)}>
+                Payables only
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => printArApReport("both", asOf, arRows, apRows)}>
+                Both
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button size="sm" variant="outline" onClick={handleExport}>
             <Download className="h-4 w-4 mr-1" />Export
           </Button>
