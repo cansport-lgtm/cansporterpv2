@@ -21,6 +21,8 @@ import type { Database } from "@/integrations/supabase/types";
 import { postGRNVoucher } from "@/lib/accounting/postGRNVoucher";
 import { printGRN } from "@/lib/purchase/printGRN";
 import { GRNViewDialog } from "@/components/purchase/GRNViewDialog";
+import { SampleReceiptsTab } from "@/components/purchase/SampleReceiptsTab";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DEFAULT_SETTINGS, fmtInAt, giDb, type InwardEntry, type InwardSettings } from "@/lib/gateInward";
 import { gpDb } from "@/lib/gatePass";
@@ -86,6 +88,7 @@ export default function GoodsReceiptPage() {
   const { data: transporters = [] } = useTransporters();
 
   const canCreate = hasModulePermission('purchase', 'create');
+  const tab = searchParams.get('tab') === 'samples' ? 'samples' : 'grn';
 
   // Fetch GRNs
   const { data: grns, isLoading } = useQuery({
@@ -194,7 +197,8 @@ export default function GoodsReceiptPage() {
   const chosenInward = inwardEntries.find((e) => e.id === formData.gate_inward_id);
 
   // Opened from an inward entry ("Make GRN"): preselect its PO and the entry.
-  const ginParam = searchParams.get('gin');
+  // On the samples tab, ?gin= belongs to SampleReceiptsTab.
+  const ginParam = tab === 'grn' ? searchParams.get('gin') : null;
   useEffect(() => {
     if (!ginParam || !purchaseOrders) return;
     (async () => {
@@ -568,9 +572,9 @@ export default function GoodsReceiptPage() {
     <ERPLayout>
       <PageHeader
         title="Goods Receipt"
-        description="Record goods received against purchase orders"
+        description="Record goods received against purchase orders, and samples or documents that came in"
       >
-        {canCreate && (
+        {canCreate && tab === 'grn' && (
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             <DialogTrigger asChild>
               <Button onClick={() => { resetForm(); setDialogOpen(true); }}>
@@ -802,18 +806,29 @@ export default function GoodsReceiptPage() {
         )}
       </PageHeader>
 
-      {isLoading ? (
-        <div className="space-y-3">
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-        </div>
-      ) : (
-        <DataTable
-          columns={columns}
-          data={filteredGRNs || []}
-        />
-      )}
+      <Tabs value={tab} onValueChange={(v) => setSearchParams(v === 'samples' ? { tab: v } : {}, { replace: true })}>
+        <TabsList className="mb-4">
+          <TabsTrigger value="grn">Goods receipts (GRN)</TabsTrigger>
+          <TabsTrigger value="samples">Samples &amp; documents</TabsTrigger>
+        </TabsList>
+        <TabsContent value="grn">
+          {isLoading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ) : (
+            <DataTable
+              columns={columns}
+              data={filteredGRNs || []}
+            />
+          )}
+        </TabsContent>
+        <TabsContent value="samples">
+          <SampleReceiptsTab canCreate={canCreate} />
+        </TabsContent>
+      </Tabs>
 
       <GRNViewDialog
         grnId={viewGRNId}

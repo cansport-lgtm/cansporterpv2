@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 import { errorMessage, gpDb, isSuperAdmin } from "@/lib/gatePass";
 import { useTransporters } from "@/components/gate-pass/FreightSection";
 import {
-  ALL_MODES, KINDS, STATEMENT_SELECT, VOUCHER_SELECT, fmtRs, kindLabel, modeLabel, printFreightStatement, voucherGoods,
+  ALL_MODES, KINDS, STATEMENT_SELECT, VOUCHER_SELECT, fmtRs, kindLabel, modeLabel, printFreightStatement, voucherGoods, voucherSource,
   voucherStatusMeta, type FreightMode, type FreightStatement, type FreightVoucher, type Transporter, type TransporterKind,
 } from "@/lib/gatePassFreight";
 
@@ -217,7 +217,7 @@ export default function TransportersPage() {
                               <TableCell className="text-sm whitespace-nowrap">{fmtDate(v.voucher_date)}</TableCell>
                               <TableCell className="font-mono text-sm">{v.voucher_number}</TableCell>
                               <TableCell>{v.direction === "inward"
-                                ? <span className="font-mono text-sm">{v.grn_number} <span className="text-xs text-muted-foreground">(inward)</span></span>
+                                ? <span className="font-mono text-sm">{voucherSource(v)} <span className="text-xs text-muted-foreground">(inward)</span></span>
                                 : <Link to={`/gate-pass/passes/${v.gate_pass_id}`} className="font-mono text-sm text-primary hover:underline">{v.gate_passes?.pass_number}</Link>}</TableCell>
                               <TableCell className="font-mono text-xs">{voucherGoods(v)}{v.direction === "inward" && v.supplier_name ? <span className="font-sans text-muted-foreground"> · {v.supplier_name}</span> : null}</TableCell>
                               <TableCell className="text-right tabular-nums font-semibold">{fmtRs(v.amount)}</TableCell>

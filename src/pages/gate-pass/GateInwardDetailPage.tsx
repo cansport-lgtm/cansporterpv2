@@ -108,6 +108,7 @@ export default function GateInwardDetailPage() {
   const canCancel = atGate && (isOffice || (isGate && isMaker));
   const canReject = atGate && isOffice;
   const canClose = atGate && isOffice && ["sample", "other", "loading_vehicle"].includes(entry.entry_kind);
+  const canReceive = atGate && ["sample", "other"].includes(entry.entry_kind) && canInwardPurchasePages(roles);
   const canVehicleOut = !entry.vehicle_out_at && (isGate || isOffice);
   const canMakeGrn = atGate && entry.entry_kind === "purchase" && canInwardPurchasePages(roles);
   const passReturn = entry.entry_kind === "returnable_return" || entry.entry_kind === "job_work_return";
@@ -165,6 +166,13 @@ export default function GateInwardDetailPage() {
         </Button>
       )}
       <Button variant="outline" onClick={print}><Printer className="h-4 w-4 mr-1" /> Print slip</Button>
+      {canReceive && (
+        <Button asChild>
+          <Link to={`/purchase/grn?tab=samples&gin=${entry.id}`}>
+            <PackageCheck className="h-4 w-4 mr-1" /> Receive sample / document
+          </Link>
+        </Button>
+      )}
       {canClose && <Button variant="outline" onClick={() => setDialog("close")}>Close with a note</Button>}
       {canReject && (
         <Button variant="outline" className="text-destructive" onClick={() => setDialog("reject")}>

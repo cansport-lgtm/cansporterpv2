@@ -105,9 +105,7 @@ export function GRNFreightSection({
   currentGrnId?: string;
   idPrefix?: string;
 }) {
-  const { data: transporters = [] } = useTransporters();
   const set = (patch: Partial<GrnFreightFormState>) => onChange({ ...value, ...patch });
-  const picked = transporters.find((t) => t.id === value.transporter_id);
   const paying = isCompanyPaid(value.payer);
 
   // GRNs of the last two weeks whose freight the company paid — for "On another GRN".
@@ -123,15 +121,6 @@ export function GRNFreightSection({
       return data ?? [];
     },
   });
-
-  const pickTransporter = (id: string) => {
-    const t = transporters.find((x) => x.id === id);
-    set({
-      transporter_id: id,
-      mode: value.mode || (t?.default_mode ?? ""),
-      amount: value.amount || (t?.default_rate ? String(t.default_rate) : ""),
-    });
-  };
 
   return (
     <div className="space-y-3">
@@ -183,93 +172,122 @@ export function GRNFreightSection({
       )}
 
       {paying && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div>
-            <Label htmlFor={`${idPrefix}-mode`}>Mode *</Label>
-            <Select value={value.mode || undefined} onValueChange={(v) => set({ mode: v as FreightMode })}>
-              <SelectTrigger id={`${idPrefix}-mode`}><SelectValue placeholder="How did it come?" /></SelectTrigger>
-              <SelectContent>
-                {ALL_MODES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <Label htmlFor={`${idPrefix}-transporter`}>Transporter *</Label>
-            <Select value={value.transporter_id || undefined} onValueChange={pickTransporter}>
-              <SelectTrigger id={`${idPrefix}-transporter`}><SelectValue placeholder="Contractor, app or goods company" /></SelectTrigger>
-              <SelectContent>
-                {transporters.map((t) => (
-                  <SelectItem key={t.id} value={t.id}>
-                    {t.name} · {kindLabel(t.kind)}{t.default_rate ? ` · ${fmtRs(t.default_rate)}` : ""}
-                  </SelectItem>
-                ))}
-                <SelectItem value={NEW_TRANSPORTER}>+ New transporter (type the name)</SelectItem>
-              </SelectContent>
-            </Select>
-            {picked && (
-              <p className="text-xs text-muted-foreground mt-1">
-                {kindLabel(picked.kind)} · usually {modeLabel(picked.default_mode).toLowerCase()}{picked.phone ? ` · ${picked.phone}` : ""}
-              </p>
-            )}
-          </div>
-          <div>
-            <Label htmlFor={`${idPrefix}-amount`}>Amount paid (Rs) *</Label>
-            <Input id={`${idPrefix}-amount`} type="number" min="1" step="1" inputMode="numeric" value={value.amount}
-              onChange={(e) => set({ amount: e.target.value })} />
-          </div>
-          <div>
-            <Label htmlFor={`${idPrefix}-ref`}>Ride / bilty no.</Label>
-            <Input id={`${idPrefix}-ref`} value={value.booking_ref} placeholder="App ride or bilty number"
-              onChange={(e) => set({ booking_ref: e.target.value })} />
-          </div>
-
-          {value.transporter_id === NEW_TRANSPORTER && (
-            <>
-              <div className="sm:col-span-2">
-                <Label htmlFor={`${idPrefix}-newname`}>New transporter name *</Label>
-                <Input id={`${idPrefix}-newname`} value={value.new_name} placeholder="e.g. Shahid Transport, Daewoo Cargo"
-                  onChange={(e) => set({ new_name: e.target.value })} />
-              </div>
-              <div>
-                <Label htmlFor={`${idPrefix}-newkind`}>Kind</Label>
-                <Select value={value.new_kind} onValueChange={(v) => set({ new_kind: v as TransporterKind })}>
-                  <SelectTrigger id={`${idPrefix}-newkind`}><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {KINDS.map((k) => <SelectItem key={k.value} value={k.value}>{k.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label htmlFor={`${idPrefix}-newphone`}>Phone</Label>
-                <Input id={`${idPrefix}-newphone`} value={value.new_phone} onChange={(e) => set({ new_phone: e.target.value })} />
-              </div>
-            </>
-          )}
-
-          <div>
-            <Label htmlFor={`${idPrefix}-vehicle`}>Vehicle no.</Label>
-            <Input id={`${idPrefix}-vehicle`} value={value.vehicle_number} placeholder="From the gate inward entry"
-              onChange={(e) => set({ vehicle_number: e.target.value })} />
-          </div>
-          <div>
-            <Label htmlFor={`${idPrefix}-driver`}>Driver name</Label>
-            <Input id={`${idPrefix}-driver`} value={value.driver_name} onChange={(e) => set({ driver_name: e.target.value })} />
-          </div>
-          <div>
-            <Label htmlFor={`${idPrefix}-driverphone`}>Driver phone</Label>
-            <Input id={`${idPrefix}-driverphone`} value={value.driver_contact} onChange={(e) => set({ driver_contact: e.target.value })} />
-          </div>
-          <div>
-            <Label htmlFor={`${idPrefix}-note`}>Note</Label>
-            <Input id={`${idPrefix}-note`} value={value.note} onChange={(e) => set({ note: e.target.value })} />
-          </div>
+        <CompanyFreightFields value={value} onChange={onChange} idPrefix={idPrefix}>
           {value.payer === "company_recover" && (
             <p className="sm:col-span-2 lg:col-span-4 text-xs text-amber-700">
               The supplier's payable on this GRN is reduced by this amount when the GRN posts to the ledger.
             </p>
           )}
-        </div>
+        </CompanyFreightFields>
       )}
+    </div>
+  );
+}
+
+/** How it came, who carried it and what we paid — shared with sample / document receipts. */
+export function CompanyFreightFields({
+  value, onChange, idPrefix, children,
+}: {
+  value: GrnFreightFormState;
+  onChange: (next: GrnFreightFormState) => void;
+  idPrefix: string;
+  children?: React.ReactNode;
+}) {
+  const { data: transporters = [] } = useTransporters();
+  const set = (patch: Partial<GrnFreightFormState>) => onChange({ ...value, ...patch });
+  const picked = transporters.find((t) => t.id === value.transporter_id);
+
+  const pickTransporter = (id: string) => {
+    const t = transporters.find((x) => x.id === id);
+    set({
+      transporter_id: id,
+      mode: value.mode || (t?.default_mode ?? ""),
+      amount: value.amount || (t?.default_rate ? String(t.default_rate) : ""),
+    });
+  };
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div>
+        <Label htmlFor={`${idPrefix}-mode`}>Mode *</Label>
+        <Select value={value.mode || undefined} onValueChange={(v) => set({ mode: v as FreightMode })}>
+          <SelectTrigger id={`${idPrefix}-mode`}><SelectValue placeholder="How did it come?" /></SelectTrigger>
+          <SelectContent>
+            {ALL_MODES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+      <div>
+        <Label htmlFor={`${idPrefix}-transporter`}>Transporter *</Label>
+        <Select value={value.transporter_id || undefined} onValueChange={pickTransporter}>
+          <SelectTrigger id={`${idPrefix}-transporter`}><SelectValue placeholder="Contractor, app or goods company" /></SelectTrigger>
+          <SelectContent>
+            {transporters.map((t) => (
+              <SelectItem key={t.id} value={t.id}>
+                {t.name} · {kindLabel(t.kind)}{t.default_rate ? ` · ${fmtRs(t.default_rate)}` : ""}
+              </SelectItem>
+            ))}
+            <SelectItem value={NEW_TRANSPORTER}>+ New transporter (type the name)</SelectItem>
+          </SelectContent>
+        </Select>
+        {picked && (
+          <p className="text-xs text-muted-foreground mt-1">
+            {kindLabel(picked.kind)} · usually {modeLabel(picked.default_mode).toLowerCase()}{picked.phone ? ` · ${picked.phone}` : ""}
+          </p>
+        )}
+      </div>
+      <div>
+        <Label htmlFor={`${idPrefix}-amount`}>Amount paid (Rs) *</Label>
+        <Input id={`${idPrefix}-amount`} type="number" min="1" step="1" inputMode="numeric" value={value.amount}
+          onChange={(e) => set({ amount: e.target.value })} />
+      </div>
+      <div>
+        <Label htmlFor={`${idPrefix}-ref`}>Ride / bilty no.</Label>
+        <Input id={`${idPrefix}-ref`} value={value.booking_ref} placeholder="App ride or bilty number"
+          onChange={(e) => set({ booking_ref: e.target.value })} />
+      </div>
+
+      {value.transporter_id === NEW_TRANSPORTER && (
+        <>
+          <div className="sm:col-span-2">
+            <Label htmlFor={`${idPrefix}-newname`}>New transporter name *</Label>
+            <Input id={`${idPrefix}-newname`} value={value.new_name} placeholder="e.g. Shahid Transport, Daewoo Cargo"
+              onChange={(e) => set({ new_name: e.target.value })} />
+          </div>
+          <div>
+            <Label htmlFor={`${idPrefix}-newkind`}>Kind</Label>
+            <Select value={value.new_kind} onValueChange={(v) => set({ new_kind: v as TransporterKind })}>
+              <SelectTrigger id={`${idPrefix}-newkind`}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {KINDS.map((k) => <SelectItem key={k.value} value={k.value}>{k.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor={`${idPrefix}-newphone`}>Phone</Label>
+            <Input id={`${idPrefix}-newphone`} value={value.new_phone} onChange={(e) => set({ new_phone: e.target.value })} />
+          </div>
+        </>
+      )}
+
+      <div>
+        <Label htmlFor={`${idPrefix}-vehicle`}>Vehicle no.</Label>
+        <Input id={`${idPrefix}-vehicle`} value={value.vehicle_number} placeholder="From the gate inward entry"
+          onChange={(e) => set({ vehicle_number: e.target.value })} />
+      </div>
+      <div>
+        <Label htmlFor={`${idPrefix}-driver`}>Driver name</Label>
+        <Input id={`${idPrefix}-driver`} value={value.driver_name} onChange={(e) => set({ driver_name: e.target.value })} />
+      </div>
+      <div>
+        <Label htmlFor={`${idPrefix}-driverphone`}>Driver phone</Label>
+        <Input id={`${idPrefix}-driverphone`} value={value.driver_contact} onChange={(e) => set({ driver_contact: e.target.value })} />
+      </div>
+      <div>
+        <Label htmlFor={`${idPrefix}-note`}>Note</Label>
+        <Input id={`${idPrefix}-note`} value={value.note} onChange={(e) => set({ note: e.target.value })} />
+      </div>
+      {children}
     </div>
   );
 }

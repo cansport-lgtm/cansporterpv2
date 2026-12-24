@@ -37,7 +37,7 @@ import {
 } from "@/lib/gatePassFreight";
 
 type Tab = "unpaid" | "paid" | "all";
-type Direction = "all" | "outward" | "sales" | "sample" | "inward";
+type Direction = "all" | "outward" | "sales" | "sample" | "inward" | "receipt";
 type EventRow = { id: string; event: string; message: string | null; created_at: string; actor: { full_name: string | null } | null };
 
 const fmtDate = (s: string | null | undefined) => (s ? format(new Date(s), "dd MMM yyyy") : "—");
@@ -115,6 +115,17 @@ export default function FreightVouchersPage() {
     queryFn: async () => {
       const { data, error } = await gpDb.from("v_grn_freight_log").select("*")
         .gte("receipt_date", monthStart).lte("receipt_date", monthEnd);
+      if (error) return [];
+      return data ?? [];
+    },
+  });
+  // Sample / document receipts this month; missing until 20270104100000 is applied.
+  const { data: monthReceipts = [] } = useQuery<FreightVoucher[]>({
+    queryKey: ["gate-pass-freight-vouchers", "receipt-month", monthStart],
+    queryFn: async () => {
+      const { data, error } = await gpDb.from("gate_pass_freight_vouchers").select("*")
+        .not("sample_receipt_id", "is", null).neq("status", "cancelled")
+        .gte("voucher_date", monthStart).lte("voucher_date", monthEnd);
       if (error) return [];
       return data ?? [];
     },
@@ -203,9 +214,12 @@ export default function FreightVouchersPage() {
     return base.filter((v) =>
       (transporterFilter === "all" || v.transporter_name === transporterFilter) &&
       (modeFilter === "all" || v.mode === modeFilter) &&
-      (direction === "all" || (direction === "outward" ? v.direction !== "inward" : directionKey(v) === direction)) &&
+      (direction === "all" || (direction === "outward" ? v.direction !== "inward"
+        : direction === "inward" ? v.direction === "inward"
+        : direction === "receipt" ? Boolean(v.sample_receipt_number)
+        : directionKey(v) === direction)) &&
       (!q || [v.voucher_number, v.gate_passes?.pass_number, v.dispatch_numbers, v.vehicle_number, v.driver_name, v.transporter_name,
-        v.customer_names, v.booking_ref, v.grn_number, v.po_number, v.supplier_name, v.gate_inward_number]
+        v.customer_names, v.booking_ref, v.grn_number, v.sample_receipt_number, v.po_number, v.supplier_name, v.gate_inward_number]
         .some((x) => (x ?? "").toLowerCase().includes(q))));
   }, [tab, unpaid, settled, search, transporterFilter, modeFilter, direction]);
 
@@ -219,13 +233,17 @@ export default function FreightVouchersPage() {
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   }, [unpaid]);
   const monthOutward = monthRows.filter((r) => r.payer === "company" && r.voucher_status && r.voucher_status !== "cancelled");
-  const monthIn = monthInward.filter((r) => (r.payer === "company" || r.payer === "company_recover") && r.voucher_status && r.voucher_status !== "cancelled");
+  const monthIn = [
+    ...monthInward.filter((r) => (r.payer === "company" || r.payer === "company_recover") && r.voucher_status && r.voucher_status !== "cancelled"),
+    ...monthReceipts,
+  ];
   const monthCompany = useMemo<{ mode: string | null; amount: number | null; transporter_name: string | null }[]>(
     () => [
       ...monthRows.filter((r) => r.payer === "company" && r.voucher_status && r.voucher_status !== "cancelled"),
       ...monthInward.filter((r) => (r.payer === "company" || r.payer === "company_recover") && r.voucher_status && r.voucher_status !== "cancelled"),
+      ...monthReceipts,
     ],
-    [monthRows, monthInward],
+    [monthRows, monthInward, monthReceipts],
   );
   const monthByMode = useMemo(() => {
     const m = new Map<string, { n: number; rs: number }>();
@@ -246,7 +264,7 @@ export default function FreightVouchersPage() {
     { label: "Paid today", value: fmtRs(paidToday.reduce((s, r) => s + Number(r.paid_amount ?? r.amount), 0)), tone: "text-emerald-700" },
     { label: "This month — outward", value: `${monthOutward.length} · ${fmtRs(sum(monthOutward.map((r) => ({ amount: Number(r.amount) }))))}`, tone: "" },
     { label: "Of which samples", value: `${monthSamples.length} · ${fmtRs(sum(monthSamples.map((r) => ({ amount: Number(r.amount) }))))}`, tone: "" },
-    { label: "This month — inward (GRN)", value: `${monthIn.length} · ${fmtRs(sum(monthIn.map((r) => ({ amount: Number(r.amount) }))))}`, tone: "" },
+    { label: "This month — inward", value: `${monthIn.length} · ${fmtRs(sum(monthIn.map((r) => ({ amount: Number(r.amount) }))))}`, tone: "" },
     { label: "Customer-paid loads this month", value: customerPaid, tone: "text-muted-foreground" },
     { label: "Average per trip", value: monthCompany.length ? fmtRs(sum(monthCompany.map((r) => ({ amount: Number(r.amount) }))) / monthCompany.length) : "—", tone: "" },
   ];
@@ -260,7 +278,7 @@ export default function FreightVouchersPage() {
   const exportExcel = () => {
     const ws = XLSX.utils.json_to_sheet(rows.map((v) => ({
       Voucher: v.voucher_number, Date: v.voucher_date, Direction: directionLabel[directionKey(v)],
-      "Gate pass / GRN": voucherSource(v), "Dispatches / PO": voucherGoods(v),
+      "Gate pass / GRN / SR": voucherSource(v), "Dispatches / PO": voucherGoods(v),
       "Customer / supplier": voucherParty(v), "Recover from supplier": v.recover_from_supplier ? "Yes" : "", Vehicle: v.vehicle_number ?? "", Mode: modeLabel(v.mode), Transporter: v.transporter_name,
       Driver: [v.driver_name, v.driver_contact].filter(Boolean).join(" "), "Ride ref": v.booking_ref ?? "",
       Amount: Number(v.amount), Status: voucherStatusMeta(v.status).label, "Paid date": v.paid_date ?? "",
@@ -274,7 +292,7 @@ export default function FreightVouchersPage() {
 
   const passLink = (v: FreightVoucher) =>
     v.direction === "inward"
-      ? <div><span className="font-mono">{v.grn_number}</span> <Badge variant="outline" className="text-[10px] px-1.5 py-0">Inward</Badge></div>
+      ? <div><span className="font-mono">{voucherSource(v)}</span> <Badge variant="outline" className="text-[10px] px-1.5 py-0">Inward</Badge></div>
       : inGatePass
         ? <Link to={`/gate-pass/passes/${v.gate_pass_id}`} className="font-mono text-primary hover:underline">{v.gate_passes?.pass_number}</Link>
         : <span className="font-mono">{v.gate_passes?.pass_number}</span>;
@@ -282,7 +300,7 @@ export default function FreightVouchersPage() {
   return (
     <ERPLayout>
       <div className="w-full max-w-full overflow-x-hidden space-y-4">
-        <PageHeader title="Freight Vouchers" description="Cash owed to drivers and transporters for dispatches and samples that left the gate and purchase deliveries received on a GRN. Reconciled by hand with the cash book." icon={Wallet}>
+        <PageHeader title="Freight Vouchers" description="Cash owed to drivers and transporters for dispatches and samples that left the gate and goods, samples and documents received. Reconciled by hand with the cash book." icon={Wallet}>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={exportExcel} disabled={rows.length === 0}><Download className="h-4 w-4 mr-1" /> Excel</Button>
             {canPay && <Button variant="outline" asChild><Link to="/expenses/freight-matching">Match old petty cash entries</Link></Button>}
@@ -367,7 +385,8 @@ export default function FreightVouchersPage() {
                     <SelectItem value="outward">Outward (all)</SelectItem>
                     <SelectItem value="sales">Outward — sales</SelectItem>
                     <SelectItem value="sample">Outward — samples</SelectItem>
-                    <SelectItem value="inward">Inward (GRN)</SelectItem>
+                    <SelectItem value="inward">Inward (all)</SelectItem>
+                    <SelectItem value="receipt">Inward — samples / docs</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -383,7 +402,7 @@ export default function FreightVouchersPage() {
               </div>
               <div className="flex-1 min-w-[200px]">
                 <Label htmlFor="fv-search" className="text-xs">Search</Label>
-                <Input id="fv-search" placeholder="FV, GP, DC, GRN, PO, supplier, vehicle, driver, ride ref…" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <Input id="fv-search" placeholder="FV, GP, DC, GRN, SR, PO, supplier, vehicle, driver, ride ref…" value={search} onChange={(e) => setSearch(e.target.value)} />
               </div>
               {tab === "unpaid" && canPay && selected.length > 0 && (
                 <Button disabled={selectedTransporters.size !== 1} onClick={() => setPayIds(selected)}>
@@ -496,7 +515,7 @@ export default function FreightVouchersPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Cancel {cancelTarget?.voucher_number}</DialogTitle>
-            <DialogDescription>{cancelTarget?.status === "paid" ? "This voucher was already paid. Cancelling keeps the payment in the log and marks the voucher cancelled." : cancelTarget?.direction === "inward" ? "The GRN keeps its freight; a new voucher can be made from the GRN (Freight → Change)." : "The pass keeps its freight; a manager can make a new voucher from the pass (Change freight)."}</DialogDescription>
+            <DialogDescription>{cancelTarget?.status === "paid" ? "This voucher was already paid. Cancelling keeps the payment in the log and marks the voucher cancelled." : cancelTarget?.sample_receipt_number ? "To make a new voucher, cancel the sample / document receipt and enter it again." : cancelTarget?.direction === "inward" ? "The GRN keeps its freight; a new voucher can be made from the GRN (Freight → Change)." : "The pass keeps its freight; a manager can make a new voucher from the pass (Change freight)."}</DialogDescription>
           </DialogHeader>
           <div className="space-y-1"><Label htmlFor="fv-cancel-reason">Reason *</Label><Textarea id="fv-cancel-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
           <DialogFooter>
@@ -520,7 +539,7 @@ export default function FreightVouchersPage() {
               <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
                 {[
                   ...(detail.direction === "inward" ? [
-                    ["Supplier", detail.supplier_name ?? "—"],
+                    [detail.sample_receipt_number ? "Received from" : "Supplier", detail.supplier_name ?? "—"],
                     ["Gate inward", detail.gate_inward_number ?? "—"],
                     ...(detail.recover_from_supplier ? [["Recover", "Deducted from the supplier's payable"]] : []),
                   ] : [[isSample(detail) ? "Samples to" : "Customer(s)", detail.customer_names ?? "—"]]),
