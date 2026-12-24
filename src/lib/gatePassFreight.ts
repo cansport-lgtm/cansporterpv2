@@ -14,8 +14,8 @@ import { QRCodeSVG } from "qrcode.react";
 import { esc, printDocument } from "@/lib/printDocument";
 import { gpDb } from "@/lib/gatePass";
 
-export type FreightPayer = "company" | "customer" | "customer_vehicle";
-export type FreightMode = "contractor_van" | "online_rickshaw" | "bike" | "goods_company";
+export type FreightPayer = "company" | "customer" | "customer_vehicle" | "none";
+export type FreightMode = "contractor_van" | "online_rickshaw" | "bike" | "courier" | "goods_company";
 export type FreightDirection = "outward" | "inward";
 export type GrnFreightPayer = "supplier_vehicle" | "supplier_billed" | "company" | "company_recover" | "other_grn";
 export type TransporterKind = "contractor" | "app";
@@ -27,11 +27,20 @@ export const PAYERS: { value: FreightPayer; label: string; description: string }
   { value: "customer_vehicle", label: "Customer's own vehicle", description: "The customer collected the stock — no voucher" },
 ];
 
-/** Modes on a sales gate pass. */
+/** On a sample pass an official may simply carry the samples. */
+export const SAMPLE_PAYERS: typeof PAYERS = [
+  { value: "company", label: "Company pays", description: "Hired ride or courier — a voucher is made at gate out and paid from petty cash" },
+  { value: "customer", label: "Customer paid", description: "The customer paid the transport — no voucher" },
+  { value: "customer_vehicle", label: "Customer's own vehicle", description: "The customer collected the samples — no voucher" },
+  { value: "none", label: "No freight", description: "Carried by our own official, nothing to pay — no voucher" },
+];
+
+/** Modes on a sales or sample gate pass. */
 export const MODES: { value: FreightMode; label: string }[] = [
   { value: "contractor_van", label: "Contractor van" },
   { value: "online_rickshaw", label: "Online rickshaw" },
   { value: "bike", label: "Bike" },
+  { value: "courier", label: "Courier / cargo" },
 ];
 /** Every mode: inward deliveries can also come by a goods company on a bilty. */
 export const ALL_MODES: { value: FreightMode; label: string }[] = [
@@ -54,7 +63,7 @@ export const KINDS: { value: TransporterKind; label: string; description: string
   { value: "app", label: "App", description: "Bykea, InDrive, Careem… a different driver every ride; the ride number goes on the pass" },
 ];
 
-export const payerLabel = (p: string | null | undefined) => PAYERS.find((x) => x.value === p)?.label ?? "Not recorded";
+export const payerLabel = (p: string | null | undefined) => SAMPLE_PAYERS.find((x) => x.value === p)?.label ?? "Not recorded";
 export const modeLabel = (m: string | null | undefined) => ALL_MODES.find((x) => x.value === m)?.label ?? (m ?? "");
 export const kindLabel = (k: string | null | undefined) => KINDS.find((x) => x.value === k)?.label ?? (k ?? "");
 
@@ -81,7 +90,7 @@ export type Transporter = {
   created_at: string;
 };
 
-/** The freight the office entered on a pass (one row per sales pass). */
+/** The freight the office entered on a sales or sample pass (one row per pass). */
 export type GatePassFreight = {
   gate_pass_id: string;
   payer: FreightPayer;
@@ -131,7 +140,7 @@ export type FreightVoucher = {
   cancel_reason: string | null;
   replaces_voucher_id: string | null;
   created_at: string;
-  gate_passes?: { pass_number: string } | null;
+  gate_passes?: { pass_number: string; pass_type?: string } | null;
   payer_user?: { full_name: string | null } | null;
   gate_pass_freight_statements?: { statement_number: string } | null;
 };
@@ -147,7 +156,7 @@ export const voucherParty = (v: Pick<FreightVoucher, "direction" | "customer_nam
   v.direction === "inward" ? v.supplier_name ?? "" : v.customer_names ?? "";
 
 export const VOUCHER_SELECT =
-  "*, gate_passes(pass_number), payer_user:app_users!gate_pass_freight_vouchers_paid_by_fkey(full_name)," +
+  "*, gate_passes(pass_number, pass_type), payer_user:app_users!gate_pass_freight_vouchers_paid_by_fkey(full_name)," +
   "gate_pass_freight_statements(statement_number), petty_cash_entries!petty_cash_entry_id(entry_number)";
 
 export type FreightStatement = {
@@ -167,7 +176,7 @@ export type FreightStatement = {
 
 export const STATEMENT_SELECT = "*, payer_user:app_users!gate_pass_freight_statements_paid_by_fkey(full_name)";
 
-/** A row of v_gate_pass_freight_log: a sales pass with freight, and its live voucher. */
+/** A row of v_gate_pass_freight_log: a sales or sample pass with freight, and its live voucher. */
 export type FreightLogRow = {
   gate_pass_id: string;
   pass_number: string;
@@ -196,6 +205,8 @@ export type FreightLogRow = {
   paid_by: string | null;
   statement_id: string | null;
   statement_number: string | null;
+  /** Missing until 20270103100000 is applied. */
+  pass_type?: string;
 };
 
 /** The freight recorded on a GRN (one row per GRN). */
@@ -354,6 +365,7 @@ const qrMarkup = (value: string) => renderToStaticMarkup(createElement(QRCodeSVG
 /** Print the freight voucher (A5-style) — the paper the driver / contractor collects cash against. */
 export function printFreightVoucher(v: FreightVoucher, qrSvg: string = qrMarkup(v.voucher_number)) {
   const inward = v.direction === "inward";
+  const sample = v.gate_passes?.pass_type === "sample";
   const status = v.status === "paid" ? `<span class="stamp" style="color:#067647;border-color:#067647">PAID ${esc(fmtDate(v.paid_date))}</span>`
     : v.status === "cancelled" ? `<span class="stamp" style="color:#b42318;border-color:#b42318">CANCELLED</span>`
     : `<span class="stamp" style="color:#b54708;border-color:#b54708">UNPAID</span>`;
@@ -362,7 +374,7 @@ export function printFreightVoucher(v: FreightVoucher, qrSvg: string = qrMarkup(
     <div class="head">
       <div>
         <h1>Cansport Global Industries</h1>
-        <div class="bold" style="margin-top:8px; letter-spacing:.08em; font-size:15px">FREIGHT VOUCHER${inward ? " — INWARD" : ""}</div>
+        <div class="bold" style="margin-top:8px; letter-spacing:.08em; font-size:15px">FREIGHT VOUCHER${inward ? " — INWARD" : sample ? " — SAMPLES" : ""}</div>
         <div style="margin-top:6px">${status}</div>
       </div>
       <div style="text-align:center">${qrSvg}<div class="xs muted">${esc(v.voucher_number)}</div></div>
@@ -379,8 +391,8 @@ export function printFreightVoucher(v: FreightVoucher, qrSvg: string = qrMarkup(
       ${v.recover_from_supplier ? `<div style="grid-column: span 2"><b>To be recovered from the supplier</b> — deducted from the supplier's bill</div>` : ""}` : `
       <div><span class="muted">Gate pass</span> <b>${esc(v.gate_passes?.pass_number ?? "")}</b></div>
       <div><span class="muted">Vehicle</span> <b>${esc(v.vehicle_number || "—")}</b></div>
-      <div style="grid-column: span 2"><span class="muted">Dispatches</span> <b>${esc(v.dispatch_numbers || "—")}</b></div>
-      <div style="grid-column: span 2"><span class="muted">Customer(s)</span> <b>${esc(v.customer_names || "—")}</b></div>`}
+      ${sample ? "" : `<div style="grid-column: span 2"><span class="muted">Dispatches</span> <b>${esc(v.dispatch_numbers || "—")}</b></div>`}
+      <div style="grid-column: span 2"><span class="muted">${sample ? "Samples to" : "Customer(s)"}</span> <b>${esc(v.customer_names || "—")}</b></div>`}
       <div><span class="muted">Mode</span> <b>${esc(modeLabel(v.mode))}</b></div>
       <div><span class="muted">Transporter</span> <b>${esc(v.transporter_name)}</b></div>
       <div><span class="muted">Driver</span> <b>${esc([v.driver_name, v.driver_contact].filter(Boolean).join(" · ") || "—")}</b></div>

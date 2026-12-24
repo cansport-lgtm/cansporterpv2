@@ -58,6 +58,7 @@ const EVENT_LABEL: Record<string, string> = {
   freight_saved: "Freight recorded",
   freight_voucher: "Freight voucher made",
   freight_customer: "Freight paid by customer",
+  freight_none: "No freight",
   freight_not_recorded: "No freight recorded at gate out",
   freight_paid: "Freight voucher paid",
   freight_voucher_corrected: "Freight voucher corrected",
@@ -307,7 +308,7 @@ export default function GatePassDetailPage() {
             {pass.pass_type === "scrap" && <ScrapSection pass={pass} />}
             {pass.pass_type === "asset_sale" && <AssetSaleSection pass={pass} />}
 
-            {pass.pass_type === "sales" && <FreightCard pass={pass} />}
+            {(pass.pass_type === "sales" || pass.pass_type === "sample") && <FreightCard pass={pass} />}
 
             {pass.pass_type === "sales" && (
               <Card>

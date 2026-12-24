@@ -10,7 +10,7 @@ import {
 import { cn } from "@/lib/utils";
 import { gpDb } from "@/lib/gatePass";
 import {
-  KINDS, MODES, PAYERS, fmtRs, kindLabel, modeLabel,
+  KINDS, MODES, PAYERS, SAMPLE_PAYERS, fmtRs, kindLabel, modeLabel,
   type FreightMode, type FreightPayer, type GatePassFreight, type Transporter, type TransporterKind,
 } from "@/lib/gatePassFreight";
 
@@ -71,11 +71,11 @@ export function useTransporters(activeOnly = true) {
 }
 
 /**
- * The Freight section of a sales gate pass: who pays, how the goods go, which
+ * The Freight section of a sales or sample gate pass: who pays, how the goods go, which
  * transporter and how much. `asCard` false renders only the fields (dialogs).
  */
 export function FreightSection({
-  value, onChange, title = "5. Freight", asCard = true, idPrefix = "gp-fr", description,
+  value, onChange, title = "5. Freight", asCard = true, idPrefix = "gp-fr", description, sample = false,
 }: {
   value: FreightFormState;
   onChange: (next: FreightFormState) => void;
@@ -83,6 +83,8 @@ export function FreightSection({
   asCard?: boolean;
   idPrefix?: string;
   description?: string;
+  /** Sample pass: offers "No freight". */
+  sample?: boolean;
 }) {
   const { data: transporters = [] } = useTransporters();
   const set = (patch: Partial<FreightFormState>) => onChange({ ...value, ...patch });
@@ -99,8 +101,8 @@ export function FreightSection({
 
   const fields = (
     <div className="space-y-3">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        {PAYERS.map((p) => {
+      <div className={cn("grid grid-cols-1 gap-2", sample ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3")}>
+        {(sample ? SAMPLE_PAYERS : PAYERS).map((p) => {
           const selected = value.payer === p.value;
           return (
             <button
@@ -155,8 +157,8 @@ export function FreightSection({
               onChange={(e) => set({ amount: e.target.value })} />
           </div>
           <div>
-            <Label htmlFor={`${idPrefix}-ref`}>Ride / booking ref</Label>
-            <Input id={`${idPrefix}-ref`} value={value.booking_ref} placeholder="App ride number"
+            <Label htmlFor={`${idPrefix}-ref`}>Ride / tracking no.</Label>
+            <Input id={`${idPrefix}-ref`} value={value.booking_ref} placeholder="App ride or courier CN"
               onChange={(e) => set({ booking_ref: e.target.value })} />
           </div>
 

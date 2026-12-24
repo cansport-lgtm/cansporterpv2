@@ -134,6 +134,7 @@ export default function GatePassFormPage() {
     setPartyId("");
     if (t === "returnable") setGoodsLines([newGoodsLine("machine")]);
     if (t === "job_work") setGoodsLines([newGoodsLine("item")]);
+    if (t !== "sample" && freight.payer === "none") setFreight(emptyFreight());
   };
 
   // Editing a draft: load it once and fill the form.
@@ -205,7 +206,7 @@ export default function GatePassFormPage() {
     }
   }, [editing]);
 
-  // Editing a sales draft: its freight row (who pays, mode, transporter, amount).
+  // Editing a sales or sample draft: its freight row (who pays, mode, transporter, amount).
   const { data: editingFreight } = useQuery<GatePassFreight | null>({
     queryKey: ["gate-pass-freight", editId],
     enabled: Boolean(editId),
@@ -367,9 +368,9 @@ export default function GatePassFormPage() {
       };
       if (passType === "sales") {
         data.dispatch_ids = dispatchIds;
-        // A draft can be saved before the freight is chosen; submitting cannot.
-        if (freight.payer) data.freight = freightPayload(freight);
       }
+      // A draft can be saved before the freight is chosen; submitting cannot.
+      if ((passType === "sales" || passType === "sample") && freight.payer) data.freight = freightPayload(freight);
       if (passType === "supplier_return") data.purchase_return_id = returnId;
       if (partyKinds.length) {
         data.party_kind = partyKind;
@@ -835,6 +836,8 @@ export default function GatePassFormPage() {
                 </CardContent>
               </Card>
             )}
+
+            {passType === "sample" && <FreightSection value={freight} onChange={setFreight} sample />}
           </div>
 
           <div className="space-y-4">
@@ -848,13 +851,15 @@ export default function GatePassFormPage() {
                     <div className="flex justify-between"><span className="text-muted-foreground">Dispatches</span><span className="font-medium">{dispatchIds.length}</span></div>
                     <div className="flex justify-between"><span className="text-muted-foreground">Total</span>
                       <span className="font-medium">{fmtQty(salesLines.reduce((s, l) => s + l.qty, 0))} dz · {salesLines.reduce((s, l) => s + Number(l.packages || 0), 0)} ctn</span></div>
-                    <div className="flex justify-between gap-4"><span className="text-muted-foreground">Freight</span>
-                      <span className={cn("font-medium text-right", !freight.payer && "text-amber-700")}>
-                        {!freight.payer ? "Not chosen yet"
-                          : freight.payer === "company" ? `${modeLabel(freight.mode) || "Mode?"} · ${freight.amount ? fmtRs(freight.amount) : "amount?"}`
-                          : payerLabel(freight.payer)}
-                      </span></div>
                   </>
+                )}
+                {(passType === "sales" || passType === "sample") && (
+                  <div className="flex justify-between gap-4"><span className="text-muted-foreground">Freight</span>
+                    <span className={cn("font-medium text-right", !freight.payer && "text-amber-700")}>
+                      {!freight.payer ? "Not chosen yet"
+                        : freight.payer === "company" ? `${modeLabel(freight.mode) || "Mode?"} · ${freight.amount ? fmtRs(freight.amount) : "amount?"}`
+                        : payerLabel(freight.payer)}
+                    </span></div>
                 )}
                 <div className="flex justify-between gap-4"><span className="text-muted-foreground">Stock</span>
                   <span className="font-medium text-right">{{

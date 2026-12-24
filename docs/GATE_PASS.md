@@ -152,7 +152,7 @@ Migrations `20261230100000_gate_pass_asset_sale_role.sql` and `20261230100100_ga
 - **Accounting:** nothing is posted to the ledger. Accounts raise the sale invoice and any gain /
   loss on disposal separately.
 
-## Freight voucher (sales passes)
+## Freight voucher (sales and sample passes)
 
 Database: `supabase/migrations/20261012130000_gate_pass_freight.sql`; plan and
 decisions in `docs/DISPATCH_FREIGHT_VOUCHER_PLAN.md`. The vouchers are a log,
@@ -199,6 +199,18 @@ reconciled by hand with the cash book; nothing posts to the ledger yet.
   a **Freight** column). `gate_security` can never read freight, voucher or
   transporter rows.
 - Rollback: `supabase/rollbacks/20261012130000_gate_pass_freight_down.sql`.
+
+### Sample passes
+
+Migration `20270103100000_gate_pass_sample_freight.sql` (rollback in `supabase/rollbacks/`).
+
+- A **sample** pass records freight like a sales pass and cannot be sent for approval without it. It has
+  one extra choice, **No freight** (an official carried it). The voucher is made at gate out.
+- New mode **Courier / cargo**; put the courier CN in *Ride / tracking no.*
+- Sample passes already out: a gate pass manager uses **Record freight** on the pass (reason required),
+  which makes the voucher dated the gate-out day.
+- Freight Vouchers page: **Outward — samples** filter and an **Of which samples** monthly total.
+- "Customer paid" means the customer paid the transporter. There is no "we pay and recover" choice.
 
 ### Inward freight on the GRN
 

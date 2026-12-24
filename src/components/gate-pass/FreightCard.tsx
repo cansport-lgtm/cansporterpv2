@@ -24,7 +24,7 @@ import { FreightSection, emptyFreight, freightFromRow, freightPayload, type Frei
 
 const fmtDate = (s: string | null | undefined) => (s ? format(new Date(s), "dd MMM yyyy") : "—");
 
-/** Freight on a sales pass: what the office recorded, and the voucher made at gate out. */
+/** Freight on a sales or sample pass: what the office recorded, and the voucher made at gate out. */
 export function FreightCard({ pass }: { pass: GatePass }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -77,7 +77,8 @@ export function FreightCard({ pass }: { pass: GatePass }) {
     onError: (e) => toast({ title: "Could not save", description: errorMessage(e), variant: "destructive" }),
   });
 
-  if (pass.pass_type !== "sales") return null;
+  if (pass.pass_type !== "sales" && pass.pass_type !== "sample") return null;
+  const isSample = pass.pass_type === "sample";
   const isOut = pass.status === "out";
   const isMaker = pass.created_by === user?.id;
   const canEdit = isOut
@@ -109,7 +110,7 @@ export function FreightCard({ pass }: { pass: GatePass }) {
           <p className="text-muted-foreground">Loading…</p>
         ) : !freight ? (
           <p className="text-amber-700">
-            Freight not recorded on this pass{isOut ? " — no voucher was made at gate out." : ". A sales pass cannot be submitted without it."}
+            Freight not recorded on this pass{isOut ? " — no voucher was made at gate out." : `. A ${pass.pass_type} pass cannot be submitted without it.`}
           </p>
         ) : (
           <div className="grid grid-cols-2 gap-x-4 gap-y-1">
@@ -165,7 +166,7 @@ export function FreightCard({ pass }: { pass: GatePass }) {
                 : "Who pays for the vehicle, and how much. The voucher is made when the guard lets the vehicle out."}
             </DialogDescription>
           </DialogHeader>
-          <FreightSection value={form} onChange={setForm} asCard={false} idPrefix="gp-frd" />
+          <FreightSection value={form} onChange={setForm} asCard={false} idPrefix="gp-frd" sample={isSample} />
           {isOut && (
             <div className="space-y-1">
               <Label htmlFor="gp-frd-reason">Reason *</Label>

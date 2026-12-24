@@ -165,7 +165,7 @@ export type GatePass = {
   closed_at: string | null;
   close_reason: string | null;
   gate_pass_books?: { book_number: string } | null;
-  // Freight (sales): who pays and how it goes. Never an amount on the print.
+  // Freight (sales and sample): who pays and how it goes. Never an amount on the print.
   gate_pass_freight?: { payer: string; mode: string | null; transporter_name: string | null } | null;
   creator?: { full_name: string | null } | null;
   approver?: { full_name: string | null } | null;
@@ -259,8 +259,8 @@ export function printGatePass(p: GatePass, qrSvg: string) {
   const fr = p.gate_pass_freight;
   const freightLine = !fr ? ""
     : fr.payer === "company"
-      ? ["Company pays", { contractor_van: "Contractor van", online_rickshaw: "Online rickshaw", bike: "Bike" }[fr.mode ?? ""] ?? fr.mode, fr.transporter_name].filter(Boolean).join(" · ")
-      : fr.payer === "customer" ? "Paid by customer" : "Customer's own vehicle";
+      ? ["Company pays", { contractor_van: "Contractor van", online_rickshaw: "Online rickshaw", bike: "Bike", courier: "Courier / cargo" }[fr.mode ?? ""] ?? fr.mode, fr.transporter_name].filter(Boolean).join(" · ")
+      : fr.payer === "customer" ? "Paid by customer" : fr.payer === "none" ? "No freight" : "Customer's own vehicle";
   const rows = items
     .map(
       (i, n) => `<tr>
