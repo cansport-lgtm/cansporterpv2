@@ -158,6 +158,12 @@ export const voucherGoods = (v: Pick<FreightVoucher, "direction" | "dispatch_num
 export const voucherParty = (v: Pick<FreightVoucher, "direction" | "customer_names" | "supplier_name">) =>
   v.direction === "inward" ? v.supplier_name ?? "" : v.customer_names ?? "";
 
+export const voucherDirectionKey = (v: Pick<FreightVoucher, "direction" | "gate_passes">) =>
+  v.direction === "inward" ? "inward" : v.gate_passes?.pass_type === "sample" ? "sample" : "sales";
+export const voucherDirectionLabel = { inward: "Inward", sample: "Sample", sales: "Outward" };
+export const fmtVoucherDate = (s: string | null | undefined) => (s ? format(new Date(s), "dd MMM yyyy") : "—");
+export const fmtVoucherDateTime = (s: string | null | undefined) => (s ? format(new Date(s), "dd MMM yyyy, HH:mm") : "—");
+
 export const VOUCHER_SELECT =
   "*, gate_passes(pass_number, pass_type), payer_user:app_users!gate_pass_freight_vouchers_paid_by_fkey(full_name)," +
   "gate_pass_freight_statements(statement_number), petty_cash_entries!petty_cash_entry_id(entry_number)";

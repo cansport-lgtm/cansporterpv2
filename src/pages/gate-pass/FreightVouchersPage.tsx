@@ -29,23 +29,20 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { PayFreightDialog } from "@/components/expenses/PayFreightDialog";
-import { errorMessage, gpDb, photoUrl, todayPk } from "@/lib/gatePass";
+import { FreightVoucherDialog } from "@/components/gate-pass/FreightVoucherDialog";
+import { errorMessage, gpDb, todayPk } from "@/lib/gatePass";
 import {
-  ALL_MODES, FREIGHT_EVENT_LABEL, STATEMENT_SELECT, VOUCHER_SELECT, fmtRs, modeLabel, printFreightStatement,
-  printFreightVoucher, voucherGoods, voucherParty, voucherSource, voucherStatusMeta,
+  ALL_MODES, STATEMENT_SELECT, VOUCHER_SELECT, fmtRs, modeLabel, printFreightStatement,
+  printFreightVoucher, voucherDirectionKey, voucherDirectionLabel, voucherGoods, voucherParty, voucherSource,
+  voucherStatusMeta, fmtVoucherDate as fmtDate,
   type FreightLogRow, type FreightStatement, type FreightVoucher, type GrnFreightLogRow,
 } from "@/lib/gatePassFreight";
 
 type Tab = "unpaid" | "paid" | "all";
 type Direction = "all" | "outward" | "sales" | "sample" | "inward" | "receipt";
-type EventRow = { id: string; event: string; message: string | null; created_at: string; actor: { full_name: string | null } | null };
 
-const fmtDate = (s: string | null | undefined) => (s ? format(new Date(s), "dd MMM yyyy") : "—");
-const fmtDT = (s: string | null | undefined) => (s ? format(new Date(s), "dd MMM yyyy, HH:mm") : "—");
 const sum = (rows: { amount: number }[]) => rows.reduce((s, r) => s + Number(r.amount), 0);
 const isSample = (v: FreightVoucher) => v.gate_passes?.pass_type === "sample";
-const directionKey = (v: FreightVoucher) => (v.direction === "inward" ? "inward" : isSample(v) ? "sample" : "sales");
-const directionLabel = { inward: "Inward", sample: "Sample", sales: "Outward" };
 
 export default function FreightVouchersPage() {
   const location = useLocation();
@@ -146,17 +143,6 @@ export default function FreightVouchersPage() {
       return data?.freight_reminder_days ?? 3;
     },
   });
-  const { data: events = [] } = useQuery<EventRow[]>({
-    queryKey: ["gate-pass-freight-voucher-events", detail?.id],
-    enabled: Boolean(detail),
-    queryFn: async () => {
-      const { data, error } = await gpDb.from("gate_pass_freight_voucher_events")
-        .select("id, event, message, created_at, actor:app_users!gate_pass_freight_voucher_events_created_by_fkey(full_name)")
-        .eq("voucher_id", detail!.id).order("created_at");
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
   const { data: statementVouchers = [] } = useQuery<FreightVoucher[]>({
     queryKey: ["gate-pass-freight-vouchers", "statement", statement?.id],
     enabled: Boolean(statement),
@@ -217,7 +203,7 @@ export default function FreightVouchersPage() {
       (direction === "all" || (direction === "outward" ? v.direction !== "inward"
         : direction === "inward" ? v.direction === "inward"
         : direction === "receipt" ? Boolean(v.sample_receipt_number)
-        : directionKey(v) === direction)) &&
+        : voucherDirectionKey(v) === direction)) &&
       (!q || [v.voucher_number, v.gate_passes?.pass_number, v.dispatch_numbers, v.vehicle_number, v.driver_name, v.transporter_name,
         v.customer_names, v.booking_ref, v.grn_number, v.sample_receipt_number, v.po_number, v.supplier_name, v.gate_inward_number]
         .some((x) => (x ?? "").toLowerCase().includes(q))));
@@ -277,7 +263,7 @@ export default function FreightVouchersPage() {
 
   const exportExcel = () => {
     const ws = XLSX.utils.json_to_sheet(rows.map((v) => ({
-      Voucher: v.voucher_number, Date: v.voucher_date, Direction: directionLabel[directionKey(v)],
+      Voucher: v.voucher_number, Date: v.voucher_date, Direction: voucherDirectionLabel[voucherDirectionKey(v)],
       "Gate pass / GRN / SR": voucherSource(v), "Dispatches / PO": voucherGoods(v),
       "Customer / supplier": voucherParty(v), "Recover from supplier": v.recover_from_supplier ? "Yes" : "", Vehicle: v.vehicle_number ?? "", Mode: modeLabel(v.mode), Transporter: v.transporter_name,
       Driver: [v.driver_name, v.driver_contact].filter(Boolean).join(" "), "Ride ref": v.booking_ref ?? "",
@@ -528,68 +514,21 @@ export default function FreightVouchersPage() {
       </Dialog>
 
       {/* Detail */}
-      <Dialog open={Boolean(detail)} onOpenChange={(o) => { if (!o) setDetail(null); }}>
-        <DialogContent className="max-w-2xl">
-          {detail && (
-            <>
-              <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">{detail.voucher_number} <Badge variant={voucherStatusMeta(detail.status).variant}>{voucherStatusMeta(detail.status).label}</Badge></DialogTitle>
-                <DialogDescription>{fmtDate(detail.voucher_date)} · {directionLabel[directionKey(detail)]} · {voucherSource(detail)} · {voucherGoods(detail)}</DialogDescription>
-              </DialogHeader>
-              <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
-                {[
-                  ...(detail.direction === "inward" ? [
-                    [detail.sample_receipt_number ? "Received from" : "Supplier", detail.supplier_name ?? "—"],
-                    ["Gate inward", detail.gate_inward_number ?? "—"],
-                    ...(detail.recover_from_supplier ? [["Recover", "Deducted from the supplier's payable"]] : []),
-                  ] : [[isSample(detail) ? "Samples to" : "Customer(s)", detail.customer_names ?? "—"]]),
-                  ["Vehicle", detail.vehicle_number ?? "—"],
-                  ["Driver", [detail.driver_name, detail.driver_contact].filter(Boolean).join(" · ") || "—"],
-                  ["Mode", modeLabel(detail.mode)],
-                  ["Transporter", detail.transporter_name],
-                  [detail.direction === "inward" ? "Ride / bilty no." : "Ride ref", detail.booking_ref ?? "—"],
-                  ["Amount", fmtRs(detail.amount)],
-                  ...(detail.note ? [["Note", detail.note]] : []),
-                  ...(detail.status === "paid" ? [
-                    ["Paid", `${fmtRs(detail.paid_amount ?? detail.amount)} on ${fmtDate(detail.paid_date)}`],
-                    ["Paid by", detail.payer_user?.full_name ?? "—"],
-                    ...(detail.petty_cash_entries?.entry_number ? [["Petty cash entry", detail.petty_cash_entries.entry_number]] : []),
-                    ...(detail.gate_pass_freight_statements?.statement_number ? [["Statement", detail.gate_pass_freight_statements.statement_number]] : []),
-                    ...(detail.paid_remark ? [["Remark", detail.paid_remark]] : []),
-                  ] : []),
-                  ...(detail.status === "cancelled" ? [["Cancelled", `${fmtDT(detail.cancelled_at)} · ${detail.cancel_reason ?? ""}`]] : []),
-                ].map(([k, v]) => (
-                  <div key={k} className="contents"><span className="text-muted-foreground">{k}</span><span className="font-medium">{v}</span></div>
-                ))}
-              </div>
-              {detail.paid_photo_path && (
-                <a href={photoUrl(detail.paid_photo_path) ?? "#"} target="_blank" rel="noreferrer" className="text-sm text-primary hover:underline">Signed voucher photo</a>
-              )}
-              <div>
-                <div className="text-sm font-semibold mb-1">History</div>
-                <ol className="space-y-1.5 text-sm">
-                  {events.map((e) => (
-                    <li key={e.id}>
-                      <span className="font-medium">{FREIGHT_EVENT_LABEL[e.event] ?? e.event}</span>
-                      <span className="text-xs text-muted-foreground"> · {e.actor?.full_name ?? "System"} · {fmtDT(e.created_at)}</span>
-                      {e.message && <div className="text-xs">{e.message}</div>}
-                    </li>
-                  ))}
-                </ol>
-              </div>
-              <DialogFooter className="flex-wrap gap-2">
-                {canCancel(detail) && detail.status !== "cancelled" && (
-                  <Button variant="ghost" className="text-destructive mr-auto" onClick={() => { setCancelTarget(detail); setDetail(null); }}>Cancel voucher</Button>
-                )}
-                <Button variant="outline" onClick={() => print(detail)}><Printer className="h-4 w-4 mr-1" /> Print</Button>
-                {canPay && detail.status === "unpaid" && (
-                  <Button onClick={() => { setPayIds([detail.id]); setDetail(null); }}>Pay from petty cash</Button>
-                )}
-              </DialogFooter>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      <FreightVoucherDialog
+        voucherId={detail?.id ?? null}
+        initial={detail}
+        onClose={() => setDetail(null)}
+        actions={(v) => (
+          <>
+            {canCancel(v) && v.status !== "cancelled" && (
+              <Button variant="ghost" className="text-destructive mr-auto" onClick={() => { setCancelTarget(v); setDetail(null); }}>Cancel voucher</Button>
+            )}
+            {canPay && v.status === "unpaid" && (
+              <Button onClick={() => { setPayIds([v.id]); setDetail(null); }}>Pay from petty cash</Button>
+            )}
+          </>
+        )}
+      />
     </ERPLayout>
   );
 }

@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
+import { Badge, badgeVariants } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
@@ -24,6 +24,7 @@ import { toast } from "sonner";
 import { Plus, CalendarIcon, Check, X, Lock, Wallet, ArrowUpRight, ArrowDownLeft, RefreshCw, Pencil, Printer, Send, Undo2, Truck, Trash2, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PayFreightDialog } from "@/components/expenses/PayFreightDialog";
+import { FreightVoucherDialog } from "@/components/gate-pass/FreightVoucherDialog";
 import { FreightGapTag } from "@/components/expenses/FreightGapTag";
 import { FREIGHT_MATCH_ROLES, gapAmount, gapTotal, openGaps, useFreightGaps } from "@/lib/freightGaps";
 import { ACTION_LABEL, REPORT_STATUS_UI, isLocked, type ReportLogRow, type ReportStatus } from "@/lib/pettyCashReport";
@@ -53,6 +54,7 @@ export default function PettyCashPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isClosingDialogOpen, setIsClosingDialogOpen] = useState(false);
   const [isPayFreightOpen, setIsPayFreightOpen] = useState(false);
+  const [viewVoucherId, setViewVoucherId] = useState<string | null>(null);
   const [editingEntry, setEditingEntry] = useState<any>(null);
   const [searchParams] = useSearchParams();
   const [selectedDate, setSelectedDate] = useState<Date>(() => {
@@ -483,9 +485,10 @@ export default function PettyCashPage() {
     (entry.gate_pass_freight_vouchers?.length ?? 0) > 0 ? (
       <div className="flex flex-wrap gap-1 pt-0.5">
         {entry.gate_pass_freight_vouchers.map((v: any) => (
-          <Badge key={v.id} variant="outline" className="gap-1 font-mono text-[10px]">
+          <button key={v.id} type="button" title={`Open ${v.voucher_number}`} onClick={() => setViewVoucherId(v.id)}
+            className={cn(badgeVariants({ variant: "outline" }), "gap-1 font-mono text-[10px] cursor-pointer text-primary hover:bg-accent")}>
             <Truck className="h-3 w-3" />{v.voucher_number}{v.direction === "inward" ? " · in" : ""}
-          </Badge>
+          </button>
         ))}
       </div>
     ) : null;
@@ -1286,6 +1289,7 @@ export default function PettyCashPage() {
         entryDate={format(selectedDate, "yyyy-MM-dd")}
         onPaid={() => refetchEntries()}
       />
+      <FreightVoucherDialog voucherId={viewVoucherId} onClose={() => setViewVoucherId(null)} />
     </div>
     </ERPLayout>
   );
