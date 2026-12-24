@@ -325,3 +325,11 @@ was typed in as several entries (Rs 2,900 as 2,580 + 320), tick the box on each 
 **Match**. What is left of the entries must add up to exactly the voucher amount. The voucher is dated on the
 latest entry; removing or rejecting any of the entries, or **Undo**, makes it unpaid again.
 
+### Unlinked freight alert
+
+Migration `20270102100000_petty_cash_unlinked_freight.sql`. Every **Gate out expenses** / **Bykea** expense dated
+1 Dec 2026 or later (not rejected) that vouchers do not fully cover is flagged on the Petty Cash page, in the
+Submit dialog, on the printed report and in Petty Cash Review. It is a warning only; nothing is blocked. The
+handler can mark an entry **No voucher needed** with a reason (kept apart from the entry, so locked days are not
+touched; it lapses if the amount changes).
+

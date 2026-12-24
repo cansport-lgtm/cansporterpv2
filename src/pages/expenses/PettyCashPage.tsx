@@ -21,9 +21,11 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
-import { Plus, CalendarIcon, Check, X, Lock, Wallet, ArrowUpRight, ArrowDownLeft, RefreshCw, Pencil, Printer, Send, Undo2, Truck, Trash2 } from "lucide-react";
+import { Plus, CalendarIcon, Check, X, Lock, Wallet, ArrowUpRight, ArrowDownLeft, RefreshCw, Pencil, Printer, Send, Undo2, Truck, Trash2, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PayFreightDialog } from "@/components/expenses/PayFreightDialog";
+import { FreightGapTag } from "@/components/expenses/FreightGapTag";
+import { FREIGHT_MATCH_ROLES, gapAmount, gapTotal, openGaps, useFreightGaps } from "@/lib/freightGaps";
 import { ACTION_LABEL, REPORT_STATUS_UI, isLocked, type ReportLogRow, type ReportStatus } from "@/lib/pettyCashReport";
 
 // New columns / tables / functions are not in the generated Supabase types yet.
@@ -45,7 +47,7 @@ const APPROVAL_THRESHOLDS = [
 ];
 
 export default function PettyCashPage() {
-  const { user, hasRole } = useAuth();
+  const { user, hasRole, roles } = useAuth();
   const isMobile = useIsMobile();
   const queryClient = useQueryClient();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -130,6 +132,13 @@ export default function PettyCashPage() {
       });
     },
   });
+
+  // Gate out / Bykea entries with no freight voucher: warned about, never blocked.
+  const { data: freightGaps = [] } = useFreightGaps();
+  const selectedDay = format(selectedDate, "yyyy-MM-dd");
+  const gapById = new Map(freightGaps.map((g) => [g.entry_id, g]));
+  const allOpenGaps = openGaps(freightGaps);
+  const dayGaps = allOpenGaps.filter((g) => g.entry_date === selectedDay);
 
   // Fetch categories
   const { data: categories = [] } = useQuery({
@@ -465,6 +474,11 @@ export default function PettyCashPage() {
   };
 
   // Freight vouchers this entry paid, shown under the description.
+  const renderGapTag = (entry: any) => {
+    const gap = gapById.get(entry.id);
+    return gap ? <FreightGapTag gap={gap} /> : null;
+  };
+
   const renderFreightChips = (entry: any) =>
     (entry.gate_pass_freight_vouchers?.length ?? 0) > 0 ? (
       <div className="flex flex-wrap gap-1 pt-0.5">
@@ -501,6 +515,14 @@ export default function PettyCashPage() {
     const categorizedExpenses = getCategorizedExpenses();
     const receiptEntries = entries.filter(e => e.entry_type !== "expense");
     
+    const printGapNote = (id: string) => {
+      const gap = gapById.get(id);
+      if (!gap) return "";
+      if (!gap.no_voucher_reason) return " <b>[NOT LINKED]</b>";
+      const reason = gap.no_voucher_reason.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      return ` <i>[No voucher needed: ${reason}]</i>`;
+    };
+
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
       toast.error("Please allow popups to print the report");
@@ -617,7 +639,7 @@ export default function PettyCashPage() {
                   ${category.entries.map(entry => `
                     <tr>
                       <td>${entry.entry_number}</td>
-                      <td>${entry.description}</td>
+                      <td>${entry.description}${printGapNote(entry.id)}</td>
                       <td>${entry.paid_to || '-'}</td>
                       <td style="text-transform: capitalize;">${entry.approval_status}</td>
                       <td class="text-right">₹${Number(entry.amount).toLocaleString()}</td>
@@ -637,6 +659,11 @@ export default function PettyCashPage() {
           </table>
           ` : ''}
         </div>
+
+        ${dayGaps.length > 0 ? `
+        <p style="font-weight: bold; border: 1px solid #b45309; padding: 8px;">
+          NOT LINKED TO A FREIGHT VOUCHER: ${dayGaps.length} entr${dayGaps.length === 1 ? "y" : "ies"}, ${gapAmount(gapTotal(dayGaps))}
+        </p>` : ''}
 
         <div class="footer">
           <div class="signature-grid">
@@ -807,6 +834,23 @@ export default function PettyCashPage() {
       </div>
 
       {/* Entries Table */}
+      {allOpenGaps.length > 0 && (
+        <div className="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-800 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="flex items-center gap-2 font-semibold">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              {dayGaps.length > 0
+                ? `${dayGaps.length} freight entr${dayGaps.length === 1 ? "y" : "ies"} on this day not linked · ${gapAmount(gapTotal(dayGaps))}`
+                : "Freight entries not linked on other days"}
+            </p>
+            <p className="mt-1 text-xs">Since 1 Dec 2026: {allOpenGaps.length} entries · {gapAmount(gapTotal(allOpenGaps))} not linked</p>
+          </div>
+          {roles.some((r) => FREIGHT_MATCH_ROLES.includes(r.role as string)) && (
+            <Button variant="outline" asChild><Link to="/expenses/freight-matching">Match vouchers</Link></Button>
+          )}
+        </div>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Entries for {format(selectedDate, "PPP")}</CardTitle>
@@ -828,6 +872,7 @@ export default function PettyCashPage() {
                 </div>
                 <p className="text-sm break-words">{entry.description}</p>
                 {renderFreightChips(entry)}
+                {renderGapTag(entry)}
                 {(entry.expense_categories?.name || entry.paid_to) && (
                   <p className="text-xs text-muted-foreground">
                     {[entry.expense_categories?.name, entry.paid_to && `Paid to ${entry.paid_to}`].filter(Boolean).join(" · ")}
@@ -875,6 +920,7 @@ export default function PettyCashPage() {
                     <TableCell className="max-w-[260px]">
                       <div className="truncate">{entry.description}</div>
                       {renderFreightChips(entry)}
+                      {renderGapTag(entry)}
                     </TableCell>
                     <TableCell>{entry.paid_to || "-"}</TableCell>
                     <TableCell className={cn(
@@ -938,9 +984,23 @@ export default function PettyCashPage() {
             <div className="flex justify-between"><span>Entries</span><span>{entries.length}</span></div>
             <div className="flex justify-between"><span>Closing balance</span><span className="font-semibold">₹{runningBalance.toLocaleString()}</span></div>
           </div>
+          {dayGaps.length > 0 && (
+            <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+              <p className="font-semibold">
+                {dayGaps.length} Gate out / Bykea entr{dayGaps.length === 1 ? "y is" : "ies are"} not linked ({gapAmount(gapTotal(dayGaps))})
+              </p>
+              <ul className="mt-1 max-h-40 overflow-y-auto">
+                {dayGaps.map((g) => (
+                  <li key={g.entry_id}>{g.entry_number} · {g.description} · {gapAmount(Number(g.unlinked))}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsSubmitDialogOpen(false)}>Cancel</Button>
-            <Button onClick={() => submitReportMutation.mutate()} disabled={submitReportMutation.isPending}>Submit</Button>
+            <Button onClick={() => submitReportMutation.mutate()} disabled={submitReportMutation.isPending}>
+              {dayGaps.length > 0 ? "Submit anyway" : "Submit"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

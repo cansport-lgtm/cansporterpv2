@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { format, subDays } from "date-fns";
 import { toast } from "sonner";
 import { Link2, Undo2, Wallet } from "lucide-react";
@@ -23,6 +23,7 @@ import {
   VOUCHER_SELECT, fmtRs, modeLabel, voucherGoods, voucherParty, voucherSource, type FreightVoucher,
 } from "@/lib/gatePassFreight";
 import { suggestMatches } from "@/lib/freightMatching";
+import { FREIGHT_MATCH_ROLES } from "@/lib/freightGaps";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -55,25 +56,30 @@ function entryRemaining(e: EntryRow): number {
 }
 
 const FREIGHT_CATEGORIES = ["gate out expenses", "bykea"];
-const MATCH_ROLES = [
-  "super_admin", "pettycash_handler", "expenses_manager", "expenses_officer", "gate_pass_manager",
-  "accounting_poster", "accounting_officer", "accounting_manager",
-];
 const fmtDate = (s: string | null | undefined) => (s ? format(new Date(s), "dd MMM yyyy") : "—");
 
 export default function FreightMatchingPage() {
   const queryClient = useQueryClient();
   const { roles } = useAuth();
-  const canMatch = roles.some((r) => MATCH_ROLES.includes(r.role as string));
+  const canMatch = roles.some((r) => FREIGHT_MATCH_ROLES.includes(r.role as string));
   const today = todayPk();
+  // A "Link voucher" link from Petty Cash names the entry and its day.
+  const [params] = useSearchParams();
 
   const [tab, setTab] = useState<"match" | "matched">("match");
-  const [from, setFrom] = useState(format(subDays(new Date(), 60), "yyyy-MM-dd"));
+  const [from, setFrom] = useState(() => {
+    const recent = format(subDays(new Date(), 60), "yyyy-MM-dd");
+    const day = params.get("day");
+    return day && day < recent ? day : recent;
+  });
   const [to, setTo] = useState(today);
   const [allCategories, setAllCategories] = useState(false);
   const [entrySearch, setEntrySearch] = useState("");
   const [voucherSearch, setVoucherSearch] = useState("");
-  const [entryIds, setEntryIds] = useState<string[]>([]);
+  const [entryIds, setEntryIds] = useState<string[]>(() => {
+    const id = params.get("entry");
+    return id ? [id] : [];
+  });
   const [ticked, setTicked] = useState<string[]>([]);
 
   const { data: entries = [], isLoading: entriesLoading } = useQuery<Entry[]>({
