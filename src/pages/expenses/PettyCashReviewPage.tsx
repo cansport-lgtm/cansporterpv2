@@ -8,6 +8,8 @@ import { Check, ClipboardCheck, Undo2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { ERPLayout } from "@/components/layout/ERPLayout";
+import { FreightGapTag } from "@/components/expenses/FreightGapTag";
+import { gapAmount, gapTotal, openGaps, useFreightGaps } from "@/lib/freightGaps";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -152,6 +154,11 @@ export default function PettyCashReviewPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // Gate out / Bykea entries with no freight voucher.
+  const { data: freightGaps = [], isSuccess: gapsKnown } = useFreightGaps();
+  const gapById = new Map(freightGaps.map((g) => [g.entry_id, g]));
+  const gapsOfDay = (fundId: string) => openGaps(freightGaps).filter((g) => g.fund_id === fundId);
+
   const me = user?.id;
   const tookPart = !!open && (open.submitted_by === me || open.verified_by === me);
   const showVerify = !!open && open.report_status === "submitted" && canVerify && open.submitted_by !== me;
@@ -195,6 +202,7 @@ export default function PettyCashReviewPage() {
                     <TableHead className="text-right">Receipts</TableHead>
                     <TableHead className="text-right">Expenses</TableHead>
                     <TableHead className="text-right">Closing</TableHead>
+                    <TableHead>Freight links</TableHead>
                     <TableHead />
                   </TableRow>
                 </TableHeader>
@@ -212,12 +220,21 @@ export default function PettyCashReviewPage() {
                       <TableCell className="text-right text-green-600">{inr(f.total_receipts)}</TableCell>
                       <TableCell className="text-right text-destructive">{inr(f.total_expenses)}</TableCell>
                       <TableCell className="text-right font-medium">{inr(f.closing_balance)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-xs">
+                        {!gapsKnown || f.fund_date < "2026-12-01" ? "—" : gapsOfDay(f.id).length > 0 ? (
+                          <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-amber-700">
+                            {gapsOfDay(f.id).length} not linked · {gapAmount(gapTotal(gapsOfDay(f.id)))}
+                          </span>
+                        ) : (
+                          <span className="text-emerald-700">No gaps</span>
+                        )}
+                      </TableCell>
                       <TableCell className="text-right"><Button size="sm" variant="outline">Open</Button></TableCell>
                     </TableRow>
                   ))}
                   {!isLoading && rows.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
+                      <TableCell colSpan={9} className="py-10 text-center text-muted-foreground">
                         <ClipboardCheck className="mx-auto mb-2 h-6 w-6" /> Nothing here.
                       </TableCell>
                     </TableRow>
@@ -257,6 +274,13 @@ export default function PettyCashReviewPage() {
                 ))}
               </div>
 
+              {gapsOfDay(open.id).length > 0 && (
+                <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-800">
+                  {gapsOfDay(open.id).length} Gate out / Bykea entr{gapsOfDay(open.id).length === 1 ? "y is" : "ies are"} not linked
+                  to a freight voucher ({gapAmount(gapTotal(gapsOfDay(open.id)))})
+                </p>
+              )}
+
               <div className="overflow-x-auto rounded-lg border">
                 <Table>
                   <TableHeader>
@@ -273,7 +297,10 @@ export default function PettyCashReviewPage() {
                       <TableRow key={e.id}>
                         <TableCell className="font-mono text-xs">{e.entry_number}</TableCell>
                         <TableCell>{e.expense_categories?.name ?? (e.entry_type === "expense" ? "—" : <span className="capitalize">{e.entry_type}</span>)}</TableCell>
-                        <TableCell>{e.description}</TableCell>
+                        <TableCell>
+                          {e.description}
+                          {gapById.has(e.id) && <FreightGapTag gap={gapById.get(e.id)!} readOnly />}
+                        </TableCell>
                         <TableCell>{e.paid_to ?? "—"}</TableCell>
                         <TableCell className={cn("text-right tabular-nums", e.entry_type === "expense" ? "text-destructive" : "text-green-600")}>
                           {e.entry_type === "expense" ? "-" : "+"}{inr(e.amount)}
