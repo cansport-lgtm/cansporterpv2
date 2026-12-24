@@ -100,7 +100,7 @@ export function PayFreightDialog({ open, onOpenChange, preselectedIds = [], entr
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
     return unpaid.filter((v) =>
-      !q || [v.voucher_number, v.transporter_name, v.grn_number, v.gate_passes?.pass_number, v.dispatch_numbers, v.supplier_name, v.customer_names]
+      !q || [v.voucher_number, v.transporter_name, v.grn_number, v.sample_receipt_number, v.gate_passes?.pass_number, v.dispatch_numbers, v.supplier_name, v.customer_names]
         .some((x) => (x ?? "").toLowerCase().includes(q)));
   }, [unpaid, search]);
 

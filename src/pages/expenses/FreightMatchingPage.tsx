@@ -163,7 +163,7 @@ export default function FreightMatchingPage() {
     const q = voucherSearch.trim().toLowerCase();
     const day = (s: string) => new Date(s).getTime();
     return unpaid
-      .filter((v) => !q || [v.voucher_number, v.transporter_name, v.grn_number, v.gate_passes?.pass_number, v.dispatch_numbers, v.supplier_name, v.customer_names]
+      .filter((v) => !q || [v.voucher_number, v.transporter_name, v.grn_number, v.sample_receipt_number, v.gate_passes?.pass_number, v.dispatch_numbers, v.supplier_name, v.customer_names]
         .some((x) => (x ?? "").toLowerCase().includes(q)))
       .map((v) => ({
         v,

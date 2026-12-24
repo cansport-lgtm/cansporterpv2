@@ -112,6 +112,9 @@ export type FreightVoucher = {
   grn_number: string | null;
   po_number: string | null;
   supplier_name: string | null;
+  /** Set on a sample / document receipt voucher; missing until 20270104100000 is applied. */
+  sample_receipt_id?: string | null;
+  sample_receipt_number?: string | null;
   gate_inward_number: string | null;
   recover_from_supplier: boolean;
   voucher_date: string;
@@ -145,9 +148,9 @@ export type FreightVoucher = {
   gate_pass_freight_statements?: { statement_number: string } | null;
 };
 
-/** GP-… for a dispatch, GRN-… for a purchase delivery. */
-export const voucherSource = (v: Pick<FreightVoucher, "direction" | "grn_number" | "gate_passes">) =>
-  v.direction === "inward" ? v.grn_number ?? "" : v.gate_passes?.pass_number ?? "";
+/** GP-… for a dispatch, GRN-… for a purchase delivery, SR-… for samples / documents received. */
+export const voucherSource = (v: Pick<FreightVoucher, "direction" | "grn_number" | "sample_receipt_number" | "gate_passes">) =>
+  v.direction === "inward" ? v.grn_number ?? v.sample_receipt_number ?? "" : v.gate_passes?.pass_number ?? "";
 /** What was carried: the dispatches, or the PO. */
 export const voucherGoods = (v: Pick<FreightVoucher, "direction" | "dispatch_numbers" | "po_number">) =>
   v.direction === "inward" ? (v.po_number ? `PO ${v.po_number}` : "") : v.dispatch_numbers ?? "";
@@ -383,11 +386,11 @@ export function printFreightVoucher(v: FreightVoucher, qrSvg: string = qrMarkup(
       <div><span class="muted">Voucher no.</span> <b style="font-size:15px">${esc(v.voucher_number)}</b></div>
       <div><span class="muted">Date</span> <b>${esc(fmtDate(v.voucher_date))}</b></div>
       ${inward ? `
-      <div><span class="muted">GRN</span> <b>${esc(v.grn_number ?? "")}</b></div>
+      <div><span class="muted">${v.sample_receipt_number ? "Sample / document receipt" : "GRN"}</span> <b>${esc(voucherSource(v))}</b></div>
       <div><span class="muted">Vehicle</span> <b>${esc(v.vehicle_number || "—")}</b></div>
-      <div><span class="muted">Purchase order</span> <b>${esc(v.po_number || "—")}</b></div>
+      ${v.sample_receipt_number ? "" : `<div><span class="muted">Purchase order</span> <b>${esc(v.po_number || "—")}</b></div>`}
       <div><span class="muted">Gate inward</span> <b>${esc(v.gate_inward_number || "—")}</b></div>
-      <div style="grid-column: span 2"><span class="muted">Supplier</span> <b>${esc(v.supplier_name || "—")}</b></div>
+      <div style="grid-column: span 2"><span class="muted">${v.sample_receipt_number ? "Received from" : "Supplier"}</span> <b>${esc(v.supplier_name || "—")}</b></div>
       ${v.recover_from_supplier ? `<div style="grid-column: span 2"><b>To be recovered from the supplier</b> — deducted from the supplier's bill</div>` : ""}` : `
       <div><span class="muted">Gate pass</span> <b>${esc(v.gate_passes?.pass_number ?? "")}</b></div>
       <div><span class="muted">Vehicle</span> <b>${esc(v.vehicle_number || "—")}</b></div>
@@ -413,7 +416,7 @@ export function printFreightVoucher(v: FreightVoucher, qrSvg: string = qrMarkup(
       <div>Paid by (cashier)<br>&nbsp;<br>&nbsp;</div>
       <div>Checked by<br>&nbsp;<br>&nbsp;</div>
     </div>
-    <p class="xs muted" style="text-align:center; margin-top:12px">Cash is paid against this voucher only. Made automatically ${inward ? "when the goods were received (GRN)" : "when the vehicle left the gate"}.</p>
+    <p class="xs muted" style="text-align:center; margin-top:12px">Cash is paid against this voucher only. Made automatically ${v.sample_receipt_number ? "when the samples / documents were received" : inward ? "when the goods were received (GRN)" : "when the vehicle left the gate"}.</p>
   </div>`;
   printDocument(v.voucher_number, body);
 }
@@ -459,7 +462,7 @@ export function printFreightStatement(s: FreightStatement, vouchers: FreightVouc
       ${s.remark ? `<div><span class="muted">Remark</span> ${esc(s.remark)}</div>` : ""}
     </div>
     <table>
-      <thead><tr><th>#</th><th>Date</th><th>Voucher</th><th>Gate pass / GRN</th><th>Dispatches / PO</th><th>Vehicle</th><th>Driver</th><th class="right">Amount</th></tr></thead>
+      <thead><tr><th>#</th><th>Date</th><th>Voucher</th><th>Gate pass / GRN / SR</th><th>Dispatches / PO</th><th>Vehicle</th><th>Driver</th><th class="right">Amount</th></tr></thead>
       <tbody>${rows}</tbody>
       <tfoot><tr><td colspan="7" class="right"><b>Total</b></td><td class="right"><b>${esc(fmtRs(s.total_amount))}</b></td></tr></tfoot>
     </table>
