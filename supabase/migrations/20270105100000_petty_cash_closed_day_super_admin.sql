@@ -59,38 +59,35 @@ DROP TRIGGER IF EXISTS pc_closed_entry_guard_trg ON public.petty_cash_entries;
 CREATE TRIGGER pc_closed_entry_guard_trg BEFORE INSERT OR UPDATE OR DELETE ON public.petty_cash_entries
   FOR EACH ROW EXECUTE FUNCTION public.petty_cash_closed_entry_guard();
 
--- Recalculate a closed day after its amounts change.
-CREATE OR REPLACE FUNCTION public.petty_cash_recalc_closed_fund(p_fund_id uuid) RETURNS void
+-- Carry an edit on a closed day into its totals and balances. Only the amount that
+-- was edited (p_delta) moves the balances: older days whose stored balance already
+-- differs from their entries are not silently corrected.
+CREATE OR REPLACE FUNCTION public.petty_cash_recalc_closed_fund(p_fund_id uuid, p_delta numeric) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   f public.petty_cash_fund%ROWTYPE;
-  v_exp numeric;
-  v_rec numeric;
-  v_delta numeric;
   v_bypass text := COALESCE(current_setting('app.pcr_bypass', true), '');
 BEGIN
   SELECT * INTO f FROM public.petty_cash_fund WHERE id = p_fund_id AND status = 'closed' FOR UPDATE;
   IF NOT FOUND THEN RETURN; END IF;
 
-  SELECT COALESCE(sum(amount) FILTER (WHERE entry_type = 'expense'), 0),
-         COALESCE(sum(amount) FILTER (WHERE entry_type <> 'expense'), 0)
-    INTO v_exp, v_rec FROM public.petty_cash_entries WHERE fund_id = p_fund_id;
-  v_delta := COALESCE(f.opening_balance, 0) + v_rec - v_exp - COALESCE(f.closing_balance, 0);
-
   PERFORM set_config('app.pcr_bypass', '1', true);
   UPDATE public.petty_cash_fund
-     SET total_expenses = v_exp, total_receipts = v_rec,
-         closing_balance = COALESCE(closing_balance, 0) + v_delta
+     SET total_expenses = (SELECT COALESCE(sum(amount), 0) FROM public.petty_cash_entries
+                            WHERE fund_id = p_fund_id AND entry_type = 'expense'),
+         total_receipts = (SELECT COALESCE(sum(amount), 0) FROM public.petty_cash_entries
+                            WHERE fund_id = p_fund_id AND entry_type <> 'expense'),
+         closing_balance = closing_balance + p_delta
    WHERE id = p_fund_id;
-  IF v_delta <> 0 THEN
+  IF p_delta <> 0 THEN
     UPDATE public.petty_cash_fund
-       SET opening_balance = opening_balance + v_delta, closing_balance = closing_balance + v_delta
+       SET opening_balance = opening_balance + p_delta, closing_balance = closing_balance + p_delta
      WHERE fund_date > f.fund_date AND status = 'closed';
   END IF;
   PERFORM set_config('app.pcr_bypass', v_bypass, true);
 END $$;
 
-REVOKE EXECUTE ON FUNCTION public.petty_cash_recalc_closed_fund(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.petty_cash_recalc_closed_fund(uuid, numeric) FROM PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.petty_cash_closed_recalc_trg() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
@@ -101,8 +98,14 @@ BEGIN
       RETURN NULL;
     END IF;
   END IF;
-  IF TG_OP <> 'INSERT' THEN PERFORM public.petty_cash_recalc_closed_fund(OLD.fund_id); END IF;
-  IF TG_OP <> 'DELETE' THEN PERFORM public.petty_cash_recalc_closed_fund(NEW.fund_id); END IF;
+  IF TG_OP <> 'INSERT' THEN  -- take the old row out
+    PERFORM public.petty_cash_recalc_closed_fund(OLD.fund_id,
+      CASE WHEN OLD.entry_type = 'expense' THEN OLD.amount ELSE -OLD.amount END);
+  END IF;
+  IF TG_OP <> 'DELETE' THEN  -- put the new row in
+    PERFORM public.petty_cash_recalc_closed_fund(NEW.fund_id,
+      CASE WHEN NEW.entry_type = 'expense' THEN -NEW.amount ELSE NEW.amount END);
+  END IF;
   RETURN NULL;
 END $$;
 
