@@ -311,6 +311,7 @@ export default function PettyCashPage() {
       queryClient.invalidateQueries({ queryKey: ["gate-pass-freight-vouchers"] });
       queryClient.invalidateQueries({ queryKey: ["gate-pass-freight-log"] });
       refetchEntries();
+      refetchFund();
     },
     onError: (error: Error) => toast.error("Could not remove entry: " + error.message),
   });
@@ -359,6 +360,7 @@ export default function PettyCashPage() {
       setEditingEntry(null);
       setFormData({ entry_type: "expense", category_id: "", description: "", amount: "", paid_to: "", receipt_number: "", entry_date: new Date() });
       refetchEntries();
+      refetchFund(); // a closed day's totals are recalculated by the database
     },
     onError: (error: Error) => toast.error("Failed to update entry: " + error.message),
   });
@@ -419,6 +421,7 @@ export default function PettyCashPage() {
 
   // Check if user is pettycash_handler role
   const isPettycashHandler = hasRole('pettycash_handler');
+  const isSuperAdmin = hasRole('super_admin');
   // The verifier only looks at this page; they verify from Petty Cash Review.
   const isVerifierOnly = hasRole('pettycash_verifier') && !hasRole('super_admin');
   const canSubmitReport = !isVerifierOnly && (hasRole('super_admin') || isPettycashHandler || hasRole('expenses_manager') || hasRole('expenses_officer'));
@@ -429,6 +432,9 @@ export default function PettyCashPage() {
   // Check if entry can be edited by current user
   const canEditEntry = (entry: any) => {
     if (reportLocked || isVerifierOnly) return false;
+    if (isSuperAdmin) return true;
+    // Once the fund is closed, only a super admin can change its entries.
+    if (isFundClosed) return false;
     // If pettycash_handler, can only edit same-day entries
     if (isPettycashHandler) {
       return isToday(entry.entry_date);
@@ -456,7 +462,7 @@ export default function PettyCashPage() {
           <Trash2 className="h-4 w-4" />
         </Button>
       )}
-      {!linked && (entry.approval_status === "pending" || entry.entry_type !== "expense") && canEditEntry(entry) && (
+      {!linked && (entry.approval_status === "pending" || entry.entry_type !== "expense" || (isSuperAdmin && isFundClosed)) && canEditEntry(entry) && (
         <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleEditEntry(entry)} title="Edit entry">
           <Pencil className="h-4 w-4" />
         </Button>
