@@ -277,7 +277,7 @@ export default function PettyCashPage() {
       
       const { error } = await supabase.from("petty_cash_entries").insert({
         fund_id: todayFund.id,
-        entry_date: format(data.entry_date, "yyyy-MM-dd"),
+        entry_date: format(todayFund.status === "closed" ? selectedDate : data.entry_date, "yyyy-MM-dd"),
         entry_type: data.entry_type,
         category_id: data.category_id || null,
         description: data.description,
@@ -295,6 +295,7 @@ export default function PettyCashPage() {
       setEditingEntry(null);
       setFormData({ entry_type: "expense", category_id: "", description: "", amount: "", paid_to: "", receipt_number: "", entry_date: new Date() });
       refetchEntries();
+      refetchFund(); // a closed day's totals are recalculated by the database
     },
     onError: (error) => toast.error("Failed to add entry: " + error.message),
   });
@@ -764,6 +765,12 @@ export default function PettyCashPage() {
               Submit for verification
             </Button>
           )}
+          {todayFund && isFundClosed && isSuperAdmin && !reportLocked && (
+            <Button onClick={() => { setFormData((f) => ({ ...f, entry_date: selectedDate })); setIsDialogOpen(true); }}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Entry
+            </Button>
+          )}
           {todayFund && !isFundClosed && !isVerifierOnly && (
             <>
               <Button onClick={() => setIsDialogOpen(true)}>
@@ -1028,7 +1035,7 @@ export default function PettyCashPage() {
                   <Label>Entry Date *</Label>
                   <Popover>
                     <PopoverTrigger asChild>
-                      <Button variant="outline" className="w-full justify-start">
+                      <Button variant="outline" className="w-full justify-start" disabled={isFundClosed && !editingEntry}>
                         <CalendarIcon className="mr-2 h-4 w-4" />
                         {format(formData.entry_date, "PPP")}
                       </Button>
@@ -1146,7 +1153,7 @@ export default function PettyCashPage() {
                   <Label>Entry Date *</Label>
                   <Popover>
                     <PopoverTrigger asChild>
-                      <Button variant="outline" className="w-full justify-start">
+                      <Button variant="outline" className="w-full justify-start" disabled={isFundClosed && !editingEntry}>
                         <CalendarIcon className="mr-2 h-4 w-4" />
                         {format(formData.entry_date, "PPP")}
                       </Button>
