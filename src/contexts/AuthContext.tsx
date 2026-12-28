@@ -238,7 +238,7 @@ const ROLE_ROUTE_RESTRICTIONS: Record<string, string[]> = {
   private_label_officer: ['/sales/dashboard', '/sales/orders', '/sales/awaiting-dispatch', '/sales/dispatch', '/sales/customers', '/sales/customer-logos', '/sales/customer-pricing', '/sales/visit-dashboard', '/sales/salesman-activity', '/sales/planner', '/sales/fuel/trips', '/sales/fuel/payouts'],
   private_label_viewer: ['/sales/dashboard', '/sales/orders', '/sales/awaiting-dispatch', '/sales/dispatch', '/sales/customers', '/sales/customer-logos', '/sales/customer-pricing', '/sales/visit-dashboard', '/sales/salesman-activity', '/sales/planner', '/sales/fuel/trips', '/sales/fuel/payouts'],
   private_label_logo_designer: ['/sales/customer-logos'], // Logo Designer: ONLY the Customer Logo Portal
-  pettycash_handler: ['/expenses/petty-cash', '/expenses/trip-fuel', '/expenses/freight-vouchers'], // Petty cash handler: petty cash, trip fuel vouchers and freight vouchers they pay
+  pettycash_handler: ['/expenses/petty-cash', '/expenses/trip-fuel', '/expenses/freight-vouchers', '/expenses/freight-matching'], // Petty cash handler: petty cash, trip fuel vouchers, freight vouchers they pay and matching old entries to them
   pettycash_verifier: ['/expenses/petty-cash', '/expenses/petty-cash-review'], // Petty cash verifier: view petty cash + verify submitted daily reports
   store_operator: ['/consumption/stock-closing', '/consumption/reorder-requirement', '/purchase/gate-inward', '/purchase/material-shortages'], // Store operator: stock closing + reorder requirement + gate inward register + raw-material shortage alerts
   project_manager: ['/projects', '/projects/list', '/projects/kanban'], // Project manager: project management pages only
