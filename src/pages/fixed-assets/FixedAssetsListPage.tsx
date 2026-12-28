@@ -276,6 +276,15 @@ export default function FixedAssetsListPage() {
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("fixed_assets").delete().eq("id", id);
+      if (error?.code === "23503") {
+        // Still referenced elsewhere (reconciliation, gate pass, facilities movement)
+        const usedIn = error.message.includes("asset_reconciliation_items")
+          ? "a physical reconciliation record"
+          : "other records";
+        throw new Error(
+          `This asset cannot be deleted because it is part of ${usedIn}. To take it out of use, dispose of it from Asset Disposal instead.`,
+        );
+      }
       if (error) throw error;
     },
     onSuccess: () => {
@@ -286,6 +295,7 @@ export default function FixedAssetsListPage() {
     },
     onError: (error: Error) => {
       toast.error(error.message);
+      setIsDeleteDialogOpen(false);
     },
   });
 
