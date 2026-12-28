@@ -31,6 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { Badge } from "@/components/ui/badge";
 import { Trash2, Trash2 as TrashIcon, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
@@ -48,6 +49,7 @@ interface FixedAsset {
   disposal_date: string | null;
   disposal_reason: string | null;
   disposal_value: number | null;
+  responsible_person: string | null;
   production_departments?: { name: string } | null;
 }
 
@@ -57,6 +59,10 @@ const CATEGORY_LABELS: Record<string, string> = {
   molds_dies: "Molds & Dies",
   machine_spare_parts: "Machine Spare Parts",
 };
+
+// Names are typed by hand, so ignore case and stray spaces when matching
+const personKey = (name: string | null) =>
+  (name || "").trim().replace(/\s+/g, " ").toUpperCase();
 
 const DISPOSAL_TYPE_OPTIONS: { value: DisposalType; label: string }[] = [
   { value: "disposed", label: "Disposed" },
@@ -68,6 +74,7 @@ export default function AssetDisposalPage() {
   const queryClient = useQueryClient();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState("");
+  const [issuedTo, setIssuedTo] = useState("");
   const [disposalType, setDisposalType] = useState<DisposalType>("disposed");
   const [disposalDate, setDisposalDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [disposalValue, setDisposalValue] = useState<number>(0);
@@ -79,7 +86,7 @@ export default function AssetDisposalPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("fixed_assets")
-        .select("id, asset_code, name, category, current_value")
+        .select("id, asset_code, name, category, current_value, responsible_person")
         .eq("status", "active")
         .order("asset_code");
       if (error) throw error;
@@ -132,6 +139,7 @@ export default function AssetDisposalPage() {
 
   const handleOpenDialog = () => {
     setSelectedAssetId("");
+    setIssuedTo("");
     setDisposalType("disposed");
     setDisposalDate(format(new Date(), "yyyy-MM-dd"));
     setDisposalValue(0);
@@ -156,6 +164,28 @@ export default function AssetDisposalPage() {
   };
 
   const selectedAsset = activeAssets.find((a) => a.id === selectedAssetId);
+
+  const personOptions = [
+    { value: "", label: "All persons" },
+    ...Array.from(new Set(activeAssets.map((a) => personKey(a.responsible_person))))
+      .filter(Boolean)
+      .sort()
+      .map((key) => ({ value: key, label: key })),
+  ];
+
+  const assetOptions = activeAssets
+    .filter((a) => !issuedTo || personKey(a.responsible_person) === issuedTo)
+    .map((a) => ({
+      value: a.id,
+      label: `${a.asset_code} - ${a.name}`,
+      secondary: personKey(a.responsible_person),
+    }));
+
+  const handleIssuedToChange = (person: string) => {
+    setIssuedTo(person);
+    // Don't keep an asset selected that the new filter hides
+    setSelectedAssetId("");
+  };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -250,6 +280,7 @@ export default function AssetDisposalPage() {
                     <TableHead>Asset Code</TableHead>
                     <TableHead>Name</TableHead>
                     <TableHead>Category</TableHead>
+                    <TableHead>Issued To</TableHead>
                     <TableHead>Type</TableHead>
                     <TableHead className="text-right">Disposal Value</TableHead>
                     <TableHead>Reason</TableHead>
@@ -258,13 +289,13 @@ export default function AssetDisposalPage() {
                 <TableBody>
                   {isLoading ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center py-8">
+                      <TableCell colSpan={8} className="text-center py-8">
                         Loading...
                       </TableCell>
                     </TableRow>
                   ) : disposedAssets.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                      <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
                         No disposed assets
                       </TableCell>
                     </TableRow>
@@ -279,6 +310,7 @@ export default function AssetDisposalPage() {
                         <TableCell className="font-mono">{asset.asset_code}</TableCell>
                         <TableCell className="font-medium">{asset.name}</TableCell>
                         <TableCell>{CATEGORY_LABELS[asset.category] || asset.category}</TableCell>
+                        <TableCell>{asset.responsible_person?.trim() || "-"}</TableCell>
                         <TableCell>{getStatusBadge(asset.status)}</TableCell>
                         <TableCell className="text-right">
                           {asset.status === "sold"
@@ -308,19 +340,26 @@ export default function AssetDisposalPage() {
             </DialogHeader>
             <div className="space-y-4 py-4">
               <div className="space-y-2">
+                <Label>Issued To</Label>
+                <SearchableSelect
+                  modal
+                  value={issuedTo}
+                  onValueChange={handleIssuedToChange}
+                  options={personOptions}
+                  placeholder="Search by person name"
+                  sortAlpha={false}
+                />
+              </div>
+
+              <div className="space-y-2">
                 <Label>Asset *</Label>
-                <Select value={selectedAssetId} onValueChange={setSelectedAssetId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select an asset" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {activeAssets.map((asset) => (
-                      <SelectItem key={asset.id} value={asset.id}>
-                        {asset.asset_code} - {asset.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <SearchableSelect
+                  modal
+                  value={selectedAssetId}
+                  onValueChange={setSelectedAssetId}
+                  options={assetOptions}
+                  placeholder="Select an asset"
+                />
               </div>
 
               {selectedAsset && (
