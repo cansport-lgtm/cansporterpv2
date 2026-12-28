@@ -39,6 +39,8 @@ interface SearchableSelectProps {
   disabled?: boolean;
   /** Sort options alphabetically by label before rendering (default true) */
   sortAlpha?: boolean;
+  /** Set inside a Dialog, otherwise the mouse wheel cannot scroll the list */
+  modal?: boolean;
 }
 
 /**
@@ -59,6 +61,7 @@ export function SearchableSelect({
   triggerClassName = "w-full",
   disabled,
   sortAlpha = true,
+  modal,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
 
@@ -70,7 +73,7 @@ export function SearchableSelect({
   const selected = options.find((o) => o.value === value);
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setOpen} modal={modal}>
       <PopoverTrigger asChild>
         <Button
           type="button"
