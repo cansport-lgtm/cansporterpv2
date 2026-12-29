@@ -30,7 +30,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { fetchAll } from "@/lib/fetchAll";
-import { loadKeyProcessCodes } from "@/lib/qaKeyProcesses";
+import { useQAKeyProcesses } from "@/hooks/useQAKeyProcesses";
 import { 
   BarChart, 
   Bar, 
@@ -350,9 +350,11 @@ export default function QAInspectionTargetDashboard() {
   }, [dailyAchievementData, monthlySummaryByProcess]);
 
   // Same figures as the summary cards, limited to the key processes
+  const { data: keyProcesses = [] } = useQAKeyProcesses();
+
   const keyMetrics = useMemo(() => {
-    const codes = new Set(loadKeyProcessCodes());
-    const keyIds = new Set(processes.filter((p) => codes.has(p.code)).map((p) => p.id));
+    const keyIds = new Set(keyProcesses.map((p) => p.processId));
+    const codes = new Set(processes.filter((p) => keyIds.has(p.id)).map((p) => p.code));
     const daily = dailyAchievementData.filter((d) => keyIds.has(d.processId));
     const monthly = monthlySummaryByProcess.filter((p) => codes.has(p.code));
 
@@ -373,7 +375,7 @@ export default function QAInspectionTargetDashboard() {
         monthlyTargets.filter((t: any) => keyIds.has(t.process_id)).map((t: any) => t.target_date)
       ).size,
     };
-  }, [processes, dailyAchievementData, monthlySummaryByProcess, monthlyTargets]);
+  }, [keyProcesses, processes, dailyAchievementData, monthlySummaryByProcess, monthlyTargets]);
 
   const handleTargetChange = (processId: string, value: string) => {
     setTargetInputs((prev) => ({

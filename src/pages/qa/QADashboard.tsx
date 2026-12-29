@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -32,7 +32,9 @@ import { format, startOfMonth, endOfMonth, startOfDay, endOfDay } from "date-fns
 import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid } from "recharts";
 import { cn } from "@/lib/utils";
 import { chunk, fetchAll } from "@/lib/fetchAll";
-import { KEY_PROCESS_STORAGE_KEY, loadKeyProcessCodes } from "@/lib/qaKeyProcesses";
+import { QA_KEY_PROCESSES_QUERY_KEY, useQAKeyProcesses } from "@/hooks/useQAKeyProcesses";
+import { useAuth } from "@/contexts/AuthContext";
+import { toast } from "sonner";
 import { QADashboardExportButton } from "@/components/qa/QADashboardExportButton";
 
 const COLORS = ['#22c55e', '#ef4444', '#f59e0b', '#3b82f6'];
@@ -178,13 +180,32 @@ export default function QADashboard() {
   const [operatorChartViewMode, setOperatorChartViewMode] = useState<"daily" | "monthly">("daily");
   
   // Key processes state - persist selection in localStorage
-  const [keyProcessCodes, setKeyProcessCodes] = useState<string[]>(loadKeyProcessCodes);
+  // Key processes are one shared list; only a super admin can change it
+  const { hasRole } = useAuth();
+  const queryClient = useQueryClient();
+  const canSetKeyProcesses = hasRole("super_admin");
+  const { data: keyProcesses = [] } = useQAKeyProcesses();
+  const keyProcessCodes = keyProcesses.map((p) => p.code);
   const [keyProcessSelectorOpen, setKeyProcessSelectorOpen] = useState(false);
-
-  // Persist key process selection to localStorage
-  useEffect(() => {
-    localStorage.setItem(KEY_PROCESS_STORAGE_KEY, JSON.stringify(keyProcessCodes));
-  }, [keyProcessCodes]);
+  const [keyProcessDraft, setKeyProcessDraft] = useState<string[]>([]); // process ids
+  const saveKeyProcesses = useMutation({
+    mutationFn: async (processIds: string[]) => {
+      const { error } = await (supabase.rpc as any)("set_qa_key_processes", { p_process_ids: processIds });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QA_KEY_PROCESSES_QUERY_KEY });
+      setKeyProcessSelectorOpen(false);
+      toast.success("Key processes saved for all users");
+    },
+    onError: (error: any) => {
+      toast.error("Failed to save key processes: " + error.message);
+    },
+  });
+  const toggleKeyProcessDraft = (processId: string) =>
+    setKeyProcessDraft((prev) =>
+      prev.includes(processId) ? prev.filter((id) => id !== processId) : [...prev, processId]
+    );
   const [keyProcessViewMode, setKeyProcessViewMode] = useState<"daily" | "monthly">("daily");
   const [keyProcessSelectedDate, setKeyProcessSelectedDate] = useState<Date>(new Date());
   
@@ -1243,52 +1264,57 @@ export default function QADashboard() {
               </Popover>
 
               {/* Key Process Selector */}
-              <Popover open={keyProcessSelectorOpen} onOpenChange={setKeyProcessSelectorOpen}>
-                <PopoverTrigger asChild>
-                  <Button variant="outline" size="sm" className="h-8 gap-2">
-                    <Settings2 className="h-4 w-4" />
-                    Select Processes
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[280px] p-0" align="end">
-                  <div className="p-3 border-b">
-                    <h4 className="font-medium text-sm">Select Key Processes</h4>
-                    <p className="text-xs text-muted-foreground">Choose processes to highlight</p>
-                  </div>
-                  <ScrollArea className="h-[300px]">
-                    <div className="p-2 space-y-1">
-                      {allProcesses.map((process) => (
-                        <div
-                          key={process.id}
-                          className="flex items-center gap-2 p-2 rounded-md hover:bg-muted cursor-pointer"
-                          onClick={() => {
-                            setKeyProcessCodes(prev => 
-                              prev.includes(process.code || '')
-                                ? prev.filter(c => c !== process.code)
-                                : [...prev, process.code || '']
-                            );
-                          }}
-                        >
-                          <Checkbox 
-                            checked={keyProcessCodes.includes(process.code || '')}
-                            onCheckedChange={(checked) => {
-                              setKeyProcessCodes(prev => 
-                                checked
-                                  ? [...prev, process.code || '']
-                                  : prev.filter(c => c !== process.code)
-                              );
-                            }}
-                          />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium truncate">{process.name}</p>
-                            <p className="text-xs text-muted-foreground">Code: {process.code}</p>
-                          </div>
-                        </div>
-                      ))}
+              {canSetKeyProcesses && (
+                <Popover
+                  open={keyProcessSelectorOpen}
+                  onOpenChange={(open) => {
+                    if (open) setKeyProcessDraft(keyProcesses.map((p) => p.processId));
+                    setKeyProcessSelectorOpen(open);
+                  }}
+                >
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-8 gap-2">
+                      <Settings2 className="h-4 w-4" />
+                      Select Processes
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-[280px] p-0" align="end">
+                    <div className="p-3 border-b">
+                      <h4 className="font-medium text-sm">Select Key Processes</h4>
+                      <p className="text-xs text-muted-foreground">Applies to all users</p>
                     </div>
-                  </ScrollArea>
-                </PopoverContent>
-              </Popover>
+                    <ScrollArea className="h-[300px]">
+                      <div className="p-2 space-y-1">
+                        {allProcesses.map((process) => (
+                          <label
+                            key={process.id}
+                            className="flex items-center gap-2 p-2 rounded-md hover:bg-muted cursor-pointer"
+                          >
+                            <Checkbox
+                              checked={keyProcessDraft.includes(process.id)}
+                              onCheckedChange={() => toggleKeyProcessDraft(process.id)}
+                            />
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium truncate">{process.name}</p>
+                              <p className="text-xs text-muted-foreground">Code: {process.code}</p>
+                            </div>
+                          </label>
+                        ))}
+                      </div>
+                    </ScrollArea>
+                    <div className="flex items-center justify-between gap-2 p-3 border-t">
+                      <span className="text-xs text-muted-foreground">{keyProcessDraft.length} selected</span>
+                      <Button
+                        size="sm"
+                        onClick={() => saveKeyProcesses.mutate(keyProcessDraft)}
+                        disabled={saveKeyProcesses.isPending}
+                      >
+                        Save
+                      </Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              )}
             </div>
           </CardHeader>
           <CardContent>
