@@ -15,6 +15,13 @@ export interface PadelLine {
   customer: string;
 }
 
+export interface PadelOrderLine {
+  product: string;
+  dozens: number;
+  sent: number;
+  amount: number;
+}
+
 export interface PadelOrder {
   id: string;
   number: string;
@@ -27,6 +34,7 @@ export interface PadelOrder {
   pending: number;
   amount: number;
   pendingAmount: number;
+  lines: PadelOrderLine[];
 }
 
 export interface CustomerTotal {
@@ -52,13 +60,14 @@ export function buildOrders(lines: PadelLine[]): PadelOrder[] {
     if (!o) {
       o = {
         id: l.order_id, number: l.order_number, date: l.order_date, status: l.status,
-        customer: l.customer.trim(), products: "", dozens: 0, sent: 0, pending: 0, amount: 0, pendingAmount: 0,
+        customer: l.customer.trim(), products: "", dozens: 0, sent: 0, pending: 0, amount: 0, pendingAmount: 0, lines: [],
       };
       map.set(l.order_id, o);
     }
     const name = l.product.trim();
     if (!o.products.split(", ").includes(name)) o.products = o.products ? `${o.products}, ${name}` : name;
     const pending = Math.max(0, l.quantity_dozens - l.quantity_dispatched);
+    o.lines.push({ product: name, dozens: l.quantity_dozens, sent: l.quantity_dispatched, amount: l.amount });
     o.dozens += l.quantity_dozens;
     o.sent += l.quantity_dispatched;
     o.pending += pending;
@@ -99,6 +108,12 @@ function byCustomer(orders: PadelOrder[]): CustomerTotal[] {
     map.set(o.customer, c);
   }
   return [...map.values()].sort((a, b) => b.dozens - a.dozens);
+}
+
+/** A customer's confirmed sales from `from` (or the start) to `to`. */
+export function customerOrders(all: PadelOrder[], customer: string, to: string, from = ""): PadelOrder[] {
+  return all.filter((o) =>
+    o.customer === customer && o.date >= from && o.date <= to && o.status !== "draft" && !CANCELLED.has(o.status));
 }
 
 /**
