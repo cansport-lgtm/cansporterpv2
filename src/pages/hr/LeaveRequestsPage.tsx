@@ -39,6 +39,7 @@ import { toast } from "sonner";
 import { format, differenceInDays } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
+import { leaveAllocation } from "@/lib/leaveQuota";
 
 interface LeaveFormData {
   employee_id: string;
@@ -136,13 +137,17 @@ export default function LeaveRequestsPage() {
   // Only permanent employees receive the monthly leave quota; probation employees get none.
   const isProbation = (emp: any) => emp?.employment_category === 'probation';
 
-  // Dynamic quota calculation: 1 leave per month, based on current month
-  const getMonthlyQuota = useCallback((_quotaType?: string) => {
-    const now = new Date();
-    const currentMonth = now.getMonth() + 1; // 1-12
-    const monthsElapsed = selectedYear === currentYear ? currentMonth : 12;
-    return monthsElapsed;
-  }, [selectedYear, currentYear]);
+  // Allocation for one employee and year; see src/lib/leaveQuota.ts for the rule.
+  const allocationFor = useCallback(
+    (emp: any, year: number, record?: any, quotaType?: "full_day" | "half_day") =>
+      leaveAllocation({
+        quotaType: quotaType ?? (emp?.leave_quota_type === "full_day" ? "full_day" : "half_day"),
+        employmentCategory: emp?.employment_category,
+        year,
+        record,
+      }),
+    [],
+  );
 
   // Build balance map: employee_id -> { total_allocated, total_used, remaining }
   const balanceMap = useMemo(() => {
@@ -150,55 +155,31 @@ export default function LeaveRequestsPage() {
     
     employees.forEach((emp) => {
       const quotaType = (emp as any).leave_quota_type || 'half_day';
-      const monthlyQuota = isProbation(emp) ? 0 : getMonthlyQuota(quotaType);
-      
-      // Dynamic allocation based on quota type
-      const dynamicFullDay = quotaType === 'full_day' ? monthlyQuota : 0;
-      const dynamicHalfDay = quotaType === 'half_day' ? monthlyQuota : 0;
       
       // Check if balance record exists
       const existing = leaveBalances.find((b: any) => b.employee_id === emp.id);
+      const allocation = allocationFor(emp, selectedYear, existing);
+      const fullDay = quotaType === 'full_day' ? allocation : 0;
+      const halfDay = quotaType === 'half_day' ? allocation : 0;
       
-      if (existing) {
-        const used = Number((existing as any).total_used);
-        const hdUsed = Number((existing as any).half_day_used ?? 0);
-        // Use DB values as source of truth (admin may have manually overridden)
-        const dbFullDay = Number((existing as any).total_allocated);
-        const dbHalfDay = Number((existing as any).half_day_allocated ?? 0);
-        const effectiveFullDay = isProbation(emp) ? 0 : quotaType === 'full_day' ? (dbFullDay > 0 ? dbFullDay : dynamicFullDay) : 0;
-        const effectiveHalfDay = isProbation(emp) ? 0 : quotaType === 'half_day' ? (dbHalfDay > 0 ? dbHalfDay : dynamicHalfDay) : 0;
-        map[emp.id] = {
-          total_allocated: effectiveFullDay,
-          total_used: used,
-          remaining: effectiveFullDay - used,
-          half_day_allocated: effectiveHalfDay,
-          half_day_used: hdUsed,
-          half_day_remaining: effectiveHalfDay - hdUsed,
-        };
-      } else {
-        map[emp.id] = {
-          total_allocated: dynamicFullDay,
-          total_used: 0,
-          remaining: dynamicFullDay,
-          half_day_allocated: dynamicHalfDay,
-          half_day_used: 0,
-          half_day_remaining: dynamicHalfDay,
-        };
-      }
+      const used = Number((existing as any)?.total_used ?? 0);
+      const hdUsed = Number((existing as any)?.half_day_used ?? 0);
+      map[emp.id] = {
+        total_allocated: fullDay,
+        total_used: used,
+        remaining: fullDay - used,
+        half_day_allocated: halfDay,
+        half_day_used: hdUsed,
+        half_day_remaining: halfDay - hdUsed,
+      };
     });
     return map;
-  }, [leaveBalances, employees, getMonthlyQuota]);
+  }, [leaveBalances, employees, selectedYear, allocationFor]);
 
   // Upsert leave balance helper — routes deduction to correct bucket based on quota type
   const upsertLeaveBalance = async (employeeId: string, year: number, usedDelta: number) => {
     const emp = employees.find((e) => e.id === employeeId);
     const quotaType = (emp as any)?.leave_quota_type || 'half_day';
-    const now = new Date();
-    const currentMonth = now.getMonth() + 1;
-    const monthsElapsed = isProbation(emp) ? 0 : year === currentYear ? currentMonth : 12;
-    const dynamicFullDay = quotaType === 'full_day' ? monthsElapsed : 0;
-    const dynamicHalfDay = quotaType === 'half_day' ? monthsElapsed : 0;
-    
     // Check if record exists
     const { data: existing } = await supabase
       .from("employee_leave_balances" as any)
@@ -207,23 +188,20 @@ export default function LeaveRequestsPage() {
       .eq("year", year)
       .maybeSingle();
 
+    const allocation = allocationFor(emp, year, existing);
+
     if (existing) {
-      // Preserve admin-edited allocation values from DB
-      const dbFullDay = Number((existing as any).total_allocated);
-      const dbHalfDay = Number((existing as any).half_day_allocated ?? 0);
       if (quotaType === 'full_day') {
-        const effectiveAlloc = isProbation(emp) ? 0 : dbFullDay > 0 ? dbFullDay : dynamicFullDay;
         const newUsed = Math.max(0, Number((existing as any).total_used) + usedDelta);
         await supabase
           .from("employee_leave_balances" as any)
-          .update({ total_allocated: effectiveAlloc, total_used: newUsed, remaining: effectiveAlloc - newUsed, half_day_allocated: 0 } as any)
+          .update({ total_allocated: allocation, total_used: newUsed, remaining: allocation - newUsed, half_day_allocated: 0 } as any)
           .eq("id", (existing as any).id);
       } else {
-        const effectiveAlloc = isProbation(emp) ? 0 : dbHalfDay > 0 ? dbHalfDay : dynamicHalfDay;
         const newHdUsed = Math.max(0, Number((existing as any).half_day_used ?? 0) + usedDelta);
         await supabase
           .from("employee_leave_balances" as any)
-          .update({ half_day_allocated: effectiveAlloc, half_day_used: newHdUsed, half_day_remaining: effectiveAlloc - newHdUsed, total_allocated: 0 } as any)
+          .update({ half_day_allocated: allocation, half_day_used: newHdUsed, half_day_remaining: allocation - newHdUsed, total_allocated: 0 } as any)
           .eq("id", (existing as any).id);
       }
     } else {
@@ -233,7 +211,7 @@ export default function LeaveRequestsPage() {
           .from("employee_leave_balances" as any)
           .insert({
             employee_id: employeeId, year,
-            total_allocated: dynamicFullDay, total_used: newUsed, remaining: dynamicFullDay - newUsed,
+            total_allocated: allocation, total_used: newUsed, remaining: allocation - newUsed,
             half_day_allocated: 0, half_day_used: 0, half_day_remaining: 0,
           } as any);
       } else {
@@ -242,7 +220,7 @@ export default function LeaveRequestsPage() {
           .insert({
             employee_id: employeeId, year,
             total_allocated: 0, total_used: 0, remaining: 0,
-            half_day_allocated: dynamicHalfDay, half_day_used: newUsed, half_day_remaining: dynamicHalfDay - newUsed,
+            half_day_allocated: allocation, half_day_used: newUsed, half_day_remaining: allocation - newUsed,
           } as any);
       }
     }
@@ -268,17 +246,10 @@ export default function LeaveRequestsPage() {
         usedMap[req.employee_id] = (usedMap[req.employee_id] || 0) + Number(req.total_days);
       });
 
-      const now = new Date();
-      const currentMonth = now.getMonth() + 1;
-      const monthsElapsed = selectedYear === currentYear ? currentMonth : 12;
-
       // For each active employee, upsert the balance record
       for (const emp of employees) {
         const quotaType = (emp as any).leave_quota_type || 'half_day';
         const usedDays = usedMap[emp.id] || 0;
-        const quotaMonths = isProbation(emp) ? 0 : monthsElapsed;
-        const dynamicFullDay = quotaType === 'full_day' ? quotaMonths : 0;
-        const dynamicHalfDay = quotaType === 'half_day' ? quotaMonths : 0;
 
         const { data: existing } = await supabase
           .from("employee_leave_balances" as any)
@@ -287,9 +258,11 @@ export default function LeaveRequestsPage() {
           .eq("year", selectedYear)
           .maybeSingle();
 
+        const allocation = allocationFor(emp, selectedYear, existing);
+
         const balanceData = quotaType === 'full_day'
-          ? { total_allocated: dynamicFullDay, total_used: usedDays, remaining: dynamicFullDay - usedDays, half_day_allocated: 0, half_day_used: 0, half_day_remaining: 0 }
-          : { total_allocated: 0, total_used: 0, remaining: 0, half_day_allocated: dynamicHalfDay, half_day_used: usedDays, half_day_remaining: dynamicHalfDay - usedDays };
+          ? { total_allocated: allocation, total_used: usedDays, remaining: allocation - usedDays, half_day_allocated: 0, half_day_used: 0, half_day_remaining: 0 }
+          : { total_allocated: 0, total_used: 0, remaining: 0, half_day_allocated: allocation, half_day_used: usedDays, half_day_remaining: allocation - usedDays };
 
         if (existing) {
           await supabase
@@ -310,6 +283,12 @@ export default function LeaveRequestsPage() {
     onError: (error: any) => toast.error("Recalculation failed: " + error.message),
   });
 
+  // Only an edit to the quota the employee actually uses pins it; the other bucket is ignored.
+  const manualFlag = (employeeId: string, edited: "full_day" | "half_day") => {
+    const emp = employees.find((e) => e.id === employeeId);
+    return ((emp as any)?.leave_quota_type || "half_day") === edited ? { allocation_is_manual: true } : {};
+  };
+
   // Update annual quota mutation (super admin only)
   const updateQuotaMutation = useMutation({
     mutationFn: async ({ employeeId, newQuota }: { employeeId: string; newQuota: number }) => {
@@ -328,14 +307,16 @@ export default function LeaveRequestsPage() {
 
       if (existing) {
         const used = Number((existing as any).total_used);
-        await supabase
+        const { error } = await supabase
           .from("employee_leave_balances" as any)
-          .update({ total_allocated: newQuota, remaining: newQuota - used } as any)
+          .update({ total_allocated: newQuota, remaining: newQuota - used, ...manualFlag(employeeId, "full_day") } as any)
           .eq("id", (existing as any).id);
+        if (error) throw error;
       } else {
-        await supabase
+        const { error } = await supabase
           .from("employee_leave_balances" as any)
-          .insert({ employee_id: employeeId, year: selectedYear, total_allocated: newQuota, total_used: 0, remaining: newQuota } as any);
+          .insert({ employee_id: employeeId, year: selectedYear, total_allocated: newQuota, total_used: 0, remaining: newQuota, ...manualFlag(employeeId, "full_day") } as any);
+        if (error) throw error;
       }
     },
     onSuccess: () => {
@@ -366,15 +347,17 @@ export default function LeaveRequestsPage() {
 
       if (existing) {
         const used = Number((existing as any).half_day_used ?? 0);
-        await supabase
+        const { error } = await supabase
           .from("employee_leave_balances" as any)
-          .update({ half_day_allocated: newQuota, half_day_remaining: newQuota - used } as any)
+          .update({ half_day_allocated: newQuota, half_day_remaining: newQuota - used, ...manualFlag(employeeId, "half_day") } as any)
           .eq("id", (existing as any).id);
+        if (error) throw error;
       } else {
         const leaveQuota = employees.find(e => e.id === employeeId)?.annual_leaves ?? 18;
-        await supabase
+        const { error } = await supabase
           .from("employee_leave_balances" as any)
-          .insert({ employee_id: employeeId, year: selectedYear, total_allocated: leaveQuota, total_used: 0, remaining: leaveQuota, half_day_allocated: newQuota, half_day_used: 0, half_day_remaining: newQuota } as any);
+          .insert({ employee_id: employeeId, year: selectedYear, total_allocated: leaveQuota, total_used: 0, remaining: leaveQuota, half_day_allocated: newQuota, half_day_used: 0, half_day_remaining: newQuota, ...manualFlag(employeeId, "half_day") } as any);
+        if (error) throw error;
       }
     },
     onSuccess: () => {
@@ -405,10 +388,10 @@ export default function LeaveRequestsPage() {
         .maybeSingle();
 
       if (existing) {
-        const now = new Date();
-        const currentMonth = now.getMonth() + 1;
         const toggledEmp = employees.find((e) => e.id === employeeId);
-        const monthsElapsed = isProbation(toggledEmp) ? 0 : selectedYear === currentYear ? currentMonth : 12;
+        // A typed-in quota moves across with the employee; otherwise the monthly figure applies.
+        const oldType = newType === 'full_day' ? 'half_day' : 'full_day';
+        const allocation = allocationFor(toggledEmp, selectedYear, existing, oldType);
 
         if (newType === 'full_day') {
           // Moving from half_day to full_day: transfer half_day_used -> total_used
@@ -416,7 +399,7 @@ export default function LeaveRequestsPage() {
           await supabase
             .from("employee_leave_balances" as any)
             .update({
-              total_allocated: monthsElapsed, total_used: usedFromHd, remaining: monthsElapsed - usedFromHd,
+              total_allocated: allocation, total_used: usedFromHd, remaining: allocation - usedFromHd,
               half_day_allocated: 0, half_day_used: 0, half_day_remaining: 0,
             } as any)
             .eq("id", (existing as any).id);
@@ -426,7 +409,7 @@ export default function LeaveRequestsPage() {
           await supabase
             .from("employee_leave_balances" as any)
             .update({
-              half_day_allocated: monthsElapsed, half_day_used: usedFromFd, half_day_remaining: monthsElapsed - usedFromFd,
+              half_day_allocated: allocation, half_day_used: usedFromFd, half_day_remaining: allocation - usedFromFd,
               total_allocated: 0, total_used: 0, remaining: 0,
             } as any)
             .eq("id", (existing as any).id);

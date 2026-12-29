@@ -6,11 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { leaveAllocation } from "@/lib/leaveQuota";
 
 /**
  * The signed-in user's leave balance, always recomputed from the database:
- *  - allocation: the admin-set value on the balance record if present, otherwise 1 leave per
- *    month elapsed (same rule as HR > Leave Requests);
+ *  - allocation: a super admin's typed-in quota if there is one, otherwise 1 leave per month
+ *    elapsed (same rule as HR > Leave Requests);
  *  - used: the sum of APPROVED leave requests starting in the year (the same source the HR
  *    "Recalculate" action uses), so a stale stored counter can never show a wrong balance.
  * Refetches on open, on window focus, every 30 s and via the Refresh button.
@@ -44,7 +45,7 @@ export function MyLeaveBalanceCard() {
       const [{ data: bal, error: balErr }, { data: reqs, error: reqErr }] = await Promise.all([
         supabase
           .from("employee_leave_balances" as any)
-          .select("total_allocated, half_day_allocated")
+          .select("*")
           .eq("employee_id", emp.id)
           .eq("year", year)
           .maybeSingle(),
@@ -59,11 +60,12 @@ export function MyLeaveBalanceCard() {
       if (balErr) throw balErr;
       if (reqErr) throw reqErr;
 
-      const monthsElapsed = new Date().getMonth() + 1;
-      const dbAlloc = Number(
-        (quotaType === "full_day" ? (bal as any)?.total_allocated : (bal as any)?.half_day_allocated) ?? 0,
-      );
-      const allocated = isProbation ? 0 : dbAlloc > 0 ? dbAlloc : monthsElapsed;
+      const allocated = leaveAllocation({
+        quotaType,
+        employmentCategory: (emp as any).employment_category,
+        year,
+        record: bal,
+      });
       const sum = (status: string) =>
         (reqs || []).filter((r) => r.status === status).reduce((t, r) => t + Number(r.total_days), 0);
       const used = sum("approved");
