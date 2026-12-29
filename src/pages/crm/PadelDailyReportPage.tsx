@@ -427,7 +427,7 @@ export default function PadelDailyReportPage() {
           </div>
 
           <SectionCard section={report.orders} />
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 2xl:grid-cols-2 gap-3">
             <SectionCard section={report.current} limit={10} />
             <SectionCard section={report.drafts} limit={5} />
           </div>
