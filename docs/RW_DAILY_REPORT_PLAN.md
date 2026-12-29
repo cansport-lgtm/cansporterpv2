@@ -60,5 +60,5 @@ do not change the loss. A super admin reopens the report to unlock the day.
 - `src/hooks/useRwDailyReport.ts`, `src/pages/rejections/RwDailyReportPage.tsx` (`/rejections/daily-report?date=`)
 - `src/components/rejections/RwReportAlerts.tsx` on the dashboard, sidebar entry "Daily Report"
 - QA inspection KPIs (all and key processes, plus key processes behind target) for the report date:
-  `supabase/migrations/20270107100000_rw_daily_report_inspections.sql`. A process's target is that date's, else the
+  `supabase/migrations/20270109100000_rw_daily_report_inspections.sql`. A process's target is that date's, else the
   latest one set before it. They freeze with the figures on submit; reports submitted earlier show live values.
