@@ -22,12 +22,15 @@ import {
   AlertTriangle,
   BarChart3,
   Clock,
-  Printer
+  Printer,
+  Star
 } from "lucide-react";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval } from "date-fns";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
+import { fetchAll } from "@/lib/fetchAll";
+import { loadKeyProcessCodes } from "@/lib/qaKeyProcesses";
 import { 
   BarChart, 
   Bar, 
@@ -77,15 +80,18 @@ export default function QAInspectionTargetDashboard() {
     queryKey: ["qa-latest-targets"],
     queryFn: async () => {
       // Get the most recent target for each process
-      const { data, error } = await supabase
-        .from("qa_inspection_targets")
-        .select("process_id, target_count, target_date")
-        .order("target_date", { ascending: false });
-      if (error) throw error;
+      const data = await fetchAll<any>((from, to) =>
+        supabase
+          .from("qa_inspection_targets")
+          .select("process_id, target_count, target_date")
+          .order("target_date", { ascending: false })
+          .order("id")
+          .range(from, to)
+      );
       
       // Get the latest target per process
       const latestByProcess: Record<string, { target_count: number; target_date: string }> = {};
-      (data || []).forEach((t: any) => {
+      data.forEach((t: any) => {
         if (!latestByProcess[t.process_id]) {
           latestByProcess[t.process_id] = { target_count: t.target_count, target_date: t.target_date };
         }
@@ -98,12 +104,14 @@ export default function QAInspectionTargetDashboard() {
   const { data: dailyTargets = [] } = useQuery({
     queryKey: ["qa-inspection-targets", dateStr],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("qa_inspection_targets")
-        .select("*, qa_processes(name, code)")
-        .eq("target_date", dateStr);
-      if (error) throw error;
-      return data || [];
+      return fetchAll<any>((from, to) =>
+        supabase
+          .from("qa_inspection_targets")
+          .select("*, qa_processes(name, code)")
+          .eq("target_date", dateStr)
+          .order("id")
+          .range(from, to)
+      );
     },
   });
 
@@ -111,12 +119,14 @@ export default function QAInspectionTargetDashboard() {
   const { data: dailyInspections = [] } = useQuery({
     queryKey: ["qa-daily-inspections", dateStr],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("qa_inspections")
-        .select("process_id, result")
-        .eq("inspection_date", dateStr);
-      if (error) throw error;
-      return data || [];
+      return fetchAll<any>((from, to) =>
+        supabase
+          .from("qa_inspections")
+          .select("process_id, result")
+          .eq("inspection_date", dateStr)
+          .order("id")
+          .range(from, to)
+      );
     },
   });
 
@@ -124,12 +134,14 @@ export default function QAInspectionTargetDashboard() {
   const { data: achievementTargets = [] } = useQuery({
     queryKey: ["qa-achievement-targets", achievementDateStr],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("qa_inspection_targets")
-        .select("*, qa_processes(name, code)")
-        .eq("target_date", achievementDateStr);
-      if (error) throw error;
-      return data || [];
+      return fetchAll<any>((from, to) =>
+        supabase
+          .from("qa_inspection_targets")
+          .select("*, qa_processes(name, code)")
+          .eq("target_date", achievementDateStr)
+          .order("id")
+          .range(from, to)
+      );
     },
   });
 
@@ -137,12 +149,14 @@ export default function QAInspectionTargetDashboard() {
   const { data: achievementInspections = [] } = useQuery({
     queryKey: ["qa-achievement-inspections", achievementDateStr],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("qa_inspections")
-        .select("process_id, result")
-        .eq("inspection_date", achievementDateStr);
-      if (error) throw error;
-      return data || [];
+      return fetchAll<any>((from, to) =>
+        supabase
+          .from("qa_inspections")
+          .select("process_id, result")
+          .eq("inspection_date", achievementDateStr)
+          .order("id")
+          .range(from, to)
+      );
     },
   });
 
@@ -150,13 +164,15 @@ export default function QAInspectionTargetDashboard() {
   const { data: monthlyTargets = [] } = useQuery({
     queryKey: ["qa-monthly-targets", monthStart, monthEnd],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("qa_inspection_targets")
-        .select("*, qa_processes(name, code)")
-        .gte("target_date", monthStart)
-        .lte("target_date", monthEnd);
-      if (error) throw error;
-      return data || [];
+      return fetchAll<any>((from, to) =>
+        supabase
+          .from("qa_inspection_targets")
+          .select("*, qa_processes(name, code)")
+          .gte("target_date", monthStart)
+          .lte("target_date", monthEnd)
+          .order("id")
+          .range(from, to)
+      );
     },
   });
 
@@ -164,13 +180,15 @@ export default function QAInspectionTargetDashboard() {
   const { data: monthlyInspections = [] } = useQuery({
     queryKey: ["qa-monthly-inspections", monthStart, monthEnd],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("qa_inspections")
-        .select("process_id, result, inspection_date")
-        .gte("inspection_date", monthStart)
-        .lte("inspection_date", monthEnd);
-      if (error) throw error;
-      return data || [];
+      return fetchAll<any>((from, to) =>
+        supabase
+          .from("qa_inspections")
+          .select("process_id, result, inspection_date")
+          .gte("inspection_date", monthStart)
+          .lte("inspection_date", monthEnd)
+          .order("id")
+          .range(from, to)
+      );
     },
   });
 
@@ -331,6 +349,32 @@ export default function QAInspectionTargetDashboard() {
     };
   }, [dailyAchievementData, monthlySummaryByProcess]);
 
+  // Same figures as the summary cards, limited to the key processes
+  const keyMetrics = useMemo(() => {
+    const codes = new Set(loadKeyProcessCodes());
+    const keyIds = new Set(processes.filter((p) => codes.has(p.code)).map((p) => p.id));
+    const daily = dailyAchievementData.filter((d) => keyIds.has(d.processId));
+    const monthly = monthlySummaryByProcess.filter((p) => codes.has(p.code));
+
+    const dailyTarget = daily.reduce((sum, d) => sum + d.target, 0);
+    const dailyActual = daily.reduce((sum, d) => sum + d.actual, 0);
+    const monthlyTarget = monthly.reduce((sum, p) => sum + p.target, 0);
+    const monthlyActual = monthly.reduce((sum, p) => sum + p.actual, 0);
+
+    return {
+      dailyTarget,
+      dailyActual,
+      dailyAchievement: dailyTarget > 0 ? Math.round((dailyActual / dailyTarget) * 100) : 0,
+      processesBehind: daily.filter((d) => d.target > 0 && d.actual < d.target).length,
+      monthlyTarget,
+      monthlyActual,
+      monthlyAchievement: monthlyTarget > 0 ? Math.round((monthlyActual / monthlyTarget) * 100) : 0,
+      daysWithTargets: new Set(
+        monthlyTargets.filter((t: any) => keyIds.has(t.process_id)).map((t: any) => t.target_date)
+      ).size,
+    };
+  }, [processes, dailyAchievementData, monthlySummaryByProcess, monthlyTargets]);
+
   const handleTargetChange = (processId: string, value: string) => {
     setTargetInputs((prev) => ({
       ...prev,
@@ -426,6 +470,40 @@ export default function QAInspectionTargetDashboard() {
               icon={AlertTriangle}
               iconColor="text-amber-500"
             />
+          </div>
+
+          {/* Key Process Summary Cards */}
+          <div className="space-y-3">
+            <h3 className="text-base font-semibold flex items-center gap-2">
+              <Star className="h-4 w-4 text-amber-500" />
+              Key Processes
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <MetricCard
+                title="Total Target"
+                value={keyMetrics.dailyTarget}
+                icon={Target}
+                iconColor="text-blue-500"
+              />
+              <MetricCard
+                title="Inspections Done"
+                value={keyMetrics.dailyActual}
+                icon={CheckCircle2}
+                iconColor="text-green-500"
+              />
+              <MetricCard
+                title="Achievement %"
+                value={`${keyMetrics.dailyAchievement}%`}
+                icon={TrendingUp}
+                iconColor="text-purple-500"
+              />
+              <MetricCard
+                title="Processes Behind"
+                value={keyMetrics.processesBehind}
+                icon={AlertTriangle}
+                iconColor="text-amber-500"
+              />
+            </div>
           </div>
 
           {/* Target Setting & Achievement Grid */}
@@ -718,6 +796,40 @@ export default function QAInspectionTargetDashboard() {
               icon={Clock}
               iconColor="text-cyan-500"
             />
+          </div>
+
+          {/* Key Process Summary Cards */}
+          <div className="space-y-3">
+            <h3 className="text-base font-semibold flex items-center gap-2">
+              <Star className="h-4 w-4 text-amber-500" />
+              Key Processes
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <MetricCard
+                title="Monthly Target"
+                value={keyMetrics.monthlyTarget}
+                icon={Target}
+                iconColor="text-blue-500"
+              />
+              <MetricCard
+                title="Total Inspections"
+                value={keyMetrics.monthlyActual}
+                icon={CheckCircle2}
+                iconColor="text-green-500"
+              />
+              <MetricCard
+                title="Achievement %"
+                value={`${keyMetrics.monthlyAchievement}%`}
+                icon={TrendingUp}
+                iconColor="text-purple-500"
+              />
+              <MetricCard
+                title="Days with Targets"
+                value={keyMetrics.daysWithTargets}
+                icon={Clock}
+                iconColor="text-cyan-500"
+              />
+            </div>
           </div>
 
           {/* Daily Trend Line Chart */}
