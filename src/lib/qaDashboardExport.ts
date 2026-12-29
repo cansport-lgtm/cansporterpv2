@@ -15,6 +15,7 @@
 import { format, eachDayOfInterval, parseISO } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { PdfToken, ascii, padLeft, padRight, renderTextPdf } from "./pdfBuilder";
+import { chunk, fetchAll } from "@/lib/fetchAll";
 
 // ---------------------------------------------------------------------------
 // Data
@@ -136,26 +137,6 @@ export interface QADashboardExportData {
   capas: CapaRow[];
 }
 
-const PAGE = 1000;
-
-// PostgREST caps responses at 1000 rows, so page through with .range().
-async function fetchAll<T>(build: () => any): Promise<T[]> {
-  const out: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await build().range(from, from + PAGE - 1);
-    if (error) throw error;
-    out.push(...((data || []) as T[]));
-    if (!data || data.length < PAGE) break;
-  }
-  return out;
-}
-
-function chunk<T>(arr: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
-  return out;
-}
-
 const resultLabel = (r: string | null | undefined) =>
   r === "pass" ? "Pass" : r === "fail" ? "Fail" : r === "hold" ? "Hold" : "";
 
@@ -171,14 +152,15 @@ export async function fetchQADashboardExportData(
   const toStr = format(input.toDate, "yyyy-MM-dd");
 
   const [processesRaw, inspectionsRaw, ncrsRaw, capasRaw] = await Promise.all([
-    fetchAll<any>(() =>
+    fetchAll<any>((from, to) =>
       (supabase.from("qa_processes") as any)
         .select("id, name, code, sequence_order")
         .eq("is_active", true)
         .order("sequence_order", { ascending: true })
         .order("id", { ascending: true })
+        .range(from, to)
     ),
-    fetchAll<any>(() =>
+    fetchAll<any>((from, to) =>
       (supabase.from("qa_inspections") as any)
         .select(
           `id, inspection_number, inspection_date, created_at, shift, result, status, remarks,
@@ -194,8 +176,9 @@ export async function fetchQADashboardExportData(
         .lte("inspection_date", toStr)
         .order("inspection_date", { ascending: true })
         .order("id", { ascending: true })
+        .range(from, to)
     ),
-    fetchAll<any>(() =>
+    fetchAll<any>((from, to) =>
       (supabase.from("qa_ncr") as any)
         .select(
           `ncr_number, ncr_date, severity, status, description, immediate_action, root_cause,
@@ -210,8 +193,9 @@ export async function fetchQADashboardExportData(
         .lte("ncr_date", toStr)
         .order("ncr_date", { ascending: true })
         .order("id", { ascending: true })
+        .range(from, to)
     ),
-    fetchAll<any>(() =>
+    fetchAll<any>((from, to) =>
       (supabase.from("qa_capa") as any)
         .select(
           `capa_number, capa_type, status, description, action_plan, responsible_person,
@@ -219,6 +203,7 @@ export async function fetchQADashboardExportData(
         )
         .order("created_at", { ascending: true })
         .order("id", { ascending: true })
+        .range(from, to)
     ),
   ]);
 
@@ -237,13 +222,14 @@ export async function fetchQADashboardExportData(
   // Readings, fetched in chunks of inspection ids.
   const readingsRaw: any[] = [];
   for (const ids of chunk(inspectionsRaw.map((i) => i.id), 150)) {
-    const rows = await fetchAll<any>(() =>
+    const rows = await fetchAll<any>((from, to) =>
       (supabase.from("qa_inspection_readings") as any)
         .select(
           "inspection_id, value_number, value_text, value_boolean, is_within_spec, remarks, qa_process_parameters(parameter_name, parameter_type, unit, min_value, max_value, sequence_order)"
         )
         .in("inspection_id", ids)
         .order("id", { ascending: true })
+        .range(from, to)
     );
     readingsRaw.push(...rows);
   }
