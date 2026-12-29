@@ -31,6 +31,7 @@ import { useNavigate } from "react-router-dom";
 import { format, startOfMonth, endOfMonth, startOfDay, endOfDay } from "date-fns";
 import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid } from "recharts";
 import { cn } from "@/lib/utils";
+import { chunk, fetchAll } from "@/lib/fetchAll";
 import { QADashboardExportButton } from "@/components/qa/QADashboardExportButton";
 
 const COLORS = ['#22c55e', '#ef4444', '#f59e0b', '#3b82f6'];
@@ -110,6 +111,46 @@ function ProcessPieCard({ userName, processData }: { userName: string; processDa
   );
 }
 
+function InspectionKpiRow({ inspections, loading }: { inspections: { result: string | null }[]; loading: boolean }) {
+  const total = inspections.length;
+  const passed = inspections.filter((i) => i.result === "pass").length;
+  const failed = inspections.filter((i) => i.result === "fail").length;
+  const hold = inspections.filter((i) => i.result === "hold").length;
+  const rate = total > 0 ? ((passed / total) * 100).toFixed(1) : "0";
+
+  return (
+    <div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="text-center p-4 rounded-lg bg-muted/50">
+          <div className="text-3xl font-bold">{loading ? "…" : total}</div>
+          <div className="text-sm text-muted-foreground">Total</div>
+        </div>
+        <div className="text-center p-4 rounded-lg bg-green-500/10">
+          <div className="text-3xl font-bold text-green-600">{loading ? "…" : passed}</div>
+          <div className="text-sm text-muted-foreground">Passed</div>
+        </div>
+        <div className="text-center p-4 rounded-lg bg-red-500/10">
+          <div className="text-3xl font-bold text-red-600">{loading ? "…" : failed}</div>
+          <div className="text-sm text-muted-foreground">Failed</div>
+        </div>
+        <div className="text-center p-4 rounded-lg bg-amber-500/10">
+          <div className="text-3xl font-bold text-amber-600">{loading ? "…" : hold}</div>
+          <div className="text-sm text-muted-foreground">Hold</div>
+        </div>
+      </div>
+      <div className="mt-4 text-center">
+        <span className="text-lg font-semibold">Pass Rate: </span>
+        <span className={cn(
+          "text-lg font-bold",
+          Number(rate) >= 90 ? "text-green-600" : Number(rate) >= 70 ? "text-amber-600" : "text-red-600"
+        )}>
+          {loading ? "…" : `${rate}%`}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export default function QADashboard() {
   const navigate = useNavigate();
   const [processViewMode, setProcessViewMode] = useState<"daily" | "monthly">("daily");
@@ -168,16 +209,19 @@ export default function QADashboard() {
     : format(endOfMonth(totalInspSelectedDate), "yyyy-MM-dd");
 
   // Fetch inspections for total count with date filter
-  const { data: inspections = [] } = useQuery({
+  const { data: inspections = [], isLoading: inspectionsLoading } = useQuery({
     queryKey: ["qa-inspections-dashboard", totalInspViewMode, totalInspDateStart, totalInspDateEnd],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("qa_inspections")
-        .select("*, qa_processes(name)")
-        .gte("inspection_date", totalInspDateStart)
-        .lte("inspection_date", totalInspDateEnd);
-      if (error) throw error;
-      return data || [];
+      return fetchAll((from, to) =>
+        supabase
+          .from("qa_inspections")
+          .select("*, qa_processes(name)")
+          .gte("inspection_date", totalInspDateStart)
+          .lte("inspection_date", totalInspDateEnd)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to)
+      );
     },
   });
 
@@ -254,12 +298,14 @@ export default function QADashboard() {
   const { data: todayInspections = [] } = useQuery({
     queryKey: ["qa-today-inspections", todayStr],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("qa_inspections")
-        .select("process_id, grade_id")
-        .eq("inspection_date", todayStr);
-      if (error) throw error;
-      return data;
+      return fetchAll((from, to) =>
+        supabase
+          .from("qa_inspections")
+          .select("process_id, grade_id")
+          .eq("inspection_date", todayStr)
+          .order("id")
+          .range(from, to)
+      );
     },
   });
 
@@ -335,15 +381,18 @@ export default function QADashboard() {
   const { data: processInspections = [] } = useQuery({
     queryKey: ["qa-process-inspections", processViewMode, processDateStart, processDateEnd, processTimeFrom, processTimeTo],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("qa_inspections")
-        .select("*, qa_processes(name, sequence_order), grades(name), created_at")
-        .gte("inspection_date", processDateStart)
-        .lte("inspection_date", processDateEnd);
-      if (error) throw error;
+      const data = await fetchAll((from, to) =>
+        supabase
+          .from("qa_inspections")
+          .select("*, qa_processes(name, sequence_order), grades(name), created_at")
+          .gte("inspection_date", processDateStart)
+          .lte("inspection_date", processDateEnd)
+          .order("id")
+          .range(from, to)
+      );
       
       // Filter by time range
-      let filtered = data || [];
+      let filtered = data;
       if (processTimeFrom || processTimeTo) {
         filtered = filtered.filter((inspection: any) => {
           if (!inspection.created_at) return true;
@@ -414,14 +463,16 @@ export default function QADashboard() {
     queryKey: ["qa-key-process-inspections", keyProcessCodes, keyProcessViewMode, keyProcessDateStart, keyProcessDateEnd],
     queryFn: async () => {
       if (keyProcessIds.length === 0) return [];
-      const { data, error } = await supabase
-        .from("qa_inspections")
-        .select("*, qa_processes(name, code, sequence_order)")
-        .in("process_id", keyProcessIds)
-        .gte("inspection_date", keyProcessDateStart)
-        .lte("inspection_date", keyProcessDateEnd);
-      if (error) throw error;
-      return data || [];
+      return fetchAll((from, to) =>
+        supabase
+          .from("qa_inspections")
+          .select("*, qa_processes(name, code, sequence_order)")
+          .in("process_id", keyProcessIds)
+          .gte("inspection_date", keyProcessDateStart)
+          .lte("inspection_date", keyProcessDateEnd)
+          .order("id")
+          .range(from, to)
+      );
     },
     enabled: keyProcessIds.length > 0,
   });
@@ -456,6 +507,9 @@ export default function QADashboard() {
   // Sort key processes by sequence_order
   const keyProcessChartData = Object.values(keyProcessWiseData).sort((a, b) => a.sequenceOrder - b.sequenceOrder);
 
+  // Key process KPI boxes follow the Total Inspections card's own period
+  const keyKpiInspections = inspections.filter(i => keyProcessIds.includes(i.process_id));
+
   // Get inspections for selected process for the dialog
   const selectedProcessInspections = selectedProcessName 
     ? processInspections.filter(i => (i.qa_processes as any)?.name === selectedProcessName)
@@ -469,12 +523,19 @@ export default function QADashboard() {
     queryKey: ["qa-inspection-readings", selectedInspectionIds],
     queryFn: async () => {
       if (selectedInspectionIds.length === 0) return [];
-      const { data, error } = await supabase
-        .from("qa_inspection_readings")
-        .select("*, qa_process_parameters(parameter_name, parameter_type, unit, min_value, max_value)")
-        .in("inspection_id", selectedInspectionIds);
-      if (error) throw error;
-      return data || [];
+      const pages = await Promise.all(
+        chunk(selectedInspectionIds, 150).map((ids) =>
+          fetchAll((from, to) =>
+            supabase
+              .from("qa_inspection_readings")
+              .select("*, qa_process_parameters(parameter_name, parameter_type, unit, min_value, max_value)")
+              .in("inspection_id", ids)
+              .order("id")
+              .range(from, to)
+          )
+        )
+      );
+      return pages.flat();
     },
     enabled: selectedInspectionIds.length > 0 && processDetailsDialogOpen,
   });
@@ -520,15 +581,18 @@ export default function QADashboard() {
   const { data: gradeInspections = [] } = useQuery({
     queryKey: ["qa-grade-inspections", gradeViewMode, gradeDateStart, gradeDateEnd, gradeTimeFrom, gradeTimeTo],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("qa_inspections")
-        .select("*, qa_processes(name), grades(name), created_at")
-        .gte("inspection_date", gradeDateStart)
-        .lte("inspection_date", gradeDateEnd);
-      if (error) throw error;
+      const data = await fetchAll((from, to) =>
+        supabase
+          .from("qa_inspections")
+          .select("*, qa_processes(name), grades(name), created_at")
+          .gte("inspection_date", gradeDateStart)
+          .lte("inspection_date", gradeDateEnd)
+          .order("id")
+          .range(from, to)
+      );
       
       // Filter by time range
-      let filtered = data || [];
+      let filtered = data;
       if (gradeTimeFrom || gradeTimeTo) {
         filtered = filtered.filter((inspection: any) => {
           if (!inspection.created_at) return true;
@@ -595,19 +659,21 @@ export default function QADashboard() {
     queryKey: ['user-process-inspections', totalInspDateStart, totalInspDateEnd],
     queryFn: async () => {
       // Fetch inspections with user and process info
-      const { data: userInspections, error } = await supabase
-        .from('qa_inspections')
-        .select(`
-          id,
-          process_id,
-          created_by,
-          qa_processes(id, name),
-          app_users!qa_inspections_created_by_fkey(id, full_name)
-        `)
-        .gte('inspection_date', totalInspDateStart)
-        .lte('inspection_date', totalInspDateEnd);
-      
-      if (error) throw error;
+      const userInspections = await fetchAll((from, to) =>
+        supabase
+          .from('qa_inspections')
+          .select(`
+            id,
+            process_id,
+            created_by,
+            qa_processes(id, name),
+            app_users!qa_inspections_created_by_fkey(id, full_name)
+          `)
+          .gte('inspection_date', totalInspDateStart)
+          .lte('inspection_date', totalInspDateEnd)
+          .order('id')
+          .range(from, to)
+      );
 
       // Fetch user roles to identify operators vs QA officers
       const userIds = [...new Set(userInspections?.map(i => i.created_by).filter(Boolean))] as string[];
@@ -683,19 +749,21 @@ export default function QADashboard() {
     queryKey: ['qa-officer-time-inspections', qaOfficerDateStart, qaOfficerDateEnd],
     queryFn: async () => {
       // Fetch inspections with user and timestamp info
-      const { data: timeInspections, error } = await supabase
-        .from('qa_inspections')
-        .select(`
-          id,
-          created_at,
-          inspection_date,
-          created_by,
-          app_users!qa_inspections_created_by_fkey(id, full_name)
-        `)
-        .gte('inspection_date', qaOfficerDateStart)
-        .lte('inspection_date', qaOfficerDateEnd);
-      
-      if (error) throw error;
+      const timeInspections = await fetchAll((from, to) =>
+        supabase
+          .from('qa_inspections')
+          .select(`
+            id,
+            created_at,
+            inspection_date,
+            created_by,
+            app_users!qa_inspections_created_by_fkey(id, full_name)
+          `)
+          .gte('inspection_date', qaOfficerDateStart)
+          .lte('inspection_date', qaOfficerDateEnd)
+          .order('id')
+          .range(from, to)
+      );
 
       // Fetch user roles to identify QA officers
       const userIds = [...new Set(timeInspections?.map(i => i.created_by).filter(Boolean))] as string[];
@@ -766,19 +834,21 @@ export default function QADashboard() {
     queryKey: ['operator-time-inspections', operatorDateStart, operatorDateEnd],
     queryFn: async () => {
       // Fetch inspections with user and timestamp info
-      const { data: timeInspections, error } = await supabase
-        .from('qa_inspections')
-        .select(`
-          id,
-          created_at,
-          inspection_date,
-          created_by,
-          app_users!qa_inspections_created_by_fkey(id, full_name)
-        `)
-        .gte('inspection_date', operatorDateStart)
-        .lte('inspection_date', operatorDateEnd);
-      
-      if (error) throw error;
+      const timeInspections = await fetchAll((from, to) =>
+        supabase
+          .from('qa_inspections')
+          .select(`
+            id,
+            created_at,
+            inspection_date,
+            created_by,
+            app_users!qa_inspections_created_by_fkey(id, full_name)
+          `)
+          .gte('inspection_date', operatorDateStart)
+          .lte('inspection_date', operatorDateEnd)
+          .order('id')
+          .range(from, to)
+      );
 
       // Fetch user roles to identify operators
       const userIds = [...new Set(timeInspections?.map(i => i.created_by).filter(Boolean))] as string[];
@@ -920,33 +990,19 @@ export default function QADashboard() {
               </div>
             </div>
           </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="text-center p-4 rounded-lg bg-muted/50">
-                <div className="text-3xl font-bold">{totalInspections}</div>
-                <div className="text-sm text-muted-foreground">Total</div>
-              </div>
-              <div className="text-center p-4 rounded-lg bg-green-500/10">
-                <div className="text-3xl font-bold text-green-600">{passedInspections}</div>
-                <div className="text-sm text-muted-foreground">Passed</div>
-              </div>
-              <div className="text-center p-4 rounded-lg bg-red-500/10">
-                <div className="text-3xl font-bold text-red-600">{failedInspections}</div>
-                <div className="text-sm text-muted-foreground">Failed</div>
-              </div>
-              <div className="text-center p-4 rounded-lg bg-amber-500/10">
-                <div className="text-3xl font-bold text-amber-600">{holdInspections}</div>
-                <div className="text-sm text-muted-foreground">Hold</div>
-              </div>
-            </div>
-            <div className="mt-4 text-center">
-              <span className="text-lg font-semibold">Pass Rate: </span>
-              <span className={cn(
-                "text-lg font-bold",
-                Number(passRate) >= 90 ? "text-green-600" : Number(passRate) >= 70 ? "text-amber-600" : "text-red-600"
-              )}>
-                {passRate}%
-              </span>
+          <CardContent className="space-y-6">
+            <InspectionKpiRow inspections={inspections} loading={inspectionsLoading} />
+
+            <div className="border-t pt-4">
+              <h3 className="text-base font-semibold flex items-center gap-2 mb-3">
+                <Star className="h-4 w-4 text-amber-500" />
+                Key Process Inspections
+              </h3>
+              {keyProcessCodes.length > 0 ? (
+                <InspectionKpiRow inspections={keyKpiInspections} loading={inspectionsLoading} />
+              ) : (
+                <p className="text-center text-sm text-muted-foreground py-4">No key processes selected</p>
+              )}
             </div>
           </CardContent>
         </Card>
