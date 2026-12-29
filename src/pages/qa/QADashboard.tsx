@@ -32,6 +32,7 @@ import { format, startOfMonth, endOfMonth, startOfDay, endOfDay } from "date-fns
 import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid } from "recharts";
 import { cn } from "@/lib/utils";
 import { chunk, fetchAll } from "@/lib/fetchAll";
+import { KEY_PROCESS_STORAGE_KEY, loadKeyProcessCodes } from "@/lib/qaKeyProcesses";
 import { QADashboardExportButton } from "@/components/qa/QADashboardExportButton";
 
 const COLORS = ['#22c55e', '#ef4444', '#f59e0b', '#3b82f6'];
@@ -177,21 +178,12 @@ export default function QADashboard() {
   const [operatorChartViewMode, setOperatorChartViewMode] = useState<"daily" | "monthly">("daily");
   
   // Key processes state - persist selection in localStorage
-  const [keyProcessCodes, setKeyProcessCodes] = useState<string[]>(() => {
-    try {
-      const stored = localStorage.getItem("qa-key-process-codes");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {}
-    return ["016", "017", "065", "059"];
-  });
+  const [keyProcessCodes, setKeyProcessCodes] = useState<string[]>(loadKeyProcessCodes);
   const [keyProcessSelectorOpen, setKeyProcessSelectorOpen] = useState(false);
 
   // Persist key process selection to localStorage
   useEffect(() => {
-    localStorage.setItem("qa-key-process-codes", JSON.stringify(keyProcessCodes));
+    localStorage.setItem(KEY_PROCESS_STORAGE_KEY, JSON.stringify(keyProcessCodes));
   }, [keyProcessCodes]);
   const [keyProcessViewMode, setKeyProcessViewMode] = useState<"daily" | "monthly">("daily");
   const [keyProcessSelectedDate, setKeyProcessSelectedDate] = useState<Date>(new Date());
