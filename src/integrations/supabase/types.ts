@@ -282,6 +282,7 @@ export type Database = {
           email: string | null
           id: string
           is_active: boolean | null
+          is_padel_club: boolean
           name: string
           ntn: string | null
           party_type: Database["public"]["Enums"]["accounting_party_type"]
@@ -298,6 +299,7 @@ export type Database = {
           email?: string | null
           id?: string
           is_active?: boolean | null
+          is_padel_club?: boolean
           name: string
           ntn?: string | null
           party_type: Database["public"]["Enums"]["accounting_party_type"]
@@ -314,6 +316,7 @@ export type Database = {
           email?: string | null
           id?: string
           is_active?: boolean | null
+          is_padel_club?: boolean
           name?: string
           ntn?: string | null
           party_type?: Database["public"]["Enums"]["accounting_party_type"]

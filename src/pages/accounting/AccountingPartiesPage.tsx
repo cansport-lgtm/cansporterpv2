@@ -41,6 +41,7 @@ interface PartyForm {
   credit_days: string;
   credit_limit: string;
   is_active: boolean;
+  is_padel_club: boolean;
 }
 
 const defaultForm: PartyForm = {
@@ -55,6 +56,7 @@ const defaultForm: PartyForm = {
   credit_days: "",
   credit_limit: "",
   is_active: true,
+  is_padel_club: false,
 };
 
 export default function AccountingPartiesPage() {
@@ -86,6 +88,8 @@ export default function AccountingPartiesPage() {
       const payload = {
         ...rest,
         name: formData.name.trim(),
+        // Only customers can be padel clubs.
+        is_padel_club: formData.party_type === "customer" && formData.is_padel_club,
         credit_days: formData.credit_days.trim() === "" ? null : Math.max(0, Math.round(Number(formData.credit_days)) || 0),
         credit_limit: formData.credit_limit.trim() === "" ? null : Math.max(0, Number(formData.credit_limit) || 0),
       };
@@ -144,6 +148,7 @@ export default function AccountingPartiesPage() {
       credit_days: p.credit_days == null ? "" : String(p.credit_days),
       credit_limit: p.credit_limit == null ? "" : String(p.credit_limit),
       is_active: p.is_active ?? true,
+      is_padel_club: p.is_padel_club ?? false,
     });
     setDialogOpen(true);
   };
@@ -226,6 +231,15 @@ export default function AccountingPartiesPage() {
                     <p className="text-xs text-muted-foreground mt-1">Outstanding above this is flagged in the AR/AP report.</p>
                   </div>
                 </div>
+                {form.party_type === "customer" && (
+                  <div className="flex items-center justify-between rounded-md border p-3">
+                    <div>
+                      <Label>Padel Club (company direct)</Label>
+                      <p className="text-xs text-muted-foreground">Shown in its own group in the Receivables report.</p>
+                    </div>
+                    <Switch checked={form.is_padel_club} onCheckedChange={(v) => setForm({ ...form, is_padel_club: v })} />
+                  </div>
+                )}
                 <div className="flex items-center justify-between rounded-md border p-3">
                   <div>
                     <Label>Active</Label>
@@ -270,7 +284,10 @@ export default function AccountingPartiesPage() {
               <TableRow key={p.id}>
                 <TableCell className="font-mono text-xs">{p.code || "—"}</TableCell>
                 <TableCell className="font-medium">{p.name}</TableCell>
-                <TableCell>{getTypeBadge(p.party_type)}</TableCell>
+                <TableCell>
+                  {getTypeBadge(p.party_type)}
+                  {p.is_padel_club && <Badge variant="outline" className="ml-1 bg-indigo-100 text-indigo-800">Padel Club</Badge>}
+                </TableCell>
                 <TableCell className="text-xs">{p.contact_person || "—"}</TableCell>
                 <TableCell className="text-xs">{p.phone || "—"}</TableCell>
                 <TableCell className="text-xs">{p.ntn || "—"}</TableCell>
