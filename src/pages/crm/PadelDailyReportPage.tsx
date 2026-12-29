@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ChevronLeft, ChevronRight, Loader2, Printer, Share2 } from "lucide-react";
 import { addDays, format, parseISO } from "date-fns";
@@ -13,7 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { esc, printDocument } from "@/lib/printDocument";
 import { shareElementAsImage } from "@/lib/shareElementImage";
-import { buildOrders, daysBetween, PadelLine, PadelOrder, summarise } from "@/lib/padelReport";
+import { buildOrders, customerOrders, daysBetween, PadelLine, PadelOrder, summarise, totals } from "@/lib/padelReport";
 import { PIPELINE_STAGES, STAGE_LABEL, PadelCourt, PadelInteraction, fmtPKR } from "./aero/types";
 
 const TITLE = "Daily Padel Club Sales & Marketing Report";
@@ -272,7 +273,67 @@ function printReport(report: ReturnType<typeof buildReport>, date: string, remar
   );
 }
 
-function ReportTable({ section, limit }: { section: Section; limit?: number }) {
+/** The orders behind one customer row, with their padel lines. */
+function CustomerOrdersDialog({ customer, period, orders, prices, onClose }: {
+  customer: string;
+  period: string;
+  orders: PadelOrder[];
+  prices: boolean;
+  onClose: () => void;
+}) {
+  const total = totals(orders);
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{customer}</DialogTitle>
+          <DialogDescription>
+            {period} · {total.orders} {total.orders === 1 ? "order" : "orders"} · {dz(total.dozens)} dz{prices && ` · ${fmtPKR(total.amount)}`} · padel products only
+          </DialogDescription>
+        </DialogHeader>
+        {orders.map((o) => (
+          <div key={o.id} className="border rounded-md p-3 min-w-0">
+            <div className="flex flex-wrap justify-between gap-2 text-sm font-semibold">
+              <span>{o.number} · {format(parseISO(o.date), "d MMM yyyy")}</span>
+              <span className="text-muted-foreground font-normal">{label(o.status)}</span>
+            </div>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Product</TableHead>
+                    <TableHead className="text-right">Ordered dz</TableHead>
+                    <TableHead className="text-right">Sent dz</TableHead>
+                    {prices && <TableHead className="text-right">Rate / dz</TableHead>}
+                    {prices && <TableHead className="text-right">Amount</TableHead>}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {o.lines.map((l, i) => (
+                    <TableRow key={i}>
+                      <TableCell className="text-xs">{l.product}</TableCell>
+                      <TableCell className="text-xs text-right">{dz(l.dozens)}</TableCell>
+                      <TableCell className="text-xs text-right">{dz(l.sent)}</TableCell>
+                      {prices && <TableCell className="text-xs text-right">{l.dozens ? fmtPKR(l.amount / l.dozens) : "—"}</TableCell>}
+                      {prices && <TableCell className="text-xs text-right">{fmtPKR(l.amount)}</TableCell>}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        ))}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ReportTable({ section, limit, onRowClick }: {
+  section: Section;
+  limit?: number;
+  /** Makes rows clickable; receives the first cell of the row. */
+  onRowClick?: (first: string) => void;
+}) {
   const [all, setAll] = useState(false);
   const rows = limit && !all ? section.rows.slice(0, limit) : section.rows;
   const align = (i: number) => (section.right?.includes(i) ? "text-right" : "");
@@ -286,8 +347,12 @@ function ReportTable({ section, limit }: { section: Section; limit?: number }) {
           </TableHeader>
           <TableBody>
             {rows.map((r, n) => (
-              <TableRow key={n}>
-                {r.map((c, i) => <TableCell key={i} className={`text-xs ${align(i)}`}>{c}</TableCell>)}
+              <TableRow key={n} className={onRowClick ? "cursor-pointer" : ""} onClick={onRowClick && (() => onRowClick(r[0]))}>
+                {r.map((c, i) => (
+                  <TableCell key={i} className={`text-xs ${align(i)}`}>
+                    {onRowClick && i === 0 ? <button type="button" className="text-left text-primary hover:underline">{c}</button> : c}
+                  </TableCell>
+                ))}
               </TableRow>
             ))}
           </TableBody>
@@ -302,14 +367,14 @@ function ReportTable({ section, limit }: { section: Section; limit?: number }) {
   );
 }
 
-function SectionCard({ section, limit }: { section: Section; limit?: number }) {
+function SectionCard({ section, limit, onRowClick }: { section: Section; limit?: number; onRowClick?: (first: string) => void }) {
   return (
     <Card className="min-w-0">
       <CardHeader className="pb-2">
         <CardTitle className="text-base">{section.title}</CardTitle>
         {section.note && <p className="text-xs text-muted-foreground">{section.note}</p>}
       </CardHeader>
-      <CardContent><ReportTable section={section} limit={limit} /></CardContent>
+      <CardContent><ReportTable section={section} limit={limit} onRowClick={onRowClick} /></CardContent>
     </Card>
   );
 }
@@ -337,6 +402,7 @@ export default function PadelDailyReportPage() {
   const [remarksReady, setRemarksReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const reportRef = useRef<HTMLDivElement>(null);
+  const [opened, setOpened] = useState<{ customer: string; allTime: boolean } | null>(null);
   const canEdit = hasModulePermission("crm", "create") || hasModulePermission("crm", "edit");
 
   const load = useCallback(async () => {
@@ -465,10 +531,20 @@ export default function PadelDailyReportPage() {
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-            <SectionCard section={report.customers} limit={8} />
-            <SectionCard section={report.quiet} limit={8} />
+            <SectionCard section={report.customers} limit={8} onRowClick={(customer) => setOpened({ customer, allTime: false })} />
+            <SectionCard section={report.quiet} limit={8} onRowClick={(customer) => setOpened({ customer, allTime: true })} />
           </div>
         </div>
+      )}
+
+      {opened && data && (
+        <CustomerOrdersDialog
+          customer={opened.customer}
+          period={opened.allTime ? `All orders to ${shortDay(date)}` : `1–${shortDay(date)}`}
+          orders={customerOrders(data.orders, opened.customer, date, opened.allTime ? "" : `${date.slice(0, 7)}-01`)}
+          prices={prices}
+          onClose={() => setOpened(null)}
+        />
       )}
     </ERPLayout>
   );
