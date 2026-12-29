@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { format, parseISO, subDays } from "date-fns";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CheckCircle2, ChevronDown, ChevronRight, FileBarChart, Lock, Printer, RotateCcw, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, FileBarChart, Lock, Printer, RotateCcw, Star, Target, TrendingUp, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import { ERPLayout } from "@/components/layout/ERPLayout";
+import { MetricCard } from "@/components/shared/MetricCard";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ import {
   type DueKind,
   type ReportStatus,
   type RwFigures,
+  type RwInspectionTotals,
   type RwReport,
   type RwSettings,
 } from "@/hooks/useRwDailyReport";
@@ -34,6 +36,9 @@ const STATUS_META: Record<ReportStatus, { label: string; className: string }> = 
   rejected: { label: "Sent back", className: "bg-red-100 text-red-800" },
 };
 const DUE_LABEL: Record<DueKind, string> = { reminder: "Due", overdue: "Overdue", approval: "Approval overdue" };
+
+const achievement = (t: { target: number; done: number }) => (t.target > 0 ? Math.round((t.done / t.target) * 100) : 0);
+const achievementColor = (pct: number) => (pct < 50 ? "text-red-600" : pct < 80 ? "text-amber-600" : "text-green-700");
 
 const COLORS = { rejection: "#ef4444", wastage: "#f59e0b", leakage: "#6366f1" };
 const rs = (n: number | null | undefined) => `Rs. ${Math.round(Number(n || 0)).toLocaleString()}`;
@@ -351,6 +356,8 @@ function FiguresView({ f }: { f: RwFigures }) {
         </CardContent>
       </Card>
 
+      {f.inspections && <InspectionSection date={f.date} data={f.inspections} />}
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader className="pb-2"><CardTitle className="text-base">Last 7 days · total loss</CardTitle></CardHeader>
@@ -440,6 +447,78 @@ function FiguresView({ f }: { f: RwFigures }) {
         </>
       )}
     </>
+  );
+}
+
+/** QA inspection targets against inspections done on the report date. */
+function InspectionSection({ date, data }: { date: string; data: NonNullable<RwFigures["inspections"]> }) {
+  const [showAll, setShowAll] = useState(false);
+  const rows = showAll ? data.key_behind : data.key_behind.slice(0, 5);
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-base font-semibold">
+          QA inspections <span className="text-sm font-normal text-muted-foreground">· {format(parseISO(date), "dd MMM yyyy")} · all processes</span>
+        </h3>
+        <Link to="/qa/inspection-targets" className="text-sm text-primary hover:underline">Open target dashboard →</Link>
+      </div>
+      <InspectionKpis totals={data.all} />
+      <h3 className="flex items-center gap-2 text-base font-semibold">
+        <Star className="h-4 w-4 text-amber-500" /> Key processes
+      </h3>
+      <InspectionKpis totals={data.key} />
+      {data.key_behind.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="flex flex-wrap items-baseline justify-between gap-2 text-base">
+              Key processes behind target
+              <span className="text-xs font-normal text-muted-foreground">largest shortfall first · {rows.length} of {data.key_behind.length} shown</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Process</TableHead>
+                  <TableHead className="text-right">Target</TableHead>
+                  <TableHead className="text-right">Done</TableHead>
+                  <TableHead className="text-right">Pending</TableHead>
+                  <TableHead className="text-right">Achievement</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((p) => (
+                  <TableRow key={p.code}>
+                    <TableCell>{p.code} - {p.name}</TableCell>
+                    <TableCell className="text-right tabular-nums">{p.target}</TableCell>
+                    <TableCell className="text-right tabular-nums">{p.done}</TableCell>
+                    <TableCell className="text-right tabular-nums">{p.target - p.done}</TableCell>
+                    <TableCell className={cn("text-right tabular-nums", achievementColor(achievement(p)))}>{achievement(p)}%</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            {data.key_behind.length > 5 && (
+              <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={() => setShowAll(!showAll)}>
+                {showAll ? "Show top 5" : `Show all ${data.key_behind.length}`}
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function InspectionKpis({ totals }: { totals: RwInspectionTotals }) {
+  const pct = achievement(totals);
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <MetricCard title="Total Target" value={totals.target} description="inspections planned" icon={Target} iconColor="text-blue-500" />
+      <MetricCard title="Inspections Done" value={totals.done} description={`${Math.max(0, totals.target - totals.done)} pending`} icon={CheckCircle2} iconColor="text-green-500" />
+      <MetricCard title="Achievement %" value={<span className={totals.target > 0 ? achievementColor(pct) : undefined}>{pct}%</span>} description="done ÷ target" icon={TrendingUp} iconColor="text-purple-500" />
+      <MetricCard title="Processes Behind" value={totals.behind} description="below their target" icon={AlertTriangle} iconColor="text-amber-500" />
+    </div>
   );
 }
 
@@ -672,6 +751,12 @@ function printReport(dateStr: string, f: RwFigures, report: RwReport | null) {
           `<div class="section-title">${title} (Rs.)</div><table><thead><tr><th>Material</th><th class="num">${ql}</th><th class="num">Cost</th></tr></thead><tbody>` +
           f.top_materials![k].map((m) => `<tr><td>${esc(m.material)}</td><td class="num">${qty(m.qty)}</td><td class="num">${rs(m.cost)}</td></tr>`).join("") + `</tbody></table>`).join("")
     : "";
+  const inspRow = (name: string, t: RwInspectionTotals) =>
+    `<tr><td>${name}</td><td class="num">${t.target}</td><td class="num">${t.done}</td><td class="num">${achievement(t)}%</td><td class="num">${t.behind}</td></tr>`;
+  const inspHtml = f.inspections
+    ? `<div class="section-title">QA inspections</div><table><thead><tr><th>Processes</th><th class="num">Target</th><th class="num">Done</th><th class="num">Achievement</th><th class="num">Behind</th></tr></thead><tbody>` +
+      inspRow("All", f.inspections.all) + inspRow("Key", f.inspections.key) + `</tbody></table>`
+    : "";
   const remark = (title: string, text: string | undefined) =>
     `<div class="section-title">${esc(title)}</div><div style="white-space:pre-wrap;border:1px solid #ccc;border-radius:4px;padding:8px;min-height:36px">${esc(text) || '<span class="muted">No remark.</span>'}</div>`;
 
@@ -691,6 +776,7 @@ function printReport(dateStr: string, f: RwFigures, report: RwReport | null) {
         <td class="num bold">${rs(total)}</td></tr></tbody>
     </table>
     <div class="muted xs" style="margin-top:4px">${f.prev_day_total ? `Previous day ${rs(f.prev_day_total)}. ` : ""}${f.avg_prev_days ? `Average of earlier days this week ${rs(f.avg_prev_days)}.` : ""}</div>
+    ${inspHtml}
     <div class="section-title">By department</div>
     <table><thead><tr><th>Department</th><th class="num">Rejected qty</th><th class="num">Rejection</th><th class="num">Wastage</th><th class="num">Leakage</th><th class="num">Total</th><th class="num">Share</th></tr></thead>
       <tbody>${deptRows}</tbody></table>

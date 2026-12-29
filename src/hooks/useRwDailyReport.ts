@@ -12,6 +12,8 @@ export type DueKind = "reminder" | "overdue" | "approval";
 
 type Kind = { qty: number; cost: number; entries: number };
 
+export type RwInspectionTotals = { target: number; done: number; behind: number };
+
 /** The day's figures, as returned by rw_daily_report_figures (also frozen on submit). */
 export type RwFigures = {
   date: string;
@@ -43,6 +45,12 @@ export type RwFigures = {
     material: string; qty: number; cost: number; reasons: { reason: string; qty: number; cost: number }[];
   }[]>;
   reasons: { reason: string; kind: "rejection" | "wastage" | "leakage"; qty: number; cost: number; entries: number }[];
+  /** QA inspection targets against inspections done that day (absent in older snapshots). */
+  inspections?: {
+    all: RwInspectionTotals;
+    key: RwInspectionTotals;
+    key_behind: { code: string; name: string; target: number; done: number }[];
+  };
   materials: { material: string; kind: string; qty: number; cost: number }[];
 };
 
@@ -145,9 +153,9 @@ export function useRwDailyReport(dateStr: string) {
 
   const locked = report.data?.status === "submitted" || report.data?.status === "approved";
   const snap = locked ? report.data?.snapshot ?? null : null;
-  // Snapshots saved before the grade and top-material sections existed lack them. Entries are locked once a day is
-  // submitted, so those sections are filled from the live figures (the rest of the report stays frozen).
-  const snapIsOld = !!snap && (!snap.top_materials || !snap.grades);
+  // Snapshots saved before the grade, top-material and inspection sections existed lack them. Those sections are
+  // filled from the live figures (the rest of the report stays frozen).
+  const snapIsOld = !!snap && (!snap.top_materials || !snap.grades || !snap.inspections);
 
   // Live figures while the report is open; the frozen snapshot once it is submitted.
   const live = useQuery<RwFigures>({
@@ -161,7 +169,7 @@ export function useRwDailyReport(dateStr: string) {
   });
   const figures: RwFigures | null = snap
     ? snapIsOld && live.data
-      ? { ...snap, grades: snap.grades ?? live.data.grades, top_materials: snap.top_materials ?? live.data.top_materials }
+      ? { ...snap, grades: snap.grades ?? live.data.grades, top_materials: snap.top_materials ?? live.data.top_materials, inspections: snap.inspections ?? live.data.inspections }
       : snap
     : live.data ?? null;
 

@@ -3,7 +3,7 @@ import { LucideIcon, TrendingUp, TrendingDown } from "lucide-react";
 
 interface MetricCardProps {
   title: string;
-  value: string | number;
+  value: React.ReactNode;
   icon: LucideIcon;
   trend?: {
     value: number;
