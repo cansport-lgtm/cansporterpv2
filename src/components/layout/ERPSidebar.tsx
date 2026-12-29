@@ -713,6 +713,7 @@ const navigationItems: NavItem[] = [
       { title: "Reactivation", href: "/crm/reactivation" },
       { title: "Aero Padel Courts", href: "/crm/aero-courts" },
       { title: "Aero Courts Insights", href: "/crm/aero-courts/insights" },
+      { title: "Daily Padel Report", href: "/crm/padel-daily-report" },
       { title: "Sample Items", href: "/crm/sample-items" },
       { title: "Sample Inventory", href: "/crm/sample-inventory" },
       { title: "Sample Requests", href: "/crm/sample-requests" },

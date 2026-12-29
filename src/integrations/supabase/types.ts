@@ -2283,6 +2283,27 @@ export type Database = {
         }
         Relationships: []
       }
+      crm_padel_daily_remarks: {
+        Row: {
+          remarks: string
+          report_date: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          remarks?: string
+          report_date: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          remarks?: string
+          report_date?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       crm_daily_summaries: {
         Row: {
           accomplishments: string | null
