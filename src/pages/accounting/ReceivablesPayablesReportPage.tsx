@@ -26,6 +26,7 @@ type PartyRow = {
   name: string;
   party_type: string | null;
   total: number;
+  is_padel_club: boolean;
 } & Bucket;
 
 function fmtAmt(n: number): string {
@@ -124,6 +125,94 @@ function ageParty(lines: any[], asOfDate: string, isAR: boolean): Bucket & { tot
   return out;
 }
 
+function sumRows(rows: PartyRow[]): Bucket & { total: number } {
+  return rows.reduce(
+    (s, r) => ({
+      b0_30: s.b0_30 + r.b0_30,
+      b31_60: s.b31_60 + r.b31_60,
+      b61_90: s.b61_90 + r.b61_90,
+      b90p: s.b90p + r.b90p,
+      total: s.total + r.total,
+    }),
+    { b0_30: 0, b31_60: 0, b61_90: 0, b90p: 0, total: 0 },
+  );
+}
+
+function TotalRow({ label, rows }: { label: string; rows: PartyRow[] }) {
+  const t = sumRows(rows);
+  return (
+    <TableRow className="bg-muted/40 font-semibold">
+      <TableCell>{label}</TableCell>
+      <TableCell className="text-right">Rs. {t.b0_30.toLocaleString()}</TableCell>
+      <TableCell className="text-right">Rs. {t.b31_60.toLocaleString()}</TableCell>
+      <TableCell className="text-right">Rs. {t.b61_90.toLocaleString()}</TableCell>
+      <TableCell className="text-right">Rs. {t.b90p.toLocaleString()}</TableCell>
+      <TableCell className="text-right">{fmtAmt(t.total)}</TableCell>
+    </TableRow>
+  );
+}
+
+function ReceivablesTable({
+  title, partyLabel, headerClass, totalLabel, emptyText, rows, creditLimits,
+}: {
+  title: string;
+  partyLabel: string;
+  headerClass: string;
+  totalLabel: string;
+  emptyText: string;
+  rows: PartyRow[];
+  creditLimits: Record<string, number> | undefined;
+}) {
+  return (
+    <div className="border rounded-lg">
+      <div className={`px-4 py-3 border-b font-semibold text-sm flex items-center justify-between ${headerClass}`}>
+        <span>{title}</span>
+        <span className="text-xs text-muted-foreground">click name → ledger</span>
+      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{partyLabel}</TableHead>
+            <TableHead className="text-right">0-30</TableHead>
+            <TableHead className="text-right">31-60</TableHead>
+            <TableHead className="text-right">61-90</TableHead>
+            <TableHead className="text-right">90+</TableHead>
+            <TableHead className="text-right">Total</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {!rows.length && (
+            <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">{emptyText}</TableCell></TableRow>
+          )}
+          {rows.map((r) => (
+            <TableRow key={r.party_id}>
+              <TableCell className="text-sm">
+                <Link to={`/accounting/party-ledger?type=customer&party=${r.party_id}`} className="text-primary hover:underline">{r.name}</Link>
+                {r.total < 0 && (
+                  <Badge variant="outline" className="ml-2 bg-blue-100 text-blue-800" title="Customer has paid more than invoiced — credit balance">
+                    Advance
+                  </Badge>
+                )}
+                {creditLimits?.[r.party_id] != null && r.total > creditLimits[r.party_id] && (
+                  <Badge variant="outline" className="ml-2 bg-red-100 text-red-800" title={`Credit limit Rs. ${creditLimits[r.party_id].toLocaleString()}`}>
+                    Over limit
+                  </Badge>
+                )}
+              </TableCell>
+              <TableCell className="text-right text-xs">{r.b0_30 ? `Rs. ${r.b0_30.toLocaleString()}` : "—"}</TableCell>
+              <TableCell className="text-right text-xs">{r.b31_60 ? `Rs. ${r.b31_60.toLocaleString()}` : "—"}</TableCell>
+              <TableCell className="text-right text-xs">{r.b61_90 ? `Rs. ${r.b61_90.toLocaleString()}` : "—"}</TableCell>
+              <TableCell className="text-right text-xs text-red-600">{r.b90p ? `Rs. ${r.b90p.toLocaleString()}` : "—"}</TableCell>
+              <TableCell className={`text-right text-sm font-medium ${r.total < 0 ? "text-blue-600" : ""}`}>{fmtAmt(r.total)}</TableCell>
+            </TableRow>
+          ))}
+          {rows.length > 0 && <TotalRow label={totalLabel} rows={rows} />}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
 export default function ReceivablesPayablesReportPage() {
   const [asOf, setAsOf] = useState(format(new Date(), "yyyy-MM-dd"));
 
@@ -167,7 +256,7 @@ export default function ReceivablesPayablesReportPage() {
       const data = await fetchAllRows((from, to) =>
         sb
           .from("accounting_voucher_lines")
-          .select("party_id, debit_amount, credit_amount, voucher:accounting_vouchers!inner(voucher_date), party:accounting_parties(name, party_type)")
+          .select("party_id, debit_amount, credit_amount, voucher:accounting_vouchers!inner(voucher_date), party:accounting_parties(name, party_type, is_padel_club)")
           .eq("account_id", defaults.ar)
           .not("party_id", "is", null)
           .lte("voucher.voucher_date", asOf)
@@ -198,11 +287,11 @@ export default function ReceivablesPayablesReportPage() {
 
   const groupByParty = (lines: any[], isAR: boolean): PartyRow[] => {
     const byParty: Record<string, any[]> = {};
-    const names: Record<string, { name: string; party_type: string | null }> = {};
+    const names: Record<string, { name: string; party_type: string | null; is_padel_club: boolean }> = {};
     (lines || []).forEach((l: any) => {
       if (!l.party_id) return;
       (byParty[l.party_id] ||= []).push(l);
-      if (l.party) names[l.party_id] = { name: l.party.name, party_type: l.party.party_type ?? null };
+      if (l.party) names[l.party_id] = { name: l.party.name, party_type: l.party.party_type ?? null, is_padel_club: !!l.party.is_padel_club };
     });
     const rows: PartyRow[] = [];
     Object.entries(byParty).forEach(([pid, ls]) => {
@@ -212,6 +301,7 @@ export default function ReceivablesPayablesReportPage() {
         party_id: pid,
         name: names[pid]?.name || "—",
         party_type: names[pid]?.party_type ?? null,
+        is_padel_club: !!names[pid]?.is_padel_club,
         ...agg,
       });
     });
@@ -224,20 +314,34 @@ export default function ReceivablesPayablesReportPage() {
   const arTotal = arRows.reduce((s, r) => s + r.total, 0);
   const apTotal = apRows.reduce((s, r) => s + r.total, 0);
   const net = arTotal - apTotal;
+  const tradeRows = arRows.filter((r) => !r.is_padel_club);
+  const padelRows = arRows.filter((r) => r.is_padel_club);
 
   const handleExport = () => {
     const sheets: { name: string; rows: any[] }[] = [];
+    const arSheetRow = (group: string, name: string, r: Bucket & { total: number }, status: string) => ({
+      Group: group,
+      Customer: name,
+      "0-30": r.b0_30,
+      "31-60": r.b31_60,
+      "61-90": r.b61_90,
+      "90+": r.b90p,
+      Total: r.total,
+      Status: status,
+    });
+    const arGroup = (group: string, rows: PartyRow[]) => [
+      ...rows.map((r) => arSheetRow(group, r.name, r, r.total < 0 ? "Advance" : "Outstanding")),
+      arSheetRow(group, `Subtotal - ${group}`, sumRows(rows), ""),
+    ];
     sheets.push({
       name: "Receivables",
-      rows: arRows.map((r) => ({
-        Customer: r.name,
-        "0-30": r.b0_30,
-        "31-60": r.b31_60,
-        "61-90": r.b61_90,
-        "90+": r.b90p,
-        Total: r.total,
-        Status: r.total < 0 ? "Advance" : "Outstanding",
-      })),
+      rows: padelRows.length
+        ? [
+            ...arGroup("Customers", tradeRows),
+            ...arGroup("Padel Clubs", padelRows),
+            arSheetRow("", "GRAND TOTAL", sumRows(arRows), ""),
+          ]
+        : arRows.map((r) => arSheetRow("Customers", r.name, r, r.total < 0 ? "Advance" : "Outstanding")),
     });
     sheets.push({
       name: "Payables",
@@ -255,6 +359,8 @@ export default function ReceivablesPayablesReportPage() {
       name: "Summary",
       rows: [
         { Label: "Total Receivables", Amount: arTotal },
+        { Label: "Receivables - Customers", Amount: sumRows(tradeRows).total },
+        { Label: "Receivables - Padel Clubs", Amount: sumRows(padelRows).total },
         { Label: "Total Payables", Amount: apTotal },
         { Label: "Net (AR - AP)", Amount: net },
       ],
@@ -322,62 +428,67 @@ export default function ReceivablesPayablesReportPage() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+      {padelRows.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+          <Card>
+            <CardContent className="p-4">
+              <div className="text-xs text-muted-foreground">Receivables: Customers</div>
+              <div className="text-xl font-semibold text-green-600">{fmtAmt(sumRows(tradeRows).total)}</div>
+              <div className="text-xs text-muted-foreground">{tradeRows.length} customer{tradeRows.length === 1 ? "" : "s"}</div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="text-xs text-muted-foreground">Receivables: Padel Clubs (Company Direct)</div>
+              <div className="text-xl font-semibold text-blue-600">{fmtAmt(sumRows(padelRows).total)}</div>
+              <div className="text-xs text-muted-foreground">{padelRows.length} club{padelRows.length === 1 ? "" : "s"}</div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
         {/* Receivables */}
-        <div className="border rounded-lg">
-          <div className="px-4 py-3 border-b bg-green-50 dark:bg-green-950/20 font-semibold text-sm flex items-center justify-between">
-            <span>RECEIVABLES (Customers)</span>
-            <span className="text-xs text-muted-foreground">click name → ledger</span>
-          </div>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Customer</TableHead>
-                <TableHead className="text-right">0-30</TableHead>
-                <TableHead className="text-right">31-60</TableHead>
-                <TableHead className="text-right">61-90</TableHead>
-                <TableHead className="text-right">90+</TableHead>
-                <TableHead className="text-right">Total</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {!arRows.length && (
-                <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">No customer balances as of {asOf}</TableCell></TableRow>
-              )}
-              {arRows.map((r) => (
-                <TableRow key={r.party_id}>
-                  <TableCell className="text-sm">
-                    <Link to={`/accounting/party-ledger?type=customer&party=${r.party_id}`} className="text-primary hover:underline">{r.name}</Link>
-                    {r.total < 0 && (
-                      <Badge variant="outline" className="ml-2 bg-blue-100 text-blue-800" title="Customer has paid more than invoiced — credit balance">
-                        Advance
-                      </Badge>
-                    )}
-                    {creditLimits?.[r.party_id] != null && r.total > creditLimits[r.party_id] && (
-                      <Badge variant="outline" className="ml-2 bg-red-100 text-red-800" title={`Credit limit Rs. ${creditLimits[r.party_id].toLocaleString()}`}>
-                        Over limit
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right text-xs">{r.b0_30 ? `Rs. ${r.b0_30.toLocaleString()}` : "—"}</TableCell>
-                  <TableCell className="text-right text-xs">{r.b31_60 ? `Rs. ${r.b31_60.toLocaleString()}` : "—"}</TableCell>
-                  <TableCell className="text-right text-xs">{r.b61_90 ? `Rs. ${r.b61_90.toLocaleString()}` : "—"}</TableCell>
-                  <TableCell className="text-right text-xs text-red-600">{r.b90p ? `Rs. ${r.b90p.toLocaleString()}` : "—"}</TableCell>
-                  <TableCell className={`text-right text-sm font-medium ${r.total < 0 ? "text-blue-600" : ""}`}>{fmtAmt(r.total)}</TableCell>
-                </TableRow>
-              ))}
-              {arRows.length > 0 && (
-                <TableRow className="bg-muted/40 font-semibold">
-                  <TableCell>Total</TableCell>
-                  <TableCell className="text-right">Rs. {arRows.reduce((s, r) => s + r.b0_30, 0).toLocaleString()}</TableCell>
-                  <TableCell className="text-right">Rs. {arRows.reduce((s, r) => s + r.b31_60, 0).toLocaleString()}</TableCell>
-                  <TableCell className="text-right">Rs. {arRows.reduce((s, r) => s + r.b61_90, 0).toLocaleString()}</TableCell>
-                  <TableCell className="text-right">Rs. {arRows.reduce((s, r) => s + r.b90p, 0).toLocaleString()}</TableCell>
-                  <TableCell className="text-right">{fmtAmt(arTotal)}</TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
+        <div className="space-y-4">
+          <ReceivablesTable
+            title="RECEIVABLES (Customers)"
+            partyLabel="Customer"
+            headerClass="bg-green-50 dark:bg-green-950/20"
+            totalLabel={padelRows.length ? "Subtotal – Customers" : "Total"}
+            emptyText={`No customer balances as of ${asOf}`}
+            rows={tradeRows}
+            creditLimits={creditLimits}
+          />
+          {padelRows.length > 0 && (
+            <>
+              <ReceivablesTable
+                title="PADEL CLUBS (Company Direct)"
+                partyLabel="Padel club"
+                headerClass="bg-blue-50 dark:bg-blue-950/20"
+                totalLabel="Subtotal – Padel Clubs"
+                emptyText=""
+                rows={padelRows}
+                creditLimits={creditLimits}
+              />
+              <div className="border rounded-lg">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead />
+                      <TableHead className="text-right">0-30</TableHead>
+                      <TableHead className="text-right">31-60</TableHead>
+                      <TableHead className="text-right">61-90</TableHead>
+                      <TableHead className="text-right">90+</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TotalRow label="GRAND TOTAL RECEIVABLES" rows={arRows} />
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Payables */}

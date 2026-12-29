@@ -282,6 +282,7 @@ export type Database = {
           email: string | null
           id: string
           is_active: boolean | null
+          is_padel_club: boolean
           name: string
           ntn: string | null
           party_type: Database["public"]["Enums"]["accounting_party_type"]
@@ -298,6 +299,7 @@ export type Database = {
           email?: string | null
           id?: string
           is_active?: boolean | null
+          is_padel_club?: boolean
           name: string
           ntn?: string | null
           party_type: Database["public"]["Enums"]["accounting_party_type"]
@@ -314,6 +316,7 @@ export type Database = {
           email?: string | null
           id?: string
           is_active?: boolean | null
+          is_padel_club?: boolean
           name?: string
           ntn?: string | null
           party_type?: Database["public"]["Enums"]["accounting_party_type"]
@@ -2277,6 +2280,27 @@ export type Database = {
           updated_at?: string
           user_id?: string
           user_name?: string | null
+        }
+        Relationships: []
+      }
+      crm_padel_daily_remarks: {
+        Row: {
+          remarks: string
+          report_date: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          remarks?: string
+          report_date: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          remarks?: string
+          report_date?: string
+          updated_at?: string
+          updated_by?: string | null
         }
         Relationships: []
       }

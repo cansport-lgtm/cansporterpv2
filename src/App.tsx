@@ -398,6 +398,7 @@ import AeroCourtsInsightsPage from "./pages/crm/aero/AeroCourtsInsightsPage";
 import CRMSampleItemsMasterPage from "./pages/crm/CRMSampleItemsMasterPage";
 import CRMSampleInventoryPage from "./pages/crm/CRMSampleInventoryPage";
 import CRMSampleRequestsPage from "./pages/crm/CRMSampleRequestsPage";
+import PadelDailyReportPage from "./pages/crm/PadelDailyReportPage";
 // Marketing pages
 import MarketingDashboard from "./pages/marketing/MarketingDashboard";
 import MarketingCampaignsPage from "./pages/marketing/MarketingCampaignsPage";
@@ -1193,6 +1194,7 @@ const App = () => (
             <Route path="/crm/sample-items" element={<ProtectedRoute requiredModule="crm"><CRMSampleItemsMasterPage /></ProtectedRoute>} />
             <Route path="/crm/sample-inventory" element={<ProtectedRoute requiredModule="crm"><CRMSampleInventoryPage /></ProtectedRoute>} />
             <Route path="/crm/sample-requests" element={<ProtectedRoute requiredModule="crm"><CRMSampleRequestsPage /></ProtectedRoute>} />
+            <Route path="/crm/padel-daily-report" element={<ProtectedRoute requiredModule="crm"><PadelDailyReportPage /></ProtectedRoute>} />
             <Route path="/crm/*" element={<ProtectedRoute><ComingSoon title="CRM" /></ProtectedRoute>} />
 
             {/* Marketing module */}

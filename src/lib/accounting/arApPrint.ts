@@ -10,6 +10,7 @@ export interface ArApPrintRow {
   b61_90: number;
   b90p: number;
   total: number;
+  is_padel_club?: boolean;
 }
 
 export type ArApPrintScope = "receivables" | "payables" | "both";
@@ -26,7 +27,7 @@ function sum(rows: ArApPrintRow[], key: "b0_30" | "b31_60" | "b61_90" | "b90p" |
   return rows.reduce((s, r) => s + r[key], 0);
 }
 
-function section(heading: string, partyLabel: string, rows: ArApPrintRow[]): string {
+function section(heading: string, partyLabel: string, rows: ArApPrintRow[], totalLabel = "TOTAL"): string {
   const body = rows
     .map(
       (r, i) => `<tr>
@@ -51,11 +52,33 @@ function section(heading: string, partyLabel: string, rows: ArApPrintRow[]): str
       <tbody>${body || `<tr><td colspan="7" class="muted">No balances.</td></tr>`}</tbody>
       <tfoot>
         <tr>
-          <td></td><td>TOTAL</td>
+          <td></td><td>${totalLabel}</td>
           ${cell(sum(rows, "b0_30"))}${cell(sum(rows, "b31_60"))}${cell(sum(rows, "b61_90"))}${cell(sum(rows, "b90p"))}
           <td class="num">${amt(sum(rows, "total"))}</td>
         </tr>
       </tfoot>
+    </table>`;
+}
+
+// Padel clubs are company-direct accounts, listed and totalled on their own.
+function receivables(rows: ArApPrintRow[]): string {
+  const padel = rows.filter((r) => r.is_padel_club);
+  if (!padel.length) return section("Receivables (Customers)", "Customer", rows);
+  const trade = rows.filter((r) => !r.is_padel_club);
+  return `
+    ${section("Receivables (Customers)", "Customer", trade, "SUBTOTAL - CUSTOMERS")}
+    ${section("Padel Clubs (Company Direct)", "Padel club", padel, "SUBTOTAL - PADEL CLUBS")}
+    <table class="aging">
+      <thead>
+        <tr><th></th><th class="num">0-30</th><th class="num">31-60</th><th class="num">61-90</th><th class="num">90+</th><th class="num">Total (Rs.)</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="bold">GRAND TOTAL RECEIVABLES</td>
+          ${cell(sum(rows, "b0_30"))}${cell(sum(rows, "b31_60"))}${cell(sum(rows, "b61_90"))}${cell(sum(rows, "b90p"))}
+          <td class="num bold">${amt(sum(rows, "total"))}</td>
+        </tr>
+      </tbody>
     </table>`;
 }
 
@@ -101,7 +124,7 @@ export function printArApReport(
         </div>
       </div>
       <div class="grid2">${summary}</div>
-      ${scope !== "payables" ? section("Receivables (Customers)", "Customer", arRows) : ""}
+      ${scope !== "payables" ? receivables(arRows) : ""}
       ${scope !== "receivables" ? section("Payables (Vendors)", "Vendor", apRows) : ""}
     </div>`;
 
