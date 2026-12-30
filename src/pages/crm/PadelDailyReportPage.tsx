@@ -9,12 +9,14 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ChevronLeft, ChevronRight, Loader2, Printer, Share2 } from "lucide-react";
 import { addDays, format, parseISO } from "date-fns";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { esc, printDocument } from "@/lib/printDocument";
 import { shareElementAsImage } from "@/lib/shareElementImage";
 import { buildOrders, customerOrders, daysBetween, PadelLine, PadelOrder, summarise, totals } from "@/lib/padelReport";
+import { isFrozen, PadelApprovalPanel, statusText, usePadelReportRecord } from "@/components/crm/PadelApprovalPanel";
 import { PIPELINE_STAGES, STAGE_LABEL, PadelCourt, PadelInteraction, fmtPKR } from "./aero/types";
 
 const TITLE = "Daily Padel Club Sales & Marketing Report";
@@ -242,7 +244,13 @@ function buildReport(data: ReportData, date: string, prices: boolean) {
   };
 }
 
-function printReport(report: ReturnType<typeof buildReport>, date: string, remarks: string) {
+/** What is frozen on submit: the report with and without the amounts. */
+function buildSnapshot(data: ReportData, date: string) {
+  return { full: buildReport(data, date, true), noPrices: buildReport(data, date, false) };
+}
+type Snapshot = ReturnType<typeof buildSnapshot>;
+
+function printReport(report: ReturnType<typeof buildReport>, date: string, remarks: string, status: string) {
   const table = (s: Section) => {
     const cls = (i: number) => (s.right?.includes(i) ? ' class="num"' : "");
     const body = s.rows.length
@@ -258,6 +266,7 @@ function printReport(report: ReturnType<typeof buildReport>, date: string, remar
     `${TITLE} ${date}`,
     `<div class="wrap">
       <div class="head"><h1>${esc(TITLE)}</h1><div class="right">${esc(format(parseISO(date), "EEEE, d MMMM yyyy"))}</div></div>
+      <div class="muted xs">${esc(status)}</div>
       ${summary(report.kpis)}
       ${table(report.orders)}${table(report.current)}${table(report.drafts)}
       <div class="section-title">Padel court tracker</div>
@@ -394,7 +403,13 @@ function Tiles({ items }: { items: { label: string; value: number }[] }) {
 
 export default function PadelDailyReportPage() {
   const { user, canViewPrices, hasModulePermission } = useAuth();
-  const [date, setDate] = useState(() => format(new Date(), "yyyy-MM-dd"));
+  // ?date= comes from notifications and the submission status card.
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("date");
+  const date = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : format(new Date(), "yyyy-MM-dd");
+  const setDate = (d: string) => setParams({ date: d }, { replace: true });
+  const { record, history, failed: recordFailed, reload } = usePadelReportRecord<Snapshot>(date);
+  const frozen = isFrozen(record?.status);
   const [data, setData] = useState<ReportData | null>(null);
   const [failed, setFailed] = useState(false);
   const [remarks, setRemarks] = useState("");
@@ -403,7 +418,7 @@ export default function PadelDailyReportPage() {
   const [saving, setSaving] = useState(false);
   const reportRef = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState<{ customer: string; allTime: boolean } | null>(null);
-  const canEdit = hasModulePermission("crm", "create") || hasModulePermission("crm", "edit");
+  const canEdit = (hasModulePermission("crm", "create") || hasModulePermission("crm", "edit")) && record !== undefined && !frozen;
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -430,10 +445,13 @@ export default function PadelDailyReportPage() {
         setRemarksReady(true);
       });
     return () => { stale = true; };
-  }, [date]);
+  }, [date, record?.status]);
 
   const prices = canViewPrices();
-  const report = useMemo(() => (data ? buildReport(data, date, prices) : null), [data, date, prices]);
+  const live = useMemo(() => (data ? buildReport(data, date, prices) : null), [data, date, prices]);
+  // A submitted or approved report shows the figures as they were submitted.
+  const stored = frozen ? record?.snapshot?.[prices ? "full" : "noPrices"] : undefined;
+  const report = record === undefined ? null : stored ?? live;
 
   const saveRemarks = async () => {
     setSaving(true);
@@ -459,6 +477,12 @@ export default function PadelDailyReportPage() {
     }
   };
 
+  const freshSnapshot = async () => {
+    const fresh = await loadReportData();
+    setData(fresh);
+    return buildSnapshot(fresh, date);
+  };
+
   const step = (n: number) => setDate(format(addDays(parseISO(date), n), "yyyy-MM-dd"));
 
   return (
@@ -467,21 +491,29 @@ export default function PadelDailyReportPage() {
         <Button variant="outline" size="icon" aria-label="Previous day" onClick={() => step(-1)}><ChevronLeft className="h-4 w-4" /></Button>
         <Input type="date" className="w-40" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
         <Button variant="outline" size="icon" aria-label="Next day" onClick={() => step(1)}><ChevronRight className="h-4 w-4" /></Button>
-        <Button variant="outline" disabled={!report} onClick={() => report && printReport(report, date, remarks)}>
+        <Button variant="outline" disabled={!report} onClick={() => report && printReport(report, date, remarks, statusText(record ?? null))}>
           <Printer className="h-4 w-4 mr-1" />Print / PDF
         </Button>
         <Button variant="outline" disabled={!report} onClick={share}><Share2 className="h-4 w-4 mr-1" />Share</Button>
       </PageHeader>
 
-      {failed ? (
+      {failed || recordFailed ? (
         <Card><CardContent className="p-6 text-center space-y-3">
           <p className="text-sm">The report could not be loaded.</p>
-          <Button onClick={load}>Try again</Button>
+          <Button onClick={() => { load(); reload(); }}>Try again</Button>
         </CardContent></Card>
       ) : !report ? (
         <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
       ) : (
         <div ref={reportRef} key={date} className="space-y-3">
+          <PadelApprovalPanel
+            date={date}
+            record={record ?? null}
+            history={history}
+            remarks={remarks}
+            buildSnapshot={freshSnapshot}
+            onChanged={reload}
+          />
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             {report.kpis.map((k) => (
               <Card key={k.label}><CardContent className="p-3">
@@ -540,7 +572,7 @@ export default function PadelDailyReportPage() {
       {opened && data && (
         <CustomerOrdersDialog
           customer={opened.customer}
-          period={opened.allTime ? `All orders to ${shortDay(date)}` : `1–${shortDay(date)}`}
+          period={(opened.allTime ? `All orders to ${shortDay(date)}` : `1–${shortDay(date)}`) + (frozen ? " (current figures, not as submitted)" : "")}
           orders={customerOrders(data.orders, opened.customer, date, opened.allTime ? "" : `${date.slice(0, 7)}-01`)}
           prices={prices}
           onClose={() => setOpened(null)}
