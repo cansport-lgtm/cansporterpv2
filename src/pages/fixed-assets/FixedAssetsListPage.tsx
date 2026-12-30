@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { Plus as PlusIcon } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -45,6 +46,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Pencil, Trash2, Eye, Search } from "lucide-react";
 import { toast } from "sonner";
+import type { Tables } from "@/integrations/supabase/types";
 import { format } from "date-fns";
 
 type AssetCategory = "office_assets" | "production_machinery" | "molds_dies" | "machine_spare_parts";
@@ -108,6 +110,29 @@ const getStatusVariant = (status: AssetStatus) => {
   }
 };
 
+// Header totals are stored, so recount them after removing lines
+const refreshReconciliationTotals = async (reconciliationIds: string[]) => {
+  for (const reconciliationId of reconciliationIds) {
+    const { data, error } = await supabase
+      .from("asset_reconciliation_items")
+      .select("physical_status")
+      .eq("reconciliation_id", reconciliationId);
+    if (error) {
+      toast.error(`Reconciliation totals not updated: ${error.message}`);
+      continue;
+    }
+    const { error: updateError } = await supabase
+      .from("asset_reconciliations")
+      .update({
+        total_assets: data.length,
+        verified_count: data.filter((i) => i.physical_status !== "not_verified").length,
+        discrepancy_count: data.filter((i) => ["missing", "damaged", "location_mismatch"].includes(i.physical_status)).length,
+      })
+      .eq("id", reconciliationId);
+    if (updateError) toast.error(`Reconciliation totals not updated: ${updateError.message}`);
+  }
+};
+
 const defaultFormData = {
   asset_code: "",
   name: "",
@@ -140,6 +165,22 @@ export default function FixedAssetsListPage() {
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [responsiblePersonFilter, setResponsiblePersonFilter] = useState<string>("all");
+  const { hasRole } = useAuth();
+  const isSuperAdmin = hasRole("super_admin");
+
+  // Reconciliation lines a super admin delete would take with it
+  const { data: reconciliationLineCount = 0 } = useQuery({
+    queryKey: ["asset-reconciliation-line-count", selectedAsset?.id],
+    enabled: isSuperAdmin && isDeleteDialogOpen && !!selectedAsset,
+    queryFn: async () => {
+      const { count, error } = await supabase
+        .from("asset_reconciliation_items")
+        .select("id", { count: "exact", head: true })
+        .eq("asset_id", selectedAsset!.id);
+      if (error) throw error;
+      return count ?? 0;
+    },
+  });
 
   // Fetch assets
   const { data: assets = [], isLoading } = useQuery({
@@ -275,7 +316,21 @@ export default function FixedAssetsListPage() {
   // Delete mutation
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
+      // Super admin may delete an asset that was reconciled: its lines go first.
+      let removed: Tables<"asset_reconciliation_items">[] = [];
+      if (isSuperAdmin) {
+        const res = await supabase.from("asset_reconciliation_items").delete().eq("asset_id", id).select("*");
+        if (res.error) throw res.error;
+        removed = res.data ?? [];
+      }
       const { error } = await supabase.from("fixed_assets").delete().eq("id", id);
+      if (error && removed.length) {
+        // The asset is still there, so put its reconciliation lines back
+        const restore = await supabase.from("asset_reconciliation_items").insert(removed);
+        if (restore.error) {
+          throw new Error(`Delete failed and reconciliation lines could not be restored: ${restore.error.message}`);
+        }
+      }
       if (error?.code === "23503") {
         // Still referenced elsewhere (reconciliation, gate pass, facilities movement)
         const usedIn = error.message.includes("asset_reconciliation_items")
@@ -286,9 +341,12 @@ export default function FixedAssetsListPage() {
         );
       }
       if (error) throw error;
+      await refreshReconciliationTotals([...new Set(removed.map((r) => r.reconciliation_id))]);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["fixed-assets"] });
+      queryClient.invalidateQueries({ queryKey: ["asset-reconciliations"] });
+      queryClient.invalidateQueries({ queryKey: ["asset-reconciliation-items"] });
       toast.success("Asset deleted successfully");
       setIsDeleteDialogOpen(false);
       setSelectedAsset(null);
@@ -853,6 +911,11 @@ export default function FixedAssetsListPage() {
               <AlertDialogTitle>Delete Asset</AlertDialogTitle>
               <AlertDialogDescription>
                 Are you sure you want to delete "{selectedAsset?.name}"? This action cannot be undone.
+                {reconciliationLineCount > 0 && (
+                  <span className="block mt-2 font-medium text-destructive">
+                    It will also be permanently removed from {reconciliationLineCount} physical reconciliation record(s).
+                  </span>
+                )}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
