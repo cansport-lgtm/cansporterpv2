@@ -14,12 +14,16 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import {
   Plus, Phone, MessageCircle, MapPin, BarChart3, LayoutGrid, List as ListIcon,
-  CalendarPlus, Star, RefreshCw,
+  CalendarPlus, Star, RefreshCw, Trash2,
 } from "lucide-react";
 import {
   PIPELINE_STAGES, STAGE_LABEL, STAGE_COLOR,
@@ -36,6 +40,7 @@ const todayISO = () => new Date().toISOString().slice(0, 10);
 export default function AeroCourtsKanbanPage() {
   const { user, hasRole } = useAuth();
   const isAdmin = hasRole("super_admin") || hasRole("admin");
+  const isSuperAdmin = hasRole("super_admin");
 
   const [courts, setCourts] = useState<PadelCourt[]>([]);
   const [interactions, setInteractions] = useState<PadelInteraction[]>([]);
@@ -162,6 +167,16 @@ export default function AeroCourtsKanbanPage() {
     if (e2) toast.error(`Interaction log failed: ${e2.message}`);
     toast.success(`Moved to ${STAGE_LABEL[newStage]}`);
     setStageChange(null);
+    load();
+  };
+
+  const deleteCourt = async (court: PadelCourt) => {
+    if (!isSuperAdmin) return;
+    // Interactions, demos and agreements are removed by ON DELETE CASCADE.
+    const { error } = await supabase.from("padel_courts").delete().eq("id", court.id);
+    if (error) { toast.error(`Delete failed: ${error.message}`); return; }
+    toast.success(`Deleted ${court.venue_name}`);
+    setDrawerCourt(null);
     load();
   };
 
@@ -343,6 +358,7 @@ export default function AeroCourtsKanbanPage() {
         salesOrders={salesOrders}
         customers={customers}
         isAdmin={isAdmin}
+        onDelete={isSuperAdmin ? deleteCourt : undefined}
         userId={user?.id ?? null}
         onClose={() => setDrawerCourt(null)}
         onScheduleDemo={() => demoSchedOpen ? null : setDemoSchedOpen(drawerCourt)}
@@ -692,7 +708,7 @@ function AgreementDialog({ court, customers, onClose, onSaved, userId }: {
 /* ---------- Drawer ---------- */
 function CourtDrawer({
   court, interactions, demos, agreements, salesOrders, customers, isAdmin, userId,
-  onClose, onScheduleDemo, onCompleteDemo, onCreateAgreement, onChanged,
+  onClose, onScheduleDemo, onCompleteDemo, onCreateAgreement, onChanged, onDelete,
 }: {
   court: PadelCourt | null;
   interactions: PadelInteraction[];
@@ -707,6 +723,7 @@ function CourtDrawer({
   onCompleteDemo: (d: PadelDemo) => void;
   onCreateAgreement: () => void;
   onChanged: () => void;
+  onDelete?: (court: PadelCourt) => void;
 }) {
   const [logOpen, setLogOpen] = useState(false);
   const [logForm, setLogForm] = useState<{ type: InteractionType; outcome: string; notes: string; follow_up_date: string }>({
@@ -908,6 +925,36 @@ function CourtDrawer({
             )}
           </TabsContent>
         </Tabs>
+
+        {onDelete && (
+          <div className="mt-6 border-t pt-4">
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="destructive" size="sm" className="w-full">
+                  <Trash2 className="h-4 w-4 mr-1" />Delete court
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Delete {court.venue_name}?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This permanently deletes the court with its {interactions.length} log(s), {demos.length} demo(s)
+                    and {agreements.length} agreement(s). It cannot be undone.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    onClick={() => onDelete(court)}
+                  >
+                    Delete
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
+        )}
       </SheetContent>
     </Sheet>
   );
