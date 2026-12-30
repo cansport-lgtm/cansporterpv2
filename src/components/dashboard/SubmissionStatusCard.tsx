@@ -23,7 +23,7 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
 
-type ReportKey = "loss" | "rw" | "key" | "closing" | "projects" | "petty";
+type ReportKey = "loss" | "rw" | "key" | "closing" | "projects" | "petty" | "padel";
 
 // Submissions are tracked from this day (the closing report uses its own start date setting).
 const TRACKING_START = "2026-11-27";
@@ -35,6 +35,7 @@ const REPORTS: { key: ReportKey; title: string; link: string }[] = [
   { key: "closing", title: "Daily closing report", link: "/planning/closing-report" },
   { key: "projects", title: "Projects daily work report", link: "/projects/daily-report" },
   { key: "petty", title: "Petty cash daily report", link: "/expenses/petty-cash" },
+  { key: "padel", title: "Padel daily report", link: "/crm/padel-daily-report" },
 ];
 
 const HEALTH: Record<SubmissionHealth, { label: string; cls: string }> = {
@@ -102,7 +103,7 @@ function useSubmissionSources(today: string) {
     queryKey: ["ceo-submission-status", from],
     refetchInterval: 5 * 60_000,
     queryFn: async () => {
-      const [holidayRes, lossRes, rwSetRes, keySetRes, rwDays, keyDays, scrSetRes, scrDays, pdrDays, pdrFirst, pcrDays] = await Promise.all([
+      const [holidayRes, lossRes, rwSetRes, keySetRes, rwDays, keyDays, scrSetRes, scrDays, pdrDays, pdrFirst, pcrDays, padelSetRes, padelDays] = await Promise.all([
         db.from("public_holidays").select("holiday_date").eq("is_active", true).gte("holiday_date", from).lte("holiday_date", to),
         db.from("mph_loss_reports").select("report_date, status, submitted_at").gte("report_date", from).lte("report_date", to),
         db.from("rw_daily_report_settings").select("enabled").maybeSingle(),
@@ -114,6 +115,8 @@ function useSubmissionSources(today: string) {
         db.rpc("pdr_days", { p_from: from, p_to: today }),
         db.from("project_daily_reports").select("report_date").order("report_date").limit(1),
         db.rpc("pcr_days", { p_from: from, p_to: today }),
+        db.from("crm_padel_report_settings").select("enabled, start_date").maybeSingle(),
+        db.rpc("padel_report_days", { p_from: from, p_to: today }),
       ]);
       for (const r of [holidayRes, lossRes, rwDays, keyDays, scrDays]) if (r.error) throw r.error;
       // The projects report is optional: if it is not set up yet, it simply shows as not started.
@@ -152,6 +155,11 @@ function useSubmissionSources(today: string) {
         // Tracked from the day the first report was started, so nothing is "missing" before the role is in use.
         projects: { startDate: pdrFirst.data?.[0]?.report_date ?? NEVER, records: fromDayRows(pdrDays.data ?? []) },
         petty: { startDate: pcrDays.error ? NEVER : PCR_START_DATE, records: petty },
+        // Optional until its migration is applied.
+        padel: {
+          startDate: !padelDays.error && padelSetRes.data?.enabled ? padelSetRes.data.start_date : NEVER,
+          records: fromDayRows(padelDays.data ?? []),
+        },
       };
       return { holidays, sources, pettyDays };
     },

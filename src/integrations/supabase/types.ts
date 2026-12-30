@@ -17467,6 +17467,7 @@ export type Database = {
         | "helpdesk_manager"
         | "projects_super_manager"
         | "projects_daily_reporter"
+        | "padel_report_officer"
         | "qa_super_manager"
         | "gate_pass_manager"
         | "gate_pass_officer"
@@ -17789,6 +17790,7 @@ export const Constants = {
         "helpdesk_manager",
         "projects_super_manager",
         "projects_daily_reporter",
+        "padel_report_officer",
         "qa_super_manager",
         "gate_pass_manager",
         "gate_pass_officer",

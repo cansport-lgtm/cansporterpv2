@@ -1002,6 +1002,13 @@ export const ROLE_META: Record<AppRole, RoleMeta> = {
     description: "Project Management – sees all users' projects and progress; can create projects, tasks and documents but cannot delete anything",
     color: "bg-blue-700/10 text-blue-700 border-blue-700/20",
   },
+  padel_report_officer: {
+    module: "crm",
+    label: "Padel Report Officer (submits the daily padel report)",
+    tier: "special",
+    description: "CRM – writes and submits the Daily Padel Report for super admin approval; can also log Aero Padel Courts activity",
+    color: "bg-fuchsia-500/10 text-fuchsia-500 border-fuchsia-500/20",
+  },
   projects_daily_reporter: {
     module: "projects",
     label: "Daily Reporter (writes the daily work report)",

@@ -126,6 +126,11 @@ export function RoleBasedRedirect() {
     return <Navigate to="/production/daily-entry" replace />;
   }
 
+  // Padel Report Officer goes straight to the daily padel report
+  if (roles.some(r => (r.role as string) === 'padel_report_officer')) {
+    return <Navigate to="/crm/padel-daily-report" replace />;
+  }
+
   // Projects Daily Reporter goes straight to the daily work report
   if (roles.some(r => r.role === 'projects_daily_reporter')) {
     return <Navigate to="/projects/daily-report" replace />;
