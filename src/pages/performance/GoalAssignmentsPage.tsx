@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { achievement, goalScore } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -112,7 +113,7 @@ export default function GoalAssignmentsPage() {
           *,
           performance_review_cycles(name),
           employees(employee_code, full_name),
-          performance_kpis(code, name, unit)
+          performance_kpis(code, name, unit, target_direction)
         `)
         .order("created_at", { ascending: false });
 
@@ -224,13 +225,6 @@ export default function GoalAssignmentsPage() {
     }
   };
 
-  // Calculate score for display
-  const calculateScore = (target: number, actual: number | null, weight: number) => {
-    if (actual === null || target === 0) return null;
-    const score = Math.min((actual / target) * weight, weight);
-    return Math.round(score * 100) / 100;
-  };
-
   const columns = [
     {
       key: "cycle",
@@ -279,9 +273,10 @@ export default function GoalAssignmentsPage() {
       key: "score",
       header: "Score",
       render: (row: any) => {
-        const score = calculateScore(row.target_value, row.actual_value, row.weight || 1);
+        const direction = row.performance_kpis?.target_direction;
+        const score = goalScore(row.actual_value, row.target_value, row.weight || 1, direction);
         if (score === null) return "-";
-        const percentage = Math.min((row.actual_value / row.target_value) * 100, 100);
+        const percentage = (achievement(row.actual_value, row.target_value, direction) ?? 0) * 100;
         const colorClass = percentage >= 90 ? "text-green-600" : percentage >= 70 ? "text-blue-600" : percentage >= 50 ? "text-amber-600" : "text-red-600";
         return <span className={`font-medium ${colorClass}`}>{score}/{row.weight || 1}</span>;
       },

@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { goalScore, goalWeight } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -75,7 +76,7 @@ export default function DailyKPITrackingPage() {
       if (!selectedEmployee) return [];
       const { data, error } = await supabase
         .from("performance_monthly_goals")
-        .select("id, kpi_id, target_value, weight, actual_value, status, performance_monthly_kpis(id, code, name)")
+        .select("id, kpi_id, target_value, weight, actual_value, status, performance_monthly_kpis(*)")
         .eq("employee_id", selectedEmployee)
         .eq("goal_month", month)
         .eq("goal_year", year);
@@ -180,12 +181,17 @@ export default function DailyKPITrackingPage() {
     mutationFn: async () => {
       for (const goal of goals) {
         const kpi = goal.performance_monthly_kpis as any;
-        if (!kpi) continue;
+        if (!kpi || goal.status === "closed") continue;
         const avg = getKpiAverage(kpi.id);
         if (avg === null) continue;
+        const actual = Math.round(avg * 100) / 100;
         const { error } = await supabase
           .from("performance_monthly_goals")
-          .update({ actual_value: Math.round(avg * 100) / 100 })
+          .update({
+            actual_value: actual,
+            score: goalScore(actual, goal.target_value, goalWeight(goal), kpi.target_direction),
+            updated_at: new Date().toISOString(),
+          })
           .eq("id", goal.id);
         if (error) throw error;
       }
@@ -198,6 +204,20 @@ export default function DailyKPITrackingPage() {
       toast({ title: "Error", description: error.message, variant: "destructive" });
     },
   });
+
+  // Averages cover filled days only, so show how many that is before posting.
+  const confirmPostAverages = () => {
+    const lines = goals
+      .filter((g: any) => g.performance_monthly_kpis && g.status !== "closed")
+      .map((g: any) => {
+        const kpiId = g.performance_monthly_kpis.id;
+        const filled = Array.from({ length: daysInMonth }, (_, i) => getCellValue(kpiId, i + 1)).filter((v) => v !== "").length;
+        return `${g.performance_monthly_kpis.name.trim()}: ${filled} of ${daysInMonth} days filled`;
+      });
+    if (confirm(`Averages use filled days only.\n\n${lines.join("\n")}\n\nPost to Monthly Scores?`)) {
+      postAveragesMutation.mutate();
+    }
+  };
 
   const handlePrint = useCallback(() => {
     const emp = employees.find((e) => e.id === selectedEmployee);
@@ -302,7 +322,7 @@ export default function DailyKPITrackingPage() {
                 <Button size="sm" onClick={() => saveMutation.mutate()} disabled={!hasEdits || saveMutation.isPending}>
                   Save
                 </Button>
-                <Button size="sm" variant="secondary" onClick={() => postAveragesMutation.mutate()} disabled={!selectedEmployee || goals.length === 0 || postAveragesMutation.isPending}>
+                <Button size="sm" variant="secondary" onClick={confirmPostAverages} disabled={!selectedEmployee || goals.length === 0 || postAveragesMutation.isPending}>
                   <Upload className="h-4 w-4 mr-1" /> Post Averages
                 </Button>
               </div>

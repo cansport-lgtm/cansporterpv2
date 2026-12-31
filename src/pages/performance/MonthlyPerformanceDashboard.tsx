@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { achievement, goalScore, goalWeight } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -44,9 +45,9 @@ export default function MonthlyPerformanceDashboard() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("performance_monthly_goals" as any)
-        .select("*, employees(full_name, employee_code), performance_monthly_kpis(name, code, weight, max_score)")
-        .eq("month", month)
-        .eq("year", year);
+        .select("*, employees(full_name, employee_code), performance_monthly_kpis(*)")
+        .eq("goal_month", month)
+        .eq("goal_year", year);
       if (error) throw error;
       return data || [];
     },
@@ -73,9 +74,11 @@ export default function MonthlyPerformanceDashboard() {
     return acc;
   }, {});
 
-  const goalsWithScores = goals.filter((g: any) => g.actual_value != null && g.target_value > 0);
+  const goalAchievement = (g: any) =>
+    achievement(g.actual_value, g.target_value, g.performance_monthly_kpis?.target_direction);
+  const goalsWithScores = goals.filter((g: any) => goalAchievement(g) !== null);
   const avgScore = goalsWithScores.length > 0
-    ? Math.round(goalsWithScores.reduce((sum: number, g: any) => sum + ((g.actual_value / g.target_value) * 100), 0) / goalsWithScores.length)
+    ? Math.round(goalsWithScores.reduce((sum: number, g: any) => sum + (goalAchievement(g) as number) * 100, 0) / goalsWithScores.length)
     : 0;
 
   const closedCount = statusCounts["closed"] || 0;
@@ -97,8 +100,8 @@ export default function MonthlyPerformanceDashboard() {
     if (!employeeScoreMap[empId]) {
       employeeScoreMap[empId] = { name: empName, code: empCode, totalScore: 0, maxScore: 0, count: 0 };
     }
-    const weight = g.performance_monthly_kpis?.weight || 0;
-    const score = g.target_value > 0 ? Math.min((g.actual_value || 0) / g.target_value * weight, weight) : 0;
+    const weight = goalWeight(g);
+    const score = goalScore(g.actual_value, g.target_value, weight, g.performance_monthly_kpis?.target_direction) ?? 0;
     employeeScoreMap[empId].totalScore += score;
     employeeScoreMap[empId].maxScore += weight;
     employeeScoreMap[empId].count += 1;

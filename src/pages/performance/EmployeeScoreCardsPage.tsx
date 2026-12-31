@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { achievement, goalScore } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -35,19 +36,16 @@ interface EmployeeScore {
   overall_percentage: number;
 }
 
-// Calculate score for a single goal: (actual/target) × weight, capped at weight
+// Score a single goal against its target, in the KPI's direction
 const calculateGoalScore = (
   target: number,
   actual: number | null,
-  weight: number
-): { score: number; achievementPercent: number } => {
-  if (actual === null || target === 0) {
-    return { score: 0, achievementPercent: 0 };
-  }
-  const achievementPercent = Math.min((actual / target) * 100, 100);
-  const score = Math.min((actual / target) * weight, weight);
-  return { score: Math.round(score * 100) / 100, achievementPercent: Math.round(achievementPercent * 10) / 10 };
-};
+  weight: number,
+  direction?: string | null
+): { score: number; achievementPercent: number } => ({
+  score: goalScore(actual, target, weight, direction) ?? 0,
+  achievementPercent: Math.round((achievement(actual, target, direction) ?? 0) * 1000) / 10,
+});
 
 // Get score color based on percentage
 const getScoreColor = (percentage: number): string => {
@@ -93,7 +91,7 @@ export default function EmployeeScoreCardsPage() {
           status,
           employee_id,
           employees(id, employee_code, full_name),
-          performance_kpis(code, name)
+          performance_kpis(code, name, target_direction)
         `);
 
       if (filterCycle !== "all") {
@@ -113,7 +111,8 @@ export default function EmployeeScoreCardsPage() {
         const { score, achievementPercent } = calculateGoalScore(
           goal.target_value,
           goal.actual_value,
-          goal.weight || 1
+          goal.weight || 1,
+          goal.performance_kpis?.target_direction
         );
 
         if (!employeeMap.has(employeeId)) {

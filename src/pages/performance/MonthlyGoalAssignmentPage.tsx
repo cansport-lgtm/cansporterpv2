@@ -92,7 +92,11 @@ export default function MonthlyGoalAssignmentPage() {
   const assignMutation = useMutation({
     mutationFn: async () => {
       const inserts = Object.entries(selectedKpis)
-        .filter(([, v]) => v.checked && parseFloat(v.target) > 0)
+        .filter(([kpiId, v]) => {
+          const lowerIsBetter = (kpis as any[]).find((k) => k.id === kpiId)?.target_direction === "lower";
+          const target = parseFloat(v.target);
+          return v.checked && (lowerIsBetter ? target >= 0 : target > 0);
+        })
         .map(([kpiId, v]) => ({
           employee_id: assignEmpId,
           kpi_id: kpiId,
