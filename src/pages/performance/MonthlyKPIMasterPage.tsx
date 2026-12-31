@@ -17,6 +17,9 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
 import { toast } from "@/hooks/use-toast";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 
@@ -28,6 +31,7 @@ interface MonthlyKPI {
   category: string | null;
   weight: number;
   max_score: number;
+  target_direction?: string;
   is_active: boolean;
 }
 
@@ -35,7 +39,7 @@ export default function MonthlyKPIMasterPage() {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingKPI, setEditingKPI] = useState<MonthlyKPI | null>(null);
-  const [form, setForm] = useState({ code: "", name: "", description: "", category: "general", weight: "1", max_score: "100" });
+  const [form, setForm] = useState({ code: "", name: "", description: "", category: "general", weight: "1", max_score: "100", target_direction: "higher" });
 
   const { data: kpis = [], isLoading } = useQuery({
     queryKey: ["monthly-kpis"],
@@ -57,6 +61,7 @@ export default function MonthlyKPIMasterPage() {
         category: values.category || "general",
         weight: parseFloat(values.weight) || 1,
         max_score: parseFloat(values.max_score) || 100,
+        target_direction: values.target_direction,
       };
       if (editingKPI) {
         const { error } = await supabase.from("performance_monthly_kpis").update(payload).eq("id", editingKPI.id);
@@ -87,7 +92,7 @@ export default function MonthlyKPIMasterPage() {
   });
 
   const resetForm = () => {
-    setForm({ code: "", name: "", description: "", category: "general", weight: "1", max_score: "100" });
+    setForm({ code: "", name: "", description: "", category: "general", weight: "1", max_score: "100", target_direction: "higher" });
     setEditingKPI(null);
   };
 
@@ -100,6 +105,7 @@ export default function MonthlyKPIMasterPage() {
       category: kpi.category || "general",
       weight: String(kpi.weight),
       max_score: String(kpi.max_score),
+      target_direction: kpi.target_direction || "higher",
     });
     setDialogOpen(true);
   };
@@ -110,6 +116,11 @@ export default function MonthlyKPIMasterPage() {
     { header: "Category", key: "category" as const },
     { header: "Weight", key: "weight" as const },
     { header: "Max Score", key: "max_score" as const },
+    {
+      header: "Better when",
+      key: "target_direction" as const,
+      render: (item: MonthlyKPI) => (item.target_direction === "lower" ? "Lower" : "Higher"),
+    },
     {
       header: "Status",
       key: "is_active" as const,
@@ -176,6 +187,16 @@ export default function MonthlyKPIMasterPage() {
               <div>
                 <Label>Description</Label>
                 <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+              </div>
+              <div>
+                <Label>Better when the actual is</Label>
+                <Select value={form.target_direction} onValueChange={(v) => setForm({ ...form, target_direction: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="higher">Higher (output, sales, visits)</SelectItem>
+                    <SelectItem value="lower">Lower (rejection, leakage, wastage)</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>

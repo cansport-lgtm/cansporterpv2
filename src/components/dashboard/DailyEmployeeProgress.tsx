@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { achievement } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -76,8 +77,8 @@ export function DailyEmployeeProgress({ date }: DailyEmployeeProgressProps) {
     queryKey: ["ceo-daily-progress-kpis"],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("performance_kpis")
-        .select("id, code, name, unit, target_direction")
+        .from("performance_monthly_kpis")
+        .select("*")
         .eq("is_active", true);
       if (error) throw error;
       return data || [];
@@ -127,8 +128,9 @@ export function DailyEmployeeProgress({ date }: DailyEmployeeProgressProps) {
     const mtdGroup = new Map<string, number[]>();
     (monthlyTrackingEntries || []).forEach(entry => {
       const key = `${entry.employee_id}::${entry.kpi_id}`;
+      if (entry.actual_value === null) return;
       if (!mtdGroup.has(key)) mtdGroup.set(key, []);
-      mtdGroup.get(key)!.push(Number(entry.actual_value || 0));
+      mtdGroup.get(key)!.push(Number(entry.actual_value));
     });
 
     // Compute per-employee MTD weighted score
@@ -155,15 +157,11 @@ export function DailyEmployeeProgress({ date }: DailyEmployeeProgressProps) {
         if (values.length === 0) return;
         const avg = values.reduce((a, b) => a + b, 0) / values.length;
         const goal = goalMap.get(`${empId}::${kpiId}`);
-        if (!goal || goal.target <= 0) return;
+        if (!goal) return;
 
-        const kpi = kpiMap.get(kpiId);
-        const direction = kpi?.target_direction || "higher_better";
-        const achievement = direction === "lower_better"
-          ? (goal.target / avg) * 100
-          : (avg / goal.target) * 100;
-        const cappedAchievement = Math.min(achievement, 200);
-        const weightedScore = (cappedAchievement / 100) * goal.weight;
+        const ratio = achievement(avg, goal.target, kpiMap.get(kpiId)?.target_direction);
+        if (ratio === null) return;
+        const weightedScore = ratio * goal.weight;
 
         totalWeightedScore += weightedScore;
         totalWeight += goal.weight;
@@ -173,12 +171,7 @@ export function DailyEmployeeProgress({ date }: DailyEmployeeProgressProps) {
     });
 
     // --- Daily entries for table rows ---
-    const dailyTargetMap = new Map<string, number>();
-    (monthlyGoals || []).forEach(g => {
-      dailyTargetMap.set(`${g.employee_id}::${g.kpi_id}`, Number(g.target_value || 0) / 30);
-    });
-
-    const empMap = new Map<string, { name: string; kpis: { kpiName: string; kpiCode: string; unit: string; actual: number; target: number; direction: string }[] }>();
+    const empMap = new Map<string, { name: string; kpis: { kpiName: string; kpiCode: string; unit: string; actual: number | null; target: number | null; direction: string }[] }>();
 
     dailyEntries.forEach(entry => {
       const empId = entry.employee_id;
@@ -192,18 +185,18 @@ export function DailyEmployeeProgress({ date }: DailyEmployeeProgressProps) {
       empMap.get(empId)!.kpis.push({
         kpiName: kpi.name,
         kpiCode: kpi.code,
-        unit: kpi.unit || "",
-        actual: Number(entry.actual_value || 0),
-        target: dailyTargetMap.get(`${empId}::${entry.kpi_id}`) || 0,
-        direction: kpi.target_direction || "higher_better",
+        unit: "",
+        actual: entry.actual_value === null ? null : Number(entry.actual_value),
+        target: goalMap.get(`${empId}::${entry.kpi_id}`)?.target ?? null,
+        direction: (kpi as any).target_direction || "higher",
       });
     });
 
     const rows = Array.from(empMap.entries()).map(([empId, data]) => {
-      const achievements = data.kpis.map(k => {
-        if (k.target <= 0) return 100;
-        return k.direction === "lower_better" ? (k.target / k.actual) * 100 : (k.actual / k.target) * 100;
-      });
+      const achievements = data.kpis
+        .map(k => achievement(k.actual, k.target, k.direction))
+        .filter((r): r is number => r !== null)
+        .map(r => r * 100);
       const avgAchievement = achievements.length > 0 ? achievements.reduce((a, b) => a + b, 0) / achievements.length : 0;
 
       const mtdEntry = mtdScoreMap.get(empId);
@@ -216,7 +209,7 @@ export function DailyEmployeeProgress({ date }: DailyEmployeeProgressProps) {
         name: data.name,
         kpiCount: data.kpis.length,
         kpis: data.kpis,
-        avgAchievement: Math.min(avgAchievement, 200),
+        avgAchievement,
         mtdPct,
       };
     }).sort((a, b) => b.avgAchievement - a.avgAchievement);

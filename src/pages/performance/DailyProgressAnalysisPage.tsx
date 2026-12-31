@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { achievement } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -67,7 +68,7 @@ export default function DailyProgressAnalysisPage() {
     queryFn: async () => {
       let q = supabase
         .from("performance_monthly_goals")
-        .select("*, performance_monthly_kpis(id, code, name), employees(id, employee_code, full_name)")
+        .select("*, performance_monthly_kpis(*), employees(id, employee_code, full_name)")
         .eq("goal_month", month)
         .eq("goal_year", year);
       if (selectedEmployee !== "all") q = q.eq("employee_id", selectedEmployee);
@@ -99,7 +100,9 @@ export default function DailyProgressAnalysisPage() {
       const max = Math.max(...vals);
       const goal = goals.find((g: any) => g.performance_monthly_kpis?.id === kpiId);
       const target = goal?.target_value ? Number(goal.target_value) : null;
-      const achievementPct = target ? (avg / target) * 100 : null;
+      const direction = goal?.performance_monthly_kpis?.target_direction;
+      const ratio = direction === "lower" ? achievement(avg, target, direction) : target ? avg / target : null;
+      const achievementPct = ratio === null ? null : ratio * 100;
       // Trend: compare last 3 days avg vs first 3 days avg
       const first3 = vals.slice(0, Math.min(3, vals.length));
       const last3 = vals.slice(-Math.min(3, vals.length));
@@ -110,7 +113,7 @@ export default function DailyProgressAnalysisPage() {
       return {
         kpiId, kpiName: data.kpiName, kpiCode: data.kpiCode,
         avg: Math.round(avg * 100) / 100, min, max, count: vals.length,
-        target, achievementPct: achievementPct ? Math.round(achievementPct * 10) / 10 : null,
+        target, achievementPct: achievementPct !== null ? Math.round(achievementPct * 10) / 10 : null,
         trendPct: Math.round(trendPct * 10) / 10,
         dailyData: sorted,
       };

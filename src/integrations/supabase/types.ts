@@ -10528,6 +10528,7 @@ export type Database = {
           is_active: boolean | null
           max_score: number
           name: string
+          target_direction: string
           updated_at: string | null
           weight: number
         }
@@ -10540,6 +10541,7 @@ export type Database = {
           is_active?: boolean | null
           max_score?: number
           name: string
+          target_direction?: string
           updated_at?: string | null
           weight?: number
         }
@@ -10552,6 +10554,7 @@ export type Database = {
           is_active?: boolean | null
           max_score?: number
           name?: string
+          target_direction?: string
           updated_at?: string | null
           weight?: number
         }

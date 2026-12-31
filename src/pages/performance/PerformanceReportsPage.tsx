@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { goalWeight } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -102,7 +103,7 @@ export default function PerformanceReportsPage() {
       for (let m = 1; m <= 12; m++) {
         const monthScores = empScores.filter((s) => s.goal_month === m);
         const totalScore = monthScores.reduce((sum, s) => sum + (s.score || 0), 0);
-        const monthMaxWeight = monthScores.reduce((sum, s) => sum + (s.performance_monthly_kpis?.weight || 0), 0);
+        const monthMaxWeight = monthScores.reduce((sum, s) => sum + goalWeight(s), 0);
         const pct = monthMaxWeight > 0 ? Math.round((totalScore / monthMaxWeight) * 100) : 0;
         monthlyData.push({ month: m, monthName: MONTHS[m - 1], totalScore: Math.round(totalScore * 100) / 100, maxWeight: monthMaxWeight, percentage: pct });
       }

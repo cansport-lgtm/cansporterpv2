@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { achievement, goalScore, goalWeight } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -51,7 +52,7 @@ export default function MonthlyScoreEntryPage() {
     queryFn: async () => {
       let query = supabase
         .from("performance_monthly_goals")
-        .select("*, employees(employee_code, full_name), performance_monthly_kpis(code, name, weight, max_score)")
+        .select("*, employees(employee_code, full_name), performance_monthly_kpis(*)")
         .eq("goal_month", parseInt(selectedMonth))
         .eq("goal_year", parseInt(selectedYear))
         .in("status", ["pending_review", "approved", "closed"]);
@@ -77,34 +78,35 @@ export default function MonthlyScoreEntryPage() {
     return goal.remarks || "";
   };
 
+  // The value as entered; null when left blank.
+  const enteredActual = (goal: any): number | null => {
+    const str = getActualValue(goal, "actual").trim();
+    const n = str === "" ? NaN : Number(str);
+    return Number.isFinite(n) ? n : null;
+  };
+
   const updateActual = (goalId: string, field: "actual" | "remarks", value: string) => {
     setActuals((prev) => ({
       ...prev,
       [goalId]: {
-        actual: prev[goalId]?.actual ?? "",
-        remarks: prev[goalId]?.remarks ?? "",
+        ...prev[goalId],
         [field]: value,
-      },
+      } as { actual: string; remarks: string },
     }));
   };
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const updates: { id: string; actual_value: number; score: number; remarks: string | null }[] = [];
+      const updates: { id: string; actual_value: number | null; score: number | null; remarks: string | null }[] = [];
       for (const [, empGoals] of Object.entries(goalsByEmployee)) {
         for (const goal of empGoals as any[]) {
           if (goal.status === "closed") continue;
-          const actualStr = actuals[goal.id]?.actual ?? (goal.actual_value != null ? String(goal.actual_value) : "");
-          const remarksStr = actuals[goal.id]?.remarks ?? goal.remarks ?? "";
-          const actualVal = parseFloat(actualStr) || 0;
-          const targetVal = goal.target_value || 0;
-          const weight = goal.weight ?? goal.performance_monthly_kpis?.weight ?? 1;
-          const calcScore = targetVal > 0 ? Math.min((actualVal / targetVal) * weight, weight) : 0;
+          const actualVal = enteredActual(goal);
           updates.push({
             id: goal.id,
             actual_value: actualVal,
-            score: Math.round(calcScore * 100) / 100,
-            remarks: remarksStr || null,
+            score: goalScore(actualVal, goal.target_value, goalWeight(goal), goal.performance_monthly_kpis?.target_direction),
+            remarks: getActualValue(goal, "remarks") || null,
           });
         }
       }
@@ -235,14 +237,12 @@ export default function MonthlyScoreEntryPage() {
             const empGoals = goalsByEmployee[emp.id] || [];
             const empStatus = empGoals[0]?.status;
             const isClosed = empStatus === "closed";
-            const totalScore = empGoals.reduce((s: number, g: any) => {
-              const actualStr = actuals[g.id]?.actual ?? (g.actual_value != null ? String(g.actual_value) : "0");
-              const actual = parseFloat(actualStr) || 0;
-              const target = g.target_value || 0;
-              const weight = g.weight ?? g.performance_monthly_kpis?.weight ?? 1;
-              return s + (target > 0 ? Math.min((actual / target) * weight, weight) : 0);
-            }, 0);
-            const maxWeight = empGoals.reduce((s: number, g: any) => s + (g.weight ?? g.performance_monthly_kpis?.weight ?? 0), 0);
+            const totalScore = empGoals.reduce(
+              (s: number, g: any) =>
+                s + (goalScore(enteredActual(g), g.target_value, goalWeight(g), g.performance_monthly_kpis?.target_direction) ?? 0),
+              0,
+            );
+            const maxWeight = empGoals.reduce((s: number, g: any) => s + goalWeight(g), 0);
 
             return (
               <Card key={emp.id}>
@@ -294,17 +294,17 @@ export default function MonthlyScoreEntryPage() {
                       {empGoals.map((goal: any) => {
                         const target = goal.target_value || 0;
                         const actualStr = getActualValue(goal, "actual");
-                        const actual = parseFloat(actualStr) || 0;
-                        const weight = goal.weight ?? goal.performance_monthly_kpis?.weight ?? 1;
-                        const calcScore = target > 0 ? Math.min((actual / target) * weight, weight) : 0;
-                        const pct = target > 0 ? Math.min((actual / target) * 100, 100) : 0;
+                        const weight = goalWeight(goal);
+                        const direction = goal.performance_monthly_kpis?.target_direction;
+                        const calcScore = goalScore(enteredActual(goal), target, weight, direction);
+                        const pct = (achievement(enteredActual(goal), target, direction) ?? 0) * 100;
 
                         return (
                           <TableRow key={goal.id}>
                             <TableCell className="font-mono text-xs">{goal.performance_monthly_kpis?.code}</TableCell>
                             <TableCell className="text-sm">{goal.performance_monthly_kpis?.name}</TableCell>
                             <TableCell>{weight}</TableCell>
-                            <TableCell className="font-medium">{target}</TableCell>
+                            <TableCell className="font-medium">{direction === "lower" ? `≤ ${target}` : target}</TableCell>
                             <TableCell>
                               <Input
                                 type="number"
@@ -315,9 +315,13 @@ export default function MonthlyScoreEntryPage() {
                               />
                             </TableCell>
                             <TableCell>
-                              <Badge variant={pct >= 80 ? "default" : pct >= 50 ? "secondary" : "destructive"}>
-                                {calcScore.toFixed(1)}
-                              </Badge>
+                              {calcScore === null ? (
+                                <span className="text-muted-foreground">—</span>
+                              ) : (
+                                <Badge variant={pct >= 80 ? "default" : pct >= 50 ? "secondary" : "destructive"}>
+                                  {calcScore.toFixed(1)}
+                                </Badge>
+                              )}
                             </TableCell>
                             <TableCell>
                               <Input
