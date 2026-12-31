@@ -93,6 +93,7 @@ import MonthlyKPIMasterPage from "./pages/performance/MonthlyKPIMasterPage";
 import MonthlyGoalAssignmentPage from "./pages/performance/MonthlyGoalAssignmentPage";
 import MonthlyScoreEntryPage from "./pages/performance/MonthlyScoreEntryPage";
 import DailyKPITrackingPage from "./pages/performance/DailyKPITrackingPage";
+import DailyScoresPage from "./pages/performance/DailyScoresPage";
 import DailyProgressAnalysisPage from "./pages/performance/DailyProgressAnalysisPage";
 import PerformanceReportsPage from "./pages/performance/PerformanceReportsPage";
 
@@ -749,6 +750,7 @@ const App = () => (
             <Route path="/performance/monthly-kpis" element={<ProtectedRoute><MonthlyKPIMasterPage /></ProtectedRoute>} />
             <Route path="/performance/monthly-goals" element={<ProtectedRoute><MonthlyGoalAssignmentPage /></ProtectedRoute>} />
             <Route path="/performance/monthly-scores" element={<ProtectedRoute><MonthlyScoreEntryPage /></ProtectedRoute>} />
+            <Route path="/performance/daily-scores" element={<ProtectedRoute><DailyScoresPage /></ProtectedRoute>} />
             <Route path="/performance/daily-tracking" element={<ProtectedRoute><DailyKPITrackingPage /></ProtectedRoute>} />
             <Route path="/performance/daily-progress" element={<ProtectedRoute><DailyProgressAnalysisPage /></ProtectedRoute>} />
             <Route path="/performance/reports" element={<ProtectedRoute><PerformanceReportsPage /></ProtectedRoute>} />
