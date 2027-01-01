@@ -144,6 +144,23 @@ export default function DailyKPITrackingPage() {
     enabled: !!selectedEmployee,
   });
 
+  // Auto KPIs only get a column once a day is calculated, so the empty page needs to know about them.
+  const { data: assignedAuto = [] } = useQuery<any[]>({
+    queryKey: ["daily-tracking-auto-assigned", selectedEmployee, selectedMonth, selectedYear],
+    queryFn: async () => {
+      const prefix = `${year}-${String(month).padStart(2, "0")}`;
+      const { data, error } = await (supabase as any)
+        .from("performance_auto_assignments")
+        .select("id, performance_auto_kpis(name)")
+        .eq("employee_id", selectedEmployee)
+        .lte("start_date", `${prefix}-${String(daysInMonth).padStart(2, "0")}`)
+        .or(`end_date.is.null,end_date.gte.${prefix}-01`);
+      if (error) throw error;
+      return data as any[];
+    },
+    enabled: !!selectedEmployee,
+  });
+
   const mean = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
 
   const autoKpis = Array.from(new Set(autoRows.map((r) => r.auto_kpi_id))).map((id) => {
@@ -674,7 +691,13 @@ export default function DailyKPITrackingPage() {
             </CardContent>
           </Card>
         ) : selectedEmployee ? (
-          <Card><CardContent className="p-8 text-center text-muted-foreground">No KPIs assigned for this employee in {MONTHS[month - 1]} {year}. Assign goals first.</CardContent></Card>
+          <Card>
+            <CardContent className="p-8 text-center text-muted-foreground">
+              {assignedAuto.length > 0
+                ? `No scores yet for ${MONTHS[month - 1]} ${year}. Auto KPIs assigned: ${assignedAuto.map((a) => a.performance_auto_kpis?.name).join(", ")}. Scores are calculated overnight, after each day ends.`
+                : `No KPIs assigned for this employee in ${MONTHS[month - 1]} ${year}. Assign goals first.`}
+            </CardContent>
+          </Card>
         ) : (
           <Card><CardContent className="p-8 text-center text-muted-foreground">Select an employee to view their daily KPI tracking grid.</CardContent></Card>
         )}
