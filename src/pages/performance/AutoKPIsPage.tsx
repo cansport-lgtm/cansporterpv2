@@ -17,7 +17,10 @@ import { todayKarachi } from "@/lib/biometricAttendance";
 // These tables are not in the generated types yet.
 const db = supabase as any;
 
-const SOURCES: Record<string, string> = { qa_inspections: "QA inspections against QA targets" };
+const SOURCES: Record<string, string> = {
+  qa_inspections: "QA inspections against QA targets",
+  rw_report_submission: "R&W daily report submitted on time",
+};
 
 async function rows(query: any) {
   const { data, error } = await query;
@@ -117,7 +120,7 @@ export default function AutoKPIsPage() {
   return (
     <ERPLayout>
       <div className="space-y-6">
-        <PageHeader title="Auto KPIs" description="Scored each night from another module: achieved ÷ target, out of 100." />
+        <PageHeader title="Auto KPIs" description="Scored each night from another module, out of 100." />
         <Tabs defaultValue="assignments">
           <TabsList>
             <TabsTrigger value="assignments">Assignments</TabsTrigger>
