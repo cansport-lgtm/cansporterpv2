@@ -10523,6 +10523,7 @@ export type Database = {
           category: string | null
           code: string
           created_at: string | null
+          data_source: string
           description: string | null
           id: string
           is_active: boolean | null
@@ -10536,6 +10537,7 @@ export type Database = {
           category?: string | null
           code: string
           created_at?: string | null
+          data_source?: string
           description?: string | null
           id?: string
           is_active?: boolean | null
@@ -10549,6 +10551,7 @@ export type Database = {
           category?: string | null
           code?: string
           created_at?: string | null
+          data_source?: string
           description?: string | null
           id?: string
           is_active?: boolean | null
