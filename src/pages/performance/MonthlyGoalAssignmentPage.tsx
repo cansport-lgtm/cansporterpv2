@@ -105,6 +105,7 @@ export default function MonthlyGoalAssignmentPage() {
           target_value: parseFloat(v.target),
           weight: parseFloat(v.weight) || 0,
           status: "draft",
+          daily_achievement: null,
         }));
       if (inserts.length === 0) throw new Error("Select at least one KPI with a target");
       const { error } = await supabase.from("performance_monthly_goals").upsert(inserts, {
@@ -166,7 +167,7 @@ export default function MonthlyGoalAssignmentPage() {
   const editMutation = useMutation({
     mutationFn: async ({ goalId, targetValue, weightValue }: { goalId: string; targetValue: number; weightValue: number }) => {
       const { error } = await supabase.from("performance_monthly_goals")
-        .update({ target_value: targetValue, weight: weightValue, updated_at: new Date().toISOString() })
+        .update({ target_value: targetValue, weight: weightValue, daily_achievement: null, updated_at: new Date().toISOString() })
         .eq("id", goalId);
       if (error) throw error;
     },

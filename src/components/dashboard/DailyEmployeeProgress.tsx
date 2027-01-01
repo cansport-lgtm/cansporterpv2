@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { achievement } from "@/lib/performanceScoring";
+import { achievement, averageAchievement } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -155,11 +155,10 @@ export function DailyEmployeeProgress({ date }: DailyEmployeeProgressProps) {
       empKpis.forEach(kpiId => {
         const values = mtdGroup.get(`${empId}::${kpiId}`) || [];
         if (values.length === 0) return;
-        const avg = values.reduce((a, b) => a + b, 0) / values.length;
         const goal = goalMap.get(`${empId}::${kpiId}`);
         if (!goal) return;
 
-        const ratio = achievement(avg, goal.target, kpiMap.get(kpiId)?.target_direction);
+        const ratio = averageAchievement(values, goal.target, (kpiMap.get(kpiId) as any)?.target_direction);
         if (ratio === null) return;
         const weightedScore = ratio * goal.weight;
 

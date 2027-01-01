@@ -1,6 +1,6 @@
-import { useState, useCallback } from "react";
+import { Fragment, useState, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { goalScore, goalWeight } from "@/lib/performanceScoring";
+import { achievement, averageAchievement, goalWeight } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -176,6 +176,39 @@ export default function DailyKPITrackingPage() {
     return values.reduce((a, b) => a + b, 0) / values.length;
   };
 
+  // Scores are out of 100: achieved / target, capped (reversed when lower is better).
+  const dayScore = (goal: any, day: number): number | null => {
+    const ratio = achievement(
+      getCellValue(goal.performance_monthly_kpis.id, day),
+      goal.target_value,
+      goal.performance_monthly_kpis.target_direction,
+    );
+    return ratio === null ? null : ratio * 100;
+  };
+
+  const monthScore = (goal: any): number | null => {
+    const values = Array.from({ length: daysInMonth }, (_, i) => getCellValue(goal.performance_monthly_kpis.id, i + 1));
+    const ratio = averageAchievement(values, goal.target_value, goal.performance_monthly_kpis.target_direction);
+    return ratio === null ? null : ratio * 100;
+  };
+
+  // All KPIs together, by weight, over those that have a score.
+  const weighted = (scoreOf: (goal: any) => number | null): number | null => {
+    let total = 0;
+    let weights = 0;
+    goals.forEach((g: any) => {
+      const score = g.performance_monthly_kpis ? scoreOf(g) : null;
+      if (score === null) return;
+      total += score * goalWeight(g);
+      weights += goalWeight(g);
+    });
+    return weights ? total / weights : null;
+  };
+
+  const showScore = (score: number | null) => (score === null ? "" : String(Math.round(score)));
+  const scoreColor = (score: number | null) =>
+    score === null ? "" : score >= 90 ? "text-green-600" : score >= 75 ? "text-amber-600" : "text-red-600";
+
   // Post averages to monthly goals
   const postAveragesMutation = useMutation({
     mutationFn: async () => {
@@ -185,11 +218,13 @@ export default function DailyKPITrackingPage() {
         const avg = getKpiAverage(kpi.id);
         if (avg === null) continue;
         const actual = Math.round(avg * 100) / 100;
+        const score = monthScore(goal);
         const { error } = await supabase
           .from("performance_monthly_goals")
           .update({
             actual_value: actual,
-            score: goalScore(actual, goal.target_value, goalWeight(goal), kpi.target_direction),
+            daily_achievement: score === null ? null : Math.round(score * 100) / 100,
+            score: score === null ? null : Math.round(score * goalWeight(goal)) / 100,
             updated_at: new Date().toISOString(),
           })
           .eq("id", goal.id);
@@ -214,7 +249,7 @@ export default function DailyKPITrackingPage() {
         const filled = Array.from({ length: daysInMonth }, (_, i) => getCellValue(kpiId, i + 1)).filter((v) => v !== "").length;
         return `${g.performance_monthly_kpis.name.trim()}: ${filled} of ${daysInMonth} days filled`;
       });
-    if (confirm(`Averages use filled days only.\n\n${lines.join("\n")}\n\nPost to Monthly Scores?`)) {
+    if (confirm(`The month score is the average of the daily scores, over filled days only.\n\n${lines.join("\n")}\n\nPost to Monthly Scores?`)) {
       postAveragesMutation.mutate();
     }
   };
@@ -225,6 +260,12 @@ export default function DailyKPITrackingPage() {
 
     const rows = goals.map((g: any) => {
       const kpi = g.performance_monthly_kpis;
+      const scores = `<tr>
+        <td colspan="4" style="border:1px solid #333;padding:2px 6px;font-size:10px;text-align:right;">Score / 100</td>
+        ${Array.from({ length: daysInMonth }, (_, i) => `<td style="border:1px solid #333;padding:2px;font-size:10px;text-align:center;">${kpi ? showScore(dayScore(g, i + 1)) : ""}</td>`).join("")}
+        <td style="border:1px solid #333;padding:4px 6px;font-size:11px;text-align:center;font-weight:bold;">${kpi ? showScore(monthScore(g)) : ""}</td>
+      </tr>`;
+
       return `<tr>
         <td style="border:1px solid #333;padding:4px 6px;font-size:11px;white-space:nowrap;">${kpi?.code || ""}</td>
         <td style="border:1px solid #333;padding:4px 6px;font-size:11px;">${kpi?.name || ""}</td>
@@ -238,7 +279,7 @@ export default function DailyKPITrackingPage() {
           const avg = getKpiAverage(kpi?.id);
           return avg !== null ? avg.toFixed(2) : "";
         })()}</td>
-      </tr>`;
+      </tr>` + scores;
     }).join("");
 
     const dayHeaders = Array.from({ length: daysInMonth }, (_, i) =>
@@ -259,7 +300,7 @@ export default function DailyKPITrackingPage() {
             <th style="border:1px solid #333;padding:4px;font-size:10px;">Target</th>
             <th style="border:1px solid #333;padding:4px;font-size:10px;">Weight</th>
             ${dayHeaders}
-            <th style="border:1px solid #333;padding:4px;font-size:10px;">Avg</th>
+            <th style="border:1px solid #333;padding:4px;font-size:10px;">Avg / Score</th>
           </tr>
         </thead>
         <tbody>${rows}</tbody>
@@ -345,7 +386,7 @@ export default function DailyKPITrackingPage() {
                       {Array.from({ length: daysInMonth }, (_, i) => (
                         <th key={i} className="border border-border px-1 py-1.5 text-center min-w-[42px]">{i + 1}</th>
                       ))}
-                      <th className="border border-border px-2 py-1.5 text-center whitespace-nowrap min-w-[55px] bg-muted font-bold">Avg</th>
+                      <th className="border border-border px-2 py-1.5 text-center whitespace-nowrap min-w-[55px] bg-muted font-bold">Avg / Score</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -354,7 +395,8 @@ export default function DailyKPITrackingPage() {
                       if (!kpi) return null;
                       const avg = getKpiAverage(kpi.id);
                       return (
-                        <tr key={goal.id} className="hover:bg-muted/30">
+                        <Fragment key={goal.id}>
+                        <tr className="hover:bg-muted/30">
                           <td className="border border-border px-2 py-1 whitespace-nowrap sticky left-0 bg-background font-medium">{kpi.code}</td>
                           <td className="border border-border px-2 py-1 whitespace-nowrap sticky left-[60px] bg-background">
                             {kpi.name}
@@ -380,8 +422,43 @@ export default function DailyKPITrackingPage() {
                             {avg !== null ? avg.toFixed(2) : "-"}
                           </td>
                         </tr>
+                        <tr className="bg-muted/20">
+                          <td className="border border-border px-2 py-1 sticky left-0 bg-background" />
+                          <td className="border border-border px-2 py-1 whitespace-nowrap sticky left-[60px] bg-background text-muted-foreground">Score / 100</td>
+                          <td className="border border-border" colSpan={2} />
+                          {Array.from({ length: daysInMonth }, (_, i) => {
+                            const score = dayScore(goal, i + 1);
+                            return (
+                              <td key={i} className={`border border-border px-1 py-1 text-center font-semibold ${scoreColor(score)}`}>
+                                {showScore(score)}
+                              </td>
+                            );
+                          })}
+                          <td className={`border border-border px-2 py-1 text-center font-bold bg-muted/50 ${scoreColor(monthScore(goal))}`}>
+                            {showScore(monthScore(goal)) || "-"}
+                          </td>
+                        </tr>
+                        </Fragment>
                       );
                     })}
+                    {goals.length > 1 && (
+                      <tr className="bg-muted font-bold">
+                        <td className="border border-border px-2 py-1.5 sticky left-0 bg-muted" />
+                        <td className="border border-border px-2 py-1.5 whitespace-nowrap sticky left-[60px] bg-muted">Total score / 100</td>
+                        <td className="border border-border" colSpan={2} />
+                        {Array.from({ length: daysInMonth }, (_, i) => {
+                          const score = weighted((g) => dayScore(g, i + 1));
+                          return (
+                            <td key={i} className={`border border-border px-1 py-1.5 text-center ${scoreColor(score)}`}>
+                              {showScore(score)}
+                            </td>
+                          );
+                        })}
+                        <td className={`border border-border px-2 py-1.5 text-center ${scoreColor(weighted(monthScore))}`}>
+                          {showScore(weighted(monthScore)) || "-"}
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>

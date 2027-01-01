@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { achievement, goalScore, goalWeight } from "@/lib/performanceScoring";
+import { achievement, goalWeight, monthAchievement } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -85,6 +85,22 @@ export default function MonthlyScoreEntryPage() {
     return Number.isFinite(n) ? n : null;
   };
 
+  // Changing the actual by hand replaces the average of daily scores.
+  const typedOver = (goal: any) =>
+    enteredActual(goal) !== (goal.actual_value == null ? null : Number(goal.actual_value));
+
+  const ratioOf = (goal: any): number | null => {
+    const direction = goal.performance_monthly_kpis?.target_direction;
+    return typedOver(goal)
+      ? achievement(enteredActual(goal), goal.target_value, direction)
+      : monthAchievement(goal, direction);
+  };
+
+  const scoreOf = (goal: any): number | null => {
+    const ratio = ratioOf(goal);
+    return ratio === null ? null : Math.round(ratio * goalWeight(goal) * 100) / 100;
+  };
+
   const updateActual = (goalId: string, field: "actual" | "remarks", value: string) => {
     setActuals((prev) => ({
       ...prev,
@@ -97,7 +113,7 @@ export default function MonthlyScoreEntryPage() {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const updates: { id: string; actual_value: number | null; score: number | null; remarks: string | null }[] = [];
+      const updates: { id: string; actual_value: number | null; score: number | null; remarks: string | null; daily_achievement?: null }[] = [];
       for (const [, empGoals] of Object.entries(goalsByEmployee)) {
         for (const goal of empGoals as any[]) {
           if (goal.status === "closed") continue;
@@ -105,7 +121,8 @@ export default function MonthlyScoreEntryPage() {
           updates.push({
             id: goal.id,
             actual_value: actualVal,
-            score: goalScore(actualVal, goal.target_value, goalWeight(goal), goal.performance_monthly_kpis?.target_direction),
+            score: scoreOf(goal),
+            ...(typedOver(goal) ? { daily_achievement: null } : {}),
             remarks: getActualValue(goal, "remarks") || null,
           });
         }
@@ -113,7 +130,10 @@ export default function MonthlyScoreEntryPage() {
       for (const u of updates) {
         const { error } = await supabase
           .from("performance_monthly_goals")
-          .update({ actual_value: u.actual_value, score: u.score, remarks: u.remarks, updated_at: new Date().toISOString() })
+          .update({
+            actual_value: u.actual_value, score: u.score, remarks: u.remarks, updated_at: new Date().toISOString(),
+            ...("daily_achievement" in u ? { daily_achievement: null } : {}),
+          })
           .eq("id", u.id);
         if (error) throw error;
       }
@@ -140,7 +160,7 @@ export default function MonthlyScoreEntryPage() {
   const resetScoreMutation = useMutation({
     mutationFn: async (goalId: string) => {
       const { error } = await supabase.from("performance_monthly_goals")
-        .update({ actual_value: null, score: null, remarks: null, updated_at: new Date().toISOString() })
+        .update({ actual_value: null, score: null, daily_achievement: null, remarks: null, updated_at: new Date().toISOString() })
         .eq("id", goalId);
       if (error) throw error;
     },
@@ -238,8 +258,7 @@ export default function MonthlyScoreEntryPage() {
             const empStatus = empGoals[0]?.status;
             const isClosed = empStatus === "closed";
             const totalScore = empGoals.reduce(
-              (s: number, g: any) =>
-                s + (goalScore(enteredActual(g), g.target_value, goalWeight(g), g.performance_monthly_kpis?.target_direction) ?? 0),
+              (s: number, g: any) => s + (scoreOf(g) ?? 0),
               0,
             );
             const maxWeight = empGoals.reduce((s: number, g: any) => s + goalWeight(g), 0);
@@ -296,8 +315,8 @@ export default function MonthlyScoreEntryPage() {
                         const actualStr = getActualValue(goal, "actual");
                         const weight = goalWeight(goal);
                         const direction = goal.performance_monthly_kpis?.target_direction;
-                        const calcScore = goalScore(enteredActual(goal), target, weight, direction);
-                        const pct = (achievement(enteredActual(goal), target, direction) ?? 0) * 100;
+                        const calcScore = scoreOf(goal);
+                        const pct = (ratioOf(goal) ?? 0) * 100;
 
                         return (
                           <TableRow key={goal.id}>

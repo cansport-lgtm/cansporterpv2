@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { achievement, goalScore, goalWeight } from "@/lib/performanceScoring";
+import { goalWeight, monthAchievement } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -75,7 +75,7 @@ export default function MonthlyPerformanceDashboard() {
   }, {});
 
   const goalAchievement = (g: any) =>
-    achievement(g.actual_value, g.target_value, g.performance_monthly_kpis?.target_direction);
+    monthAchievement(g, g.performance_monthly_kpis?.target_direction);
   const goalsWithScores = goals.filter((g: any) => goalAchievement(g) !== null);
   const avgScore = goalsWithScores.length > 0
     ? Math.round(goalsWithScores.reduce((sum: number, g: any) => sum + (goalAchievement(g) as number) * 100, 0) / goalsWithScores.length)
@@ -101,7 +101,7 @@ export default function MonthlyPerformanceDashboard() {
       employeeScoreMap[empId] = { name: empName, code: empCode, totalScore: 0, maxScore: 0, count: 0 };
     }
     const weight = goalWeight(g);
-    const score = goalScore(g.actual_value, g.target_value, weight, g.performance_monthly_kpis?.target_direction) ?? 0;
+    const score = (goalAchievement(g) ?? 0) * weight;
     employeeScoreMap[empId].totalScore += score;
     employeeScoreMap[empId].maxScore += weight;
     employeeScoreMap[empId].count += 1;

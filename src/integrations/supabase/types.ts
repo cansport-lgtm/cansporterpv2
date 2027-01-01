@@ -10447,6 +10447,7 @@ export type Database = {
           approved_by: string | null
           assigned_by: string | null
           created_at: string | null
+          daily_achievement: number | null
           employee_id: string
           goal_month: number
           goal_year: number
@@ -10467,6 +10468,7 @@ export type Database = {
           approved_by?: string | null
           assigned_by?: string | null
           created_at?: string | null
+          daily_achievement?: number | null
           employee_id: string
           goal_month: number
           goal_year: number
@@ -10487,6 +10489,7 @@ export type Database = {
           approved_by?: string | null
           assigned_by?: string | null
           created_at?: string | null
+          daily_achievement?: number | null
           employee_id?: string
           goal_month?: number
           goal_year?: number

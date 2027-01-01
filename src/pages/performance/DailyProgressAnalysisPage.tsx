@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { achievement } from "@/lib/performanceScoring";
+import { averageAchievement } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -101,7 +101,7 @@ export default function DailyProgressAnalysisPage() {
       const goal = goals.find((g: any) => g.performance_monthly_kpis?.id === kpiId);
       const target = goal?.target_value ? Number(goal.target_value) : null;
       const direction = goal?.performance_monthly_kpis?.target_direction;
-      const ratio = direction === "lower" ? achievement(avg, target, direction) : target ? avg / target : null;
+      const ratio = averageAchievement(vals, target, direction);
       const achievementPct = ratio === null ? null : ratio * 100;
       // Trend: compare last 3 days avg vs first 3 days avg
       const first3 = vals.slice(0, Math.min(3, vals.length));
