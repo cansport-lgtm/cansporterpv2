@@ -22,6 +22,9 @@ export function dayScore(attendance: DayPart | undefined, kpis: DayPart[], atten
   if (attendance?.state === "excluded") return { ...result, score: null, incomplete: false };
 
   const att = attendance?.state === "scored" ? Number(attendance.achievement) : null;
+  // Absent is zero for the whole day: team-wide KPIs must not earn credit for someone who was away.
+  if (att === 0) return { ...result, score: 0, incomplete: false };
+
   const weightSum = entered.reduce((s, k) => s + Number(k.weight), 0);
   const kpi = weightSum
     ? entered.reduce((s, k) => s + Number(k.weight) * Number(k.achievement), 0) / weightSum
