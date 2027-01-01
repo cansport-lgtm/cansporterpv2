@@ -356,7 +356,10 @@ export default function DailyKPITrackingPage() {
                       return (
                         <tr key={goal.id} className="hover:bg-muted/30">
                           <td className="border border-border px-2 py-1 whitespace-nowrap sticky left-0 bg-background font-medium">{kpi.code}</td>
-                          <td className="border border-border px-2 py-1 whitespace-nowrap sticky left-[60px] bg-background">{kpi.name}</td>
+                          <td className="border border-border px-2 py-1 whitespace-nowrap sticky left-[60px] bg-background">
+                            {kpi.name}
+                            {kpi.data_source === "qa_inspections_team" && <span className="ml-1 text-muted-foreground">(auto from QA)</span>}
+                          </td>
                           <td className="border border-border px-2 py-1 text-center">{goal.target_value ?? "-"}</td>
                           <td className="border border-border px-2 py-1 text-center">{goal.weight ?? "-"}</td>
                           {Array.from({ length: daysInMonth }, (_, i) => {
@@ -368,6 +371,7 @@ export default function DailyKPITrackingPage() {
                                   className="h-7 w-full border-0 rounded-none text-center text-xs p-0 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                   value={getCellValue(kpi.id, day)}
                                   onChange={(e) => handleCellChange(kpi.id, day, e.target.value)}
+                                  readOnly={kpi.data_source === "qa_inspections_team"}
                                 />
                               </td>
                             );
