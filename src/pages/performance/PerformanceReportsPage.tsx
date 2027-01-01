@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { fetchAutoGoals } from "@/lib/performanceAuto";
 import { useQuery } from "@tanstack/react-query";
 import { goalWeight } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
@@ -87,7 +88,7 @@ export default function PerformanceReportsPage() {
         .eq("goal_year", parseInt(selectedYear))
         .in("status", ["approved", "closed"]);
       if (error) throw error;
-      return data as any[];
+      return [...(data as any[]), ...(await fetchAutoGoals({ year: parseInt(selectedYear) }))];
     },
   });
 

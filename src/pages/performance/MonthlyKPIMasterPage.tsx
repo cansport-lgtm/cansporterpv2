@@ -32,7 +32,6 @@ interface MonthlyKPI {
   weight: number;
   max_score: number;
   target_direction?: string;
-  data_source?: string;
   is_active: boolean;
 }
 
@@ -40,7 +39,7 @@ export default function MonthlyKPIMasterPage() {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingKPI, setEditingKPI] = useState<MonthlyKPI | null>(null);
-  const [form, setForm] = useState({ code: "", name: "", description: "", category: "general", weight: "1", max_score: "100", target_direction: "higher", data_source: "manual" });
+  const [form, setForm] = useState({ code: "", name: "", description: "", category: "general", weight: "1", max_score: "100", target_direction: "higher" });
 
   const { data: kpis = [], isLoading } = useQuery({
     queryKey: ["monthly-kpis"],
@@ -63,7 +62,6 @@ export default function MonthlyKPIMasterPage() {
         weight: parseFloat(values.weight) || 1,
         max_score: parseFloat(values.max_score) || 100,
         target_direction: values.target_direction,
-        data_source: values.data_source,
       };
       if (editingKPI) {
         const { error } = await supabase.from("performance_monthly_kpis").update(payload).eq("id", editingKPI.id);
@@ -94,7 +92,7 @@ export default function MonthlyKPIMasterPage() {
   });
 
   const resetForm = () => {
-    setForm({ code: "", name: "", description: "", category: "general", weight: "1", max_score: "100", target_direction: "higher", data_source: "manual" });
+    setForm({ code: "", name: "", description: "", category: "general", weight: "1", max_score: "100", target_direction: "higher" });
     setEditingKPI(null);
   };
 
@@ -108,7 +106,6 @@ export default function MonthlyKPIMasterPage() {
       weight: String(kpi.weight),
       max_score: String(kpi.max_score),
       target_direction: kpi.target_direction || "higher",
-      data_source: kpi.data_source || "manual",
     });
     setDialogOpen(true);
   };
@@ -123,11 +120,6 @@ export default function MonthlyKPIMasterPage() {
       header: "Better when",
       key: "target_direction" as const,
       render: (item: MonthlyKPI) => (item.target_direction === "lower" ? "Lower" : "Higher"),
-    },
-    {
-      header: "Data source",
-      key: "data_source" as const,
-      render: (item: MonthlyKPI) => (item.data_source === "qa_inspections_team" ? "QA inspections (team)" : "Manual"),
     },
     {
       header: "Status",
@@ -203,16 +195,6 @@ export default function MonthlyKPIMasterPage() {
                   <SelectContent>
                     <SelectItem value="higher">Higher (output, sales, visits)</SelectItem>
                     <SelectItem value="lower">Lower (rejection, leakage, wastage)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Data source</Label>
-                <Select value={form.data_source} onValueChange={(v) => setForm({ ...form, data_source: v })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="manual">Manual (Daily Tracking)</SelectItem>
-                    <SelectItem value="qa_inspections_team">QA inspections, team total per day</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

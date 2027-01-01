@@ -28,12 +28,15 @@ interface ScoreRow {
   reason: string;
   check_in: string | null;
   check_out: string | null;
+  source: string;
   kpi_id: string | null;
+  auto_kpi_id: string | null;
   target: number | null;
   actual: number | null;
   weight: number | null;
   employees: { employee_code: string; full_name: string } | null;
   performance_monthly_kpis: { name: string } | null;
+  performance_auto_kpis: { name: string } | null;
 }
 
 interface PersonDay {
@@ -69,7 +72,7 @@ export default function DailyScoresPage() {
       fetchAll<ScoreRow>((from, to) =>
         db
           .from("performance_daily_scores")
-          .select("*, employees(employee_code, full_name), performance_monthly_kpis(name)")
+          .select("*, employees(employee_code, full_name), performance_monthly_kpis(name), performance_auto_kpis(name)")
           .gte("score_date", monthStart)
           .lte("score_date", monthEnd)
           .order("score_date")
@@ -94,8 +97,8 @@ export default function DailyScoresPage() {
       const day = days.get(key) ?? {
         employeeId: r.employee_id, date: r.score_date, name: r.employees?.full_name ?? "Unknown", kpis: [] as ScoreRow[],
       };
-      if (r.kpi_id) day.kpis.push(r);
-      else day.attendance = r;
+      if (r.source === "attendance") day.attendance = r;
+      else day.kpis.push(r);
       days.set(key, day);
     });
     return Array.from(days.values()).map((d): PersonDay => ({
@@ -200,16 +203,19 @@ export default function DailyScoresPage() {
                           <TableCell>{time(d.attendance?.check_out ?? null)}</TableCell>
                           <TableCell>
                             {d.attendance?.reason}
-                            {d.result.kpiTotal > 0 && ` · ${d.result.kpiEntered} of ${d.result.kpiTotal} KPIs entered`}
+                            {d.result.kpiTotal > 0 && ` · ${d.result.kpiEntered} of ${d.result.kpiTotal} KPIs scored`}
                             {missingGoals(d) && " · No KPI goals assigned this month"}
                           </TableCell>
                           <TableCell className="text-right"><ScoreBadge day={d} /></TableCell>
                         </TableRow>
                         {d.kpis.map((k) => (
                           <TableRow key={k.id} className="bg-muted/30 text-sm">
-                            <TableCell className="pl-8" colSpan={3}>{k.performance_monthly_kpis?.name}</TableCell>
+                            <TableCell className="pl-8" colSpan={3}>
+                              <Badge variant="outline" className="mr-2">{k.auto_kpi_id ? "Auto" : "Manual"}</Badge>
+                              {k.performance_auto_kpis?.name ?? k.performance_monthly_kpis?.name}
+                            </TableCell>
                             <TableCell>
-                              {k.actual === null ? "Not entered" : `Actual ${k.actual}, target ${k.target}`} · weight {k.weight}
+                              {k.actual === null ? (k.auto_kpi_id ? k.reason : "Not entered") : `Actual ${k.actual}, target ${k.target}`} · weight {k.weight}
                             </TableCell>
                             <TableCell className="text-right">{k.state === "scored" ? `${Number(k.achievement)}%` : "—"}</TableCell>
                           </TableRow>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { goalWeight, monthAchievement } from "@/lib/performanceScoring";
+import { fetchAutoGoals } from "@/lib/performanceAuto";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -32,6 +33,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; badgeVariant
   pending_review: { label: "Pending Review", color: "#f59e0b", badgeVariant: "outline" },
   approved: { label: "Approved", color: "#3b82f6", badgeVariant: "default" },
   closed: { label: "Closed", color: "#22c55e", badgeVariant: "destructive" },
+  auto: { label: "Auto", color: "#8b5cf6", badgeVariant: "outline" },
 };
 
 export default function MonthlyPerformanceDashboard() {
@@ -49,7 +51,7 @@ export default function MonthlyPerformanceDashboard() {
         .eq("goal_month", month)
         .eq("goal_year", year);
       if (error) throw error;
-      return data || [];
+      return [...(data || []), ...(await fetchAutoGoals({ month, year }))];
     },
   });
 
