@@ -41,3 +41,20 @@ export function goalScore(actual: Num, target: Num, weight: Num, direction?: str
 export function goalWeight(goal: { weight?: Num; performance_monthly_kpis?: { weight?: Num } | null }): number {
   return toNumber(goal.weight) ?? toNumber(goal.performance_monthly_kpis?.weight) ?? 0;
 }
+
+/** Mean of the daily scores (each capped), 0 to 1. Blank days are left out. */
+export function averageAchievement(actuals: Num[], target: Num, direction?: string | null): number | null {
+  const ratios = actuals
+    .map((a) => achievement(a, target, direction))
+    .filter((r): r is number => r !== null);
+  return ratios.length ? ratios.reduce((s, r) => s + r, 0) / ratios.length : null;
+}
+
+/** A goal's month result: the average of its daily scores if posted, else actual against target. */
+export function monthAchievement(
+  goal: { daily_achievement?: Num; actual_value?: Num; target_value?: Num },
+  direction?: string | null,
+): number | null {
+  const daily = toNumber(goal.daily_achievement);
+  return daily === null ? achievement(goal.actual_value, goal.target_value, direction) : daily / 100;
+}
