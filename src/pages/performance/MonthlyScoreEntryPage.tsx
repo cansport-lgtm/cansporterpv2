@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { achievement, goalWeight, monthAchievement } from "@/lib/performanceScoring";
+import { fetchAutoGoals } from "@/lib/performanceAuto";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -190,6 +191,17 @@ export default function MonthlyScoreEntryPage() {
     onError: (err: any) => toast({ title: "Error", description: err.message, variant: "destructive" }),
   });
 
+  // Auto KPIs are calculated, so they are shown here but not edited.
+  const { data: autoGoals = [] } = useQuery({
+    queryKey: ["monthly-auto-goals", selectedMonth, selectedYear, selectedEmployee],
+    queryFn: () =>
+      fetchAutoGoals({
+        month: parseInt(selectedMonth),
+        year: parseInt(selectedYear),
+        employeeId: selectedEmployee === "all" ? undefined : selectedEmployee,
+      }),
+  });
+
   const displayEmployees = selectedEmployee === "all"
     ? employees.filter((e) => goalsByEmployee[e.id]?.length > 0)
     : employees.filter((e) => e.id === selectedEmployee && goalsByEmployee[e.id]?.length > 0);
@@ -374,6 +386,39 @@ export default function MonthlyScoreEntryPage() {
               </Card>
             );
           })
+        )}
+        {autoGoals.length > 0 && (
+          <Card>
+            <CardHeader className="pb-3 bg-muted/30">
+              <CardTitle className="text-base">Auto KPIs</CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Employee</TableHead>
+                    <TableHead>KPI</TableHead>
+                    <TableHead className="text-right">Days</TableHead>
+                    <TableHead className="text-right">Average score / 100</TableHead>
+                    <TableHead className="text-right">Weight</TableHead>
+                    <TableHead className="text-right">Points</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {autoGoals.map((g: any) => (
+                    <TableRow key={g.id}>
+                      <TableCell>{g.employees.full_name}</TableCell>
+                      <TableCell>{g.performance_monthly_kpis.name}</TableCell>
+                      <TableCell className="text-right">{g.days}</TableCell>
+                      <TableCell className="text-right">{Math.round(Number(g.daily_achievement))}</TableCell>
+                      <TableCell className="text-right">{g.weight}</TableCell>
+                      <TableCell className="text-right font-semibold">{g.score}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
         )}
       </div>
     </ERPLayout>

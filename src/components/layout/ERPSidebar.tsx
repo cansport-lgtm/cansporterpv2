@@ -338,6 +338,7 @@ const navigationItems: NavItem[] = [
       { title: "Monthly KPIs", href: "/performance/monthly-kpis" },
       { title: "Goal Assignment", href: "/performance/monthly-goals" },
       { title: "Monthly Scores", href: "/performance/monthly-scores" },
+      { title: "Auto KPIs", href: "/performance/auto-kpis" },
       { title: "Daily Scores", href: "/performance/daily-scores" },
       { title: "Daily Tracking", href: "/performance/daily-tracking" },
       { title: "Daily Progress", href: "/performance/daily-progress" },
