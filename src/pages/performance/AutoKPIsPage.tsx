@@ -58,6 +58,25 @@ export default function AutoKPIsPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // Past days are scored straight away; otherwise they would wait for the nightly run.
+  const calculate = async (startDate: string) => {
+    if (startDate >= today) return;
+    const yesterday = subDays(parseISO(today), 1);
+    // The database calculates at most about three months in one go.
+    const earliest = format(subDays(yesterday, 92), "yyyy-MM-dd");
+    const { error } = await db.rpc("performance_compute_daily_scores", {
+      p_from: startDate > earliest ? startDate : earliest,
+      p_to: format(yesterday, "yyyy-MM-dd"),
+    });
+    if (error) {
+      toast.error(`Assigned, but scores were not calculated: ${error.message}`);
+      return;
+    }
+    queryClient.invalidateQueries({ queryKey: ["performance-daily-scores"] });
+    queryClient.invalidateQueries({ queryKey: ["daily-tracking-auto"] });
+    toast.success("Scores calculated");
+  };
+
   const addKpi = () => {
     if (!kpi.code.trim() || !kpi.name.trim()) return toast.error("Enter a code and a name.");
     save.mutate(() => db.from("performance_auto_kpis").insert({ ...kpi, code: kpi.code.trim(), name: kpi.name.trim() }), {
@@ -72,8 +91,12 @@ export default function AutoKPIsPage() {
     }
     const open = assignments.some((a) => a.employee_id === assign.employee_id && a.kpi_id === assign.kpi_id && !a.end_date);
     if (open) return toast.error("This person already has this KPI. End it first.");
+    const startDate = assign.start_date;
     save.mutate(() => db.from("performance_auto_assignments").insert({ ...assign, weight }), {
-      onSuccess: () => setAssign({ employee_id: "", kpi_id: "", weight: "", start_date: today }),
+      onSuccess: () => {
+        setAssign({ employee_id: "", kpi_id: "", weight: "", start_date: today });
+        calculate(startDate);
+      },
     });
   };
 
