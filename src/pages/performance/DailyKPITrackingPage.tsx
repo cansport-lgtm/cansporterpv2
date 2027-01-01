@@ -287,6 +287,13 @@ export default function DailyKPITrackingPage() {
   const attendanceMonth = mean(numbersOnly(monthDays.map(attendanceDayScore)));
   const overallMonth = mean(numbersOnly(monthDays.map(overallScore)));
 
+  // Weights should add up to 100: attendance plus every KPI on this sheet.
+  const kpiWeights =
+    goals.filter((g: any) => g.performance_monthly_kpis).reduce((sum: number, g: any) => sum + goalWeight(g), 0) +
+    autoKpis.reduce((sum, k) => sum + k.weight, 0);
+  const weightTotal = attendanceWeight + kpiWeights;
+  const weightWarning = hasAttendance && weightTotal !== 100;
+
   const attendanceLabel = (reason?: string) => {
     if (!reason) return "";
     if (reason.startsWith("Absent") || reason.startsWith("Half-day leave")) return "Absent";
@@ -387,7 +394,7 @@ export default function DailyKPITrackingPage() {
     ).join("");
 
     const attendancePrint = !hasAttendance ? "" :
-      printRow("ATT", "Attendance", "", `${attendanceWeight}%`, days.map((d) => attendanceLabel(attendance[d]?.reason)), "") +
+      printRow("ATT", "Attendance", "", attendanceWeight, days.map((d) => attendanceLabel(attendance[d]?.reason)), "") +
       printRow("", "Score / 100", "", "", days.map((d) => showScore(attendanceDayScore(d))), showScore(attendanceMonth));
     const overallPrint = !hasAttendance ? "" :
       printRow("", "<b>Overall score / 100</b>", "", "", days.map((d) => showScore(overallScore(d))), showScore(overallMonth));
@@ -481,6 +488,12 @@ export default function DailyKPITrackingPage() {
           </CardContent>
         </Card>
 
+        {selectedEmployee && weightWarning && (
+          <p className="text-sm text-amber-600">
+            Weights total {weightTotal}, not 100 (attendance {attendanceWeight} + KPIs {kpiWeights}).
+          </p>
+        )}
+
         {/* Grid */}
         {selectedEmployee && (goals.length + autoKpis.length > 0 || hasAttendance) ? (
           <Card>
@@ -508,7 +521,7 @@ export default function DailyKPITrackingPage() {
                             Attendance<Badge variant="outline" className="ml-2">Auto</Badge>
                           </td>
                           <td className="border border-border px-2 py-1 text-center text-muted-foreground">-</td>
-                          <td className="border border-border px-2 py-1 text-center whitespace-nowrap">{attendanceWeight}%</td>
+                          <td className="border border-border px-2 py-1 text-center whitespace-nowrap">{attendanceWeight}</td>
                           {monthDays.map((day) => (
                             <td key={day} title={attendance[day]?.reason} className="border border-border px-1 py-1 text-center whitespace-nowrap text-[10px]">
                               {attendanceLabel(attendance[day]?.reason)}

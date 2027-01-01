@@ -204,6 +204,7 @@ export default function DailyScoresPage() {
                           <TableCell>
                             {d.attendance?.reason}
                             {d.result.kpiTotal > 0 && ` · ${d.result.kpiEntered} of ${d.result.kpiTotal} KPIs scored`}
+                            {d.result.kpiTotal > 0 && d.result.weightTotal !== 100 && ` · weights total ${d.result.weightTotal}, not 100`}
                             {missingGoals(d) && " · No KPI goals assigned this month"}
                           </TableCell>
                           <TableCell className="text-right"><ScoreBadge day={d} /></TableCell>
