@@ -6,6 +6,7 @@ import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -105,6 +106,48 @@ export default function DailyKPITrackingPage() {
     enabled: !!selectedEmployee,
   });
 
+  // Auto KPIs: figures, targets and scores are calculated nightly and only shown here.
+  const { data: autoRows = [] } = useQuery({
+    queryKey: ["daily-tracking-auto", selectedEmployee, selectedMonth, selectedYear],
+    queryFn: async () => {
+      const prefix = `${year}-${String(month).padStart(2, "0")}`;
+      const { data, error } = await (supabase as any)
+        .from("performance_daily_scores")
+        .select("score_date, auto_kpi_id, target, actual, achievement, weight, performance_auto_kpis(code, name)")
+        .eq("employee_id", selectedEmployee)
+        .not("auto_kpi_id", "is", null)
+        .gte("score_date", `${prefix}-01`)
+        .lte("score_date", `${prefix}-${String(daysInMonth).padStart(2, "0")}`)
+        .order("score_date");
+      if (error) throw error;
+      return data as any[];
+    },
+    enabled: !!selectedEmployee,
+  });
+
+  const mean = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
+
+  const autoKpis = Array.from(new Set(autoRows.map((r) => r.auto_kpi_id))).map((id) => {
+    const rows = autoRows.filter((r) => r.auto_kpi_id === id);
+    const byDay: Record<number, any> = {};
+    rows.forEach((r) => { byDay[Number(r.score_date.slice(8, 10))] = r; });
+    const numbers = (key: string) => rows.filter((r) => r[key] != null).map((r) => Number(r[key]));
+    return {
+      id: id as string,
+      code: rows[0].performance_auto_kpis?.code ?? "",
+      name: rows[0].performance_auto_kpis?.name ?? "",
+      weight: Number(rows[rows.length - 1].weight),
+      byDay,
+      average: mean(numbers("actual")),
+      monthScore: mean(numbers("achievement")),
+    };
+  });
+
+  const autoDayScore = (kpi: (typeof autoKpis)[number], day: number): number | null => {
+    const value = kpi.byDay[day]?.achievement;
+    return value == null ? null : Number(value);
+  };
+
   // Build lookup: kpi_id-day → value
   const entryLookup: Record<string, { id: string; actual_value: number | null }> = {};
   dailyEntries.forEach((e: any) => {
@@ -192,17 +235,17 @@ export default function DailyKPITrackingPage() {
     return ratio === null ? null : ratio * 100;
   };
 
-  // All KPIs together, by weight, over those that have a score.
-  const weighted = (scoreOf: (goal: any) => number | null): number | null => {
-    let total = 0;
-    let weights = 0;
-    goals.forEach((g: any) => {
-      const score = g.performance_monthly_kpis ? scoreOf(g) : null;
-      if (score === null) return;
-      total += score * goalWeight(g);
-      weights += goalWeight(g);
-    });
-    return weights ? total / weights : null;
+  // All KPIs together, manual and auto, by weight, over those that have a score.
+  const weighted = (
+    scoreOf: (goal: any) => number | null,
+    autoScoreOf: (kpi: (typeof autoKpis)[number]) => number | null,
+  ): number | null => {
+    const parts = [
+      ...goals.filter((g: any) => g.performance_monthly_kpis).map((g: any) => ({ score: scoreOf(g), weight: goalWeight(g) })),
+      ...autoKpis.map((k) => ({ score: autoScoreOf(k), weight: k.weight })),
+    ].filter((p) => p.score !== null);
+    const weights = parts.reduce((sum, p) => sum + p.weight, 0);
+    return weights ? parts.reduce((sum, p) => sum + (p.score as number) * p.weight, 0) / weights : null;
   };
 
   const showScore = (score: number | null) => (score === null ? "" : String(Math.round(score)));
@@ -282,6 +325,17 @@ export default function DailyKPITrackingPage() {
       </tr>` + scores;
     }).join("");
 
+    const printRow = (code: string, name: string, target: string, weight: string | number, values: string[], last: string) =>
+      `<tr>${[code, name, target, weight, ...values, last]
+        .map((v) => `<td style="border:1px solid #333;padding:2px 4px;font-size:10px;text-align:center;">${v}</td>`)
+        .join("")}</tr>`;
+    const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+    const autoPrint = autoKpis.map((k) =>
+      printRow(k.code, `${k.name} (auto)`, "Daily", k.weight, days.map((d) => String(k.byDay[d]?.actual ?? "")), k.average?.toFixed(2) ?? "") +
+      printRow("", "Target", "", "", days.map((d) => String(k.byDay[d]?.target ?? "")), "") +
+      printRow("", "Score / 100", "", "", days.map((d) => showScore(autoDayScore(k, d))), showScore(k.monthScore)),
+    ).join("");
+
     const dayHeaders = Array.from({ length: daysInMonth }, (_, i) =>
       `<th style="border:1px solid #333;padding:2px;font-size:10px;text-align:center;min-width:24px;">${i + 1}</th>`
     ).join("");
@@ -303,7 +357,7 @@ export default function DailyKPITrackingPage() {
             <th style="border:1px solid #333;padding:4px;font-size:10px;">Avg / Score</th>
           </tr>
         </thead>
-        <tbody>${rows}</tbody>
+        <tbody>${rows}${autoPrint}</tbody>
       </table>
       </body></html>
     `;
@@ -313,7 +367,7 @@ export default function DailyKPITrackingPage() {
       win.document.close();
       win.print();
     }
-  }, [employees, selectedEmployee, goals, month, year, daysInMonth, editedCells, entryLookup]);
+  }, [employees, selectedEmployee, goals, autoRows, month, year, daysInMonth, editedCells, entryLookup]);
 
   const hasEdits = Object.keys(editedCells).length > 0;
 
@@ -342,7 +396,7 @@ export default function DailyKPITrackingPage() {
                 <label className="text-sm font-medium">Year</label>
                 <Select value={selectedYear} onValueChange={(v) => { setSelectedYear(v); setEditedCells({}); }}>
                   <SelectTrigger className="w-[100px]"><SelectValue /></SelectTrigger>
-                  <SelectContent>{[2024, 2025, 2026].map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}</SelectContent>
+                  <SelectContent>{Array.from({ length: 4 }, (_, i) => now.getFullYear() - 2 + i).map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
               <div className="space-y-1">
@@ -357,7 +411,7 @@ export default function DailyKPITrackingPage() {
                 </Select>
               </div>
               <div className="flex gap-2">
-                <Button variant="outline" size="sm" onClick={handlePrint} disabled={!selectedEmployee || goals.length === 0}>
+                <Button variant="outline" size="sm" onClick={handlePrint} disabled={!selectedEmployee || goals.length + autoKpis.length === 0}>
                   <Printer className="h-4 w-4 mr-1" /> Print
                 </Button>
                 <Button size="sm" onClick={() => saveMutation.mutate()} disabled={!hasEdits || saveMutation.isPending}>
@@ -372,7 +426,7 @@ export default function DailyKPITrackingPage() {
         </Card>
 
         {/* Grid */}
-        {selectedEmployee && goals.length > 0 ? (
+        {selectedEmployee && goals.length + autoKpis.length > 0 ? (
           <Card>
             <CardContent className="p-0">
               <div className="overflow-auto max-h-[calc(100vh-280px)]">
@@ -438,21 +492,64 @@ export default function DailyKPITrackingPage() {
                         </Fragment>
                       );
                     })}
-                    {goals.length > 1 && (
+                    {autoKpis.map((kpi) => (
+                      <Fragment key={kpi.id}>
+                        <tr>
+                          <td className="border border-border px-2 py-1 whitespace-nowrap sticky left-0 bg-background font-medium">{kpi.code}</td>
+                          <td className="border border-border px-2 py-1 whitespace-nowrap sticky left-[60px] bg-background">
+                            {kpi.name}<Badge variant="outline" className="ml-2">Auto</Badge>
+                          </td>
+                          <td className="border border-border px-2 py-1 text-center text-muted-foreground">Daily</td>
+                          <td className="border border-border px-2 py-1 text-center">{kpi.weight}</td>
+                          {Array.from({ length: daysInMonth }, (_, i) => (
+                            <td key={i} className="border border-border px-1 py-1 text-center">{kpi.byDay[i + 1]?.actual ?? ""}</td>
+                          ))}
+                          <td className="border border-border px-2 py-1 text-center font-bold bg-muted/50">
+                            {kpi.average !== null ? kpi.average.toFixed(2) : "-"}
+                          </td>
+                        </tr>
+                        <tr className="text-muted-foreground">
+                          <td className="border border-border px-2 py-1 sticky left-0 bg-background" />
+                          <td className="border border-border px-2 py-1 whitespace-nowrap sticky left-[60px] bg-background">Target</td>
+                          <td className="border border-border" colSpan={2} />
+                          {Array.from({ length: daysInMonth }, (_, i) => (
+                            <td key={i} className="border border-border px-1 py-1 text-center">{kpi.byDay[i + 1]?.target ?? ""}</td>
+                          ))}
+                          <td className="border border-border bg-muted/50" />
+                        </tr>
+                        <tr className="bg-muted/20">
+                          <td className="border border-border px-2 py-1 sticky left-0 bg-background" />
+                          <td className="border border-border px-2 py-1 whitespace-nowrap sticky left-[60px] bg-background text-muted-foreground">Score / 100</td>
+                          <td className="border border-border" colSpan={2} />
+                          {Array.from({ length: daysInMonth }, (_, i) => {
+                            const score = autoDayScore(kpi, i + 1);
+                            return (
+                              <td key={i} className={`border border-border px-1 py-1 text-center font-semibold ${scoreColor(score)}`}>
+                                {showScore(score)}
+                              </td>
+                            );
+                          })}
+                          <td className={`border border-border px-2 py-1 text-center font-bold bg-muted/50 ${scoreColor(kpi.monthScore)}`}>
+                            {showScore(kpi.monthScore) || "-"}
+                          </td>
+                        </tr>
+                      </Fragment>
+                    ))}
+                    {goals.length + autoKpis.length > 1 && (
                       <tr className="bg-muted font-bold">
                         <td className="border border-border px-2 py-1.5 sticky left-0 bg-muted" />
                         <td className="border border-border px-2 py-1.5 whitespace-nowrap sticky left-[60px] bg-muted">Total score / 100</td>
                         <td className="border border-border" colSpan={2} />
                         {Array.from({ length: daysInMonth }, (_, i) => {
-                          const score = weighted((g) => dayScore(g, i + 1));
+                          const score = weighted((g) => dayScore(g, i + 1), (k) => autoDayScore(k, i + 1));
                           return (
                             <td key={i} className={`border border-border px-1 py-1.5 text-center ${scoreColor(score)}`}>
                               {showScore(score)}
                             </td>
                           );
                         })}
-                        <td className={`border border-border px-2 py-1.5 text-center ${scoreColor(weighted(monthScore))}`}>
-                          {showScore(weighted(monthScore)) || "-"}
+                        <td className={`border border-border px-2 py-1.5 text-center ${scoreColor(weighted(monthScore, (k) => k.monthScore))}`}>
+                          {showScore(weighted(monthScore, (k) => k.monthScore)) || "-"}
                         </td>
                       </tr>
                     )}
