@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { todayKarachi } from "@/lib/biometricAttendance";
 import { fetchAll } from "@/lib/fetchAll";
 import { dayScore, type DayScore } from "@/lib/performanceDayScore";
+import { ScoreAcknowledgementsTab } from "@/components/performance/ScoreAcknowledgementsTab";
 
 // The daily score table and function are not in the generated types yet.
 const db = supabase as any;
@@ -178,6 +179,7 @@ export default function DailyScoresPage() {
           <TabsList>
             <TabsTrigger value="day">{format(parseISO(date), "d MMM yyyy")}</TabsTrigger>
             <TabsTrigger value="month">{format(parseISO(monthStart), "MMMM yyyy")}</TabsTrigger>
+              <TabsTrigger value="ack">Acknowledgements</TabsTrigger>
           </TabsList>
 
           <TabsContent value="day">
@@ -261,6 +263,21 @@ export default function DailyScoresPage() {
                 </Table>
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="ack">
+            <ScoreAcknowledgementsTab
+              monthStart={monthStart}
+              monthEnd={monthEnd}
+              days={personDays.map((d) => ({
+                employeeId: d.employeeId,
+                date: d.date,
+                name: d.name,
+                score: d.result.score,
+                excluded: !d.attendance || d.attendance.state === "excluded",
+                ready: d.attendance?.state === "scored",
+              }))}
+            />
           </TabsContent>
         </Tabs>
       </div>

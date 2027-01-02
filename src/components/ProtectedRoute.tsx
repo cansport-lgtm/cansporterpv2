@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { ScoreAcknowledgementGate } from '@/components/performance/ScoreAcknowledgementGate';
 import { Loader2, Factory } from 'lucide-react';
 
 interface ProtectedRouteProps {
@@ -337,5 +338,5 @@ export function ProtectedRoute({
     );
   }
 
-  return <>{children}</>;
+  return <ScoreAcknowledgementGate>{children}</ScoreAcknowledgementGate>;
 }
