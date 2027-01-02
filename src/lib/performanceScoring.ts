@@ -58,3 +58,60 @@ export function monthAchievement(
   const daily = toNumber(goal.daily_achievement);
   return daily === null ? achievement(goal.actual_value, goal.target_value, direction) : daily / 100;
 }
+
+interface StoredGoal {
+  target_value?: Num;
+  weight?: Num;
+  actual_value?: Num;
+  daily_achievement?: Num;
+  performance_monthly_kpis?: { weight?: Num; target_direction?: string | null } | null;
+}
+
+/** The fields to save when a goal's target or weight changes, so the stored score never goes stale. */
+export function rescoreGoal(goal: StoredGoal, target: number, weight: number) {
+  // The average of daily scores was measured against the old target, so a new target drops it.
+  const dailyAchievement = toNumber(goal.target_value) === target ? toNumber(goal.daily_achievement) : null;
+  const ratio = monthAchievement(
+    { daily_achievement: dailyAchievement, actual_value: goal.actual_value, target_value: target },
+    goal.performance_monthly_kpis?.target_direction,
+  );
+  return {
+    target_value: target,
+    weight,
+    daily_achievement: dailyAchievement,
+    score: ratio === null ? null : Math.round(ratio * weight * 100) / 100,
+  };
+}
+
+/**
+ * What saving the Assign KPIs box changes: new KPIs to add, changed ones to update and
+ * unticked ones to remove. Goals left as they were are not touched, and closed goals never are.
+ */
+export function planAssignment<G extends StoredGoal & { id: string; kpi_id: string; status: string }>(
+  existing: G[],
+  selected: Record<string, { checked: boolean; target: string; weight: string }>,
+  kpis: { id: string; target_direction?: string | null }[],
+) {
+  const added: { kpi_id: string; target_value: number; weight: number }[] = [];
+  const changed: { id: string; values: ReturnType<typeof rescoreGoal> }[] = [];
+  const removed: G[] = [];
+
+  for (const [kpiId, choice] of Object.entries(selected)) {
+    const goal = existing.find((g) => g.kpi_id === kpiId);
+    if (goal?.status === "closed") continue;
+    if (!choice.checked) {
+      if (goal) removed.push(goal);
+      continue;
+    }
+    const target = parseFloat(choice.target);
+    const lowerIsBetter = kpis.find((k) => k.id === kpiId)?.target_direction === "lower";
+    if (!(lowerIsBetter ? target >= 0 : target > 0)) continue;
+    const weight = parseFloat(choice.weight) || 0;
+
+    if (!goal) added.push({ kpi_id: kpiId, target_value: target, weight });
+    else if (target !== toNumber(goal.target_value) || weight !== goalWeight(goal)) {
+      changed.push({ id: goal.id, values: rescoreGoal(goal, target, weight) });
+    }
+  }
+  return { added, changed, removed };
+}

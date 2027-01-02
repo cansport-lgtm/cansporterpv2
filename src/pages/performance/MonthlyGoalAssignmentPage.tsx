@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
+import { planAssignment, rescoreGoal } from "@/lib/performanceScoring";
 import { Plus, Save, Trash2, Send, CheckCircle, Lock, Pencil, Printer } from "lucide-react";
 
 const MONTHS = [
@@ -90,42 +91,60 @@ export default function MonthlyGoalAssignmentPage() {
   }, {});
 
   const assignMutation = useMutation({
-    mutationFn: async () => {
-      const inserts = Object.entries(selectedKpis)
-        .filter(([kpiId, v]) => {
-          const lowerIsBetter = (kpis as any[]).find((k) => k.id === kpiId)?.target_direction === "lower";
-          const target = parseFloat(v.target);
-          return v.checked && (lowerIsBetter ? target >= 0 : target > 0);
-        })
-        .map(([kpiId, v]) => ({
-          employee_id: assignEmpId,
-          kpi_id: kpiId,
-          goal_month: parseInt(selectedMonth),
-          goal_year: parseInt(selectedYear),
-          target_value: parseFloat(v.target),
-          weight: parseFloat(v.weight) || 0,
-          status: "draft",
-          daily_achievement: null,
-        }));
-      if (inserts.length === 0) throw new Error("Select at least one KPI with a target");
-      const { error } = await supabase.from("performance_monthly_goals").upsert(inserts, {
-        onConflict: "employee_id,kpi_id,goal_month,goal_year",
-      });
-      if (error) throw error;
+    mutationFn: async ({ added, changed, removed }: ReturnType<typeof planAssignment>) => {
+      if (added.length) {
+        const { error } = await supabase.from("performance_monthly_goals").upsert(
+          added.map((g) => ({
+            ...g,
+            employee_id: assignEmpId,
+            goal_month: parseInt(selectedMonth),
+            goal_year: parseInt(selectedYear),
+            status: "draft",
+          })),
+          { onConflict: "employee_id,kpi_id,goal_month,goal_year", ignoreDuplicates: true },
+        );
+        if (error) throw error;
+      }
+      for (const { id, values } of changed) {
+        const { error } = await supabase.from("performance_monthly_goals")
+          .update({ ...values, updated_at: new Date().toISOString() })
+          .eq("id", id);
+        if (error) throw error;
+      }
+      if (removed.length) {
+        const { error } = await supabase.from("performance_monthly_goals").delete().in("id", removed.map((g: any) => g.id));
+        if (error) throw error;
+      }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["monthly-goals"] });
       setAssignDialogOpen(false);
       setSelectedKpis({});
-      toast({ title: "Goals assigned successfully" });
+      toast({ title: "Goals saved" });
     },
     onError: (err: any) => toast({ title: "Error", description: err.message, variant: "destructive" }),
+    // Refresh even after an error: part of the change may have been saved.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["monthly-goals"] }),
   });
+
+  const saveAssignments = () => {
+    const existing = (goals as any[]).filter((g) => g.employee_id === assignEmpId);
+    const plan = planAssignment(existing, selectedKpis, kpis as any[]);
+    if (!existing.length && !plan.added.length) {
+      toast({ title: "Error", description: "Select at least one KPI with a target", variant: "destructive" });
+      return;
+    }
+    if (plan.removed.length) {
+      const names = plan.removed.map((g: any) => `${g.performance_monthly_kpis?.name} (${g.status.replace("_", " ")})`);
+      if (!confirm(`Remove these KPIs and their scores for this month?\n\n${names.join("\n")}`)) return;
+    }
+    assignMutation.mutate(plan);
+  };
 
   const statusMutation = useMutation({
     mutationFn: async ({ empId, newStatus }: { empId: string; newStatus: string }) => {
       const empGoals = goalsByEmployee[empId] || [];
-      const ids = empGoals.map((g: any) => g.id);
+      const from = { pending_review: "draft", approved: "pending_review", closed: "approved" }[newStatus];
+      const ids = empGoals.filter((g: any) => g.status === from).map((g: any) => g.id);
       const updateData: any = { status: newStatus, updated_at: new Date().toISOString() };
       if (newStatus === "pending_review") updateData.reviewed_by = null;
       if (newStatus === "approved") updateData.approved_at = new Date().toISOString();
@@ -166,8 +185,10 @@ export default function MonthlyGoalAssignmentPage() {
 
   const editMutation = useMutation({
     mutationFn: async ({ goalId, targetValue, weightValue }: { goalId: string; targetValue: number; weightValue: number }) => {
+      const goal = (goals as any[]).find((g) => g.id === goalId);
+      if (!goal) throw new Error("Goal not found. Refresh the page and try again.");
       const { error } = await supabase.from("performance_monthly_goals")
-        .update({ target_value: targetValue, weight: weightValue, daily_achievement: null, updated_at: new Date().toISOString() })
+        .update({ ...rescoreGoal(goal, targetValue, weightValue), updated_at: new Date().toISOString() })
         .eq("id", goalId);
       if (error) throw error;
     },
@@ -465,7 +486,7 @@ export default function MonthlyGoalAssignmentPage() {
                 </div>
               ))}
             </div>
-            <Button onClick={() => assignMutation.mutate()} disabled={assignMutation.isPending}>
+            <Button onClick={saveAssignments} disabled={assignMutation.isPending}>
               <Save className="h-4 w-4 mr-2" /> Save Assignments
             </Button>
           </DialogContent>

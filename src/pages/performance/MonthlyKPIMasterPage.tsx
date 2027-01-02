@@ -80,15 +80,51 @@ export default function MonthlyKPIMasterPage() {
     onError: (err: any) => toast({ title: "Error", description: err.message, variant: "destructive" }),
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from("performance_monthly_kpis").delete().eq("id", id);
+  const refreshKpis = () => {
+    queryClient.invalidateQueries({ queryKey: ["monthly-kpis"] });
+    queryClient.invalidateQueries({ queryKey: ["monthly-kpis-active"] });
+  };
+
+  const setActiveMutation = useMutation({
+    mutationFn: async ({ id, active }: { id: string; active: boolean }) => {
+      const { error } = await supabase.from("performance_monthly_kpis").update({ is_active: active }).eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["monthly-kpis"] });
+    onSuccess: (_, { active }) => {
+      refreshKpis();
+      toast({ title: active ? "KPI activated" : "KPI deactivated" });
+    },
+    onError: (err: any) => toast({ title: "Error", description: err.message, variant: "destructive" }),
+  });
+
+  // Deleting a KPI also deletes its goals, daily entries and scores, so a used one is only deactivated.
+  const deleteMutation = useMutation({
+    mutationFn: async (kpi: MonthlyKPI) => {
+      const tables = ["performance_monthly_goals", "performance_daily_tracking", "performance_daily_scores", "performance_monthly_scores"];
+      const counts = await Promise.all(tables.map(async (table) => {
+        // Not all of these tables are in the generated types.
+        const { count, error } = await (supabase as any).from(table).select("id", { count: "exact", head: true }).eq("kpi_id", kpi.id);
+        if (error) throw error;
+        return count ?? 0;
+      }));
+      if (counts.some((n) => n > 0)) {
+        if (!kpi.is_active) throw new Error("This KPI has history, so it cannot be deleted. It is already inactive.");
+        if (confirm(`"${kpi.name}" has goals or scores, so it cannot be deleted.\n\nDeactivate it instead? Its history is kept.`)) {
+          await setActiveMutation.mutateAsync({ id: kpi.id, active: false });
+        }
+        return false;
+      }
+      if (!confirm(`Delete "${kpi.name}"? It has no goals or scores.`)) return false;
+      const { error } = await supabase.from("performance_monthly_kpis").delete().eq("id", kpi.id);
+      if (error) throw error;
+      return true;
+    },
+    onSuccess: (deleted) => {
+      if (!deleted) return;
+      refreshKpis();
       toast({ title: "KPI deleted" });
     },
+    onError: (err: any) => toast({ title: "Error", description: err.message, variant: "destructive" }),
   });
 
   const resetForm = () => {
@@ -138,9 +174,12 @@ export default function MonthlyKPIMasterPage() {
           <Button size="icon" variant="ghost" onClick={() => openEdit(item)}>
             <Pencil className="h-4 w-4" />
           </Button>
-          <Button size="icon" variant="ghost" onClick={() => {
-            if (confirm("Delete this KPI?")) deleteMutation.mutate(item.id);
-          }}>
+          {!item.is_active && (
+            <Button size="sm" variant="ghost" onClick={() => setActiveMutation.mutate({ id: item.id, active: true })}>
+              Activate
+            </Button>
+          )}
+          <Button size="icon" variant="ghost" disabled={deleteMutation.isPending} onClick={() => deleteMutation.mutate(item)}>
             <Trash2 className="h-4 w-4 text-destructive" />
           </Button>
         </div>

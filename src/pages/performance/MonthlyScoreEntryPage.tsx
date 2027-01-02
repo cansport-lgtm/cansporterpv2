@@ -174,7 +174,8 @@ export default function MonthlyScoreEntryPage() {
 
   const statusMutation = useMutation({
     mutationFn: async ({ employeeId, newStatus }: { employeeId: string; newStatus: string }) => {
-      const ids = (goalsByEmployee[employeeId] || []).map((g: any) => g.id);
+      const from = newStatus === "approved" ? "pending_review" : "approved";
+      const ids = (goalsByEmployee[employeeId] || []).filter((g: any) => g.status === from).map((g: any) => g.id);
       if (!ids.length) return;
       const updateData: any = { status: newStatus, updated_at: new Date().toISOString() };
       if (newStatus === "approved") updateData.approved_at = new Date().toISOString();
@@ -267,8 +268,9 @@ export default function MonthlyScoreEntryPage() {
         ) : (
           displayEmployees.map((emp) => {
             const empGoals = goalsByEmployee[emp.id] || [];
-            const empStatus = empGoals[0]?.status;
-            const isClosed = empStatus === "closed";
+            const isClosed = empGoals.every((g: any) => g.status === "closed");
+            const empStatus = isClosed ? "closed"
+              : empGoals.some((g: any) => g.status === "pending_review") ? "pending_review" : "approved";
             const totalScore = empGoals.reduce(
               (s: number, g: any) => s + (scoreOf(g) ?? 0),
               0,
@@ -342,7 +344,7 @@ export default function MonthlyScoreEntryPage() {
                                 className="h-8"
                                 value={actualStr}
                                 onChange={(e) => updateActual(goal.id, "actual", e.target.value)}
-                                disabled={isClosed}
+                                disabled={goal.status === "closed"}
                               />
                             </TableCell>
                             <TableCell>
@@ -359,12 +361,12 @@ export default function MonthlyScoreEntryPage() {
                                 className="h-8"
                                 value={getActualValue(goal, "remarks")}
                                 onChange={(e) => updateActual(goal.id, "remarks", e.target.value)}
-                                disabled={isClosed}
+                                disabled={goal.status === "closed"}
                                 placeholder="..."
                               />
                             </TableCell>
                             <TableCell>
-                              {!isClosed && (
+                              {goal.status !== "closed" && (
                                 <div className="flex gap-1">
                                   <Button size="icon" variant="ghost" className="h-7 w-7" title="Reset score" onClick={() => resetScoreMutation.mutate(goal.id)}>
                                     <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
