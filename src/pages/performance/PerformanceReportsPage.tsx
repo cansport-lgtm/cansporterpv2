@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { fetchAutoGoals } from "@/lib/performanceAuto";
 import { useQuery } from "@tanstack/react-query";
-import { goalWeight } from "@/lib/performanceScoring";
+import { goalScore, goalWeight, monthAchievement } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -39,6 +39,13 @@ import { TrendingUp, Award, BarChart3, Calendar } from "lucide-react";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+
+/** The saved score, or one worked out from the actual when none was saved. Null when there is nothing to score. */
+const scoreOf = (g: any): number | null => {
+  if (g.score !== null && g.score !== undefined) return Number(g.score);
+  const ratio = monthAchievement(g, g.performance_monthly_kpis?.target_direction);
+  return ratio === null ? null : goalScore(ratio, 1, goalWeight(g));
+};
 
 const getScoreColor = (pct: number) => {
   if (pct >= 90) return "text-green-600";
@@ -84,7 +91,7 @@ export default function PerformanceReportsPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("performance_monthly_goals")
-        .select("*, employees(employee_code, full_name), performance_monthly_kpis(code, name, weight, max_score)")
+        .select("*, employees(employee_code, full_name), performance_monthly_kpis(code, name, weight, max_score, target_direction)")
         .eq("goal_year", parseInt(selectedYear))
         .in("status", ["approved", "closed"]);
       if (error) throw error;
@@ -99,14 +106,14 @@ export default function PerformanceReportsPage() {
 
     return empFilter.map((emp) => {
       const empScores = allScores.filter((s) => s.employee_id === emp.id);
-      const monthlyData: { month: number; monthName: string; totalScore: number; maxWeight: number; percentage: number }[] = [];
+      const monthlyData: { month: number; monthName: string; totalScore: number; maxWeight: number; percentage: number; scored: boolean }[] = [];
 
       for (let m = 1; m <= 12; m++) {
         const monthScores = empScores.filter((s) => s.goal_month === m);
-        const totalScore = monthScores.reduce((sum, s) => sum + (s.score || 0), 0);
+        const totalScore = monthScores.reduce((sum, s) => sum + (scoreOf(s) ?? 0), 0);
         const monthMaxWeight = monthScores.reduce((sum, s) => sum + goalWeight(s), 0);
         const pct = monthMaxWeight > 0 ? Math.round((totalScore / monthMaxWeight) * 100) : 0;
-        monthlyData.push({ month: m, monthName: MONTHS[m - 1], totalScore: Math.round(totalScore * 100) / 100, maxWeight: monthMaxWeight, percentage: pct });
+        monthlyData.push({ month: m, monthName: MONTHS[m - 1], totalScore: Math.round(totalScore * 100) / 100, maxWeight: monthMaxWeight, percentage: pct, scored: monthScores.some((s) => scoreOf(s) !== null) });
       }
 
       // Quarterly
@@ -116,16 +123,17 @@ export default function PerformanceReportsPage() {
         { label: "Q3", months: [7, 8, 9] },
         { label: "Q4", months: [10, 11, 12] },
       ].map((q) => {
-        const qMonths = monthlyData.filter((md) => q.months.includes(md.month) && md.totalScore > 0);
+        const qMonths = monthlyData.filter((md) => q.months.includes(md.month) && md.scored);
         const avg = qMonths.length > 0 ? Math.round(qMonths.reduce((s, m) => s + m.percentage, 0) / qMonths.length) : 0;
         return { label: q.label, percentage: avg, monthCount: qMonths.length };
       });
 
       // Yearly
-      const scoredMonths = monthlyData.filter((md) => md.totalScore > 0);
+      const scoredMonths = monthlyData.filter((md) => md.scored);
       const yearlyAvg = scoredMonths.length > 0
         ? Math.round(scoredMonths.reduce((s, m) => s + m.percentage, 0) / scoredMonths.length)
         : 0;
+      const hasScore = scoredMonths.length > 0;
 
       return {
         employee_id: emp.id,
@@ -134,20 +142,23 @@ export default function PerformanceReportsPage() {
         monthlyData,
         quarterlyData,
         yearlyAvg,
+        hasScore,
       };
-    }).sort((a, b) => b.yearlyAvg - a.yearlyAvg);
+    }).sort((a, b) => Number(b.hasScore) - Number(a.hasScore) || b.yearlyAvg - a.yearlyAvg);
   }, [allScores, employees, kpis, selectedEmployee]);
+
+  const scoredEmployees = useMemo(() => processedData.filter((e) => e.hasScore), [processedData]);
 
   // Chart data for trend
   const trendChartData = useMemo(() => {
     return MONTHS.map((name, i) => {
       const entry: any = { month: name };
-      processedData.slice(0, 5).forEach((emp) => {
-        entry[emp.full_name] = emp.monthlyData[i].percentage;
+      scoredEmployees.slice(0, 5).forEach((emp) => {
+        entry[emp.full_name] = emp.monthlyData[i].scored ? emp.monthlyData[i].percentage : null;
       });
       return entry;
     });
-  }, [processedData]);
+  }, [scoredEmployees]);
 
   const chartColors = ["hsl(var(--primary))", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6"];
 
@@ -202,7 +213,7 @@ export default function PerformanceReportsPage() {
                 <div>
                   <p className="text-sm text-muted-foreground">Avg Yearly Score</p>
                   <p className="text-2xl font-bold">
-                    {processedData.length > 0 ? Math.round(processedData.reduce((s, e) => s + e.yearlyAvg, 0) / processedData.length) : 0}%
+                    {scoredEmployees.length > 0 ? `${Math.round(scoredEmployees.reduce((s, e) => s + e.yearlyAvg, 0) / scoredEmployees.length)}%` : "-"}
                   </p>
                 </div>
               </div>
@@ -214,7 +225,7 @@ export default function PerformanceReportsPage() {
                 <div className="p-2 bg-blue-500/10 rounded-lg"><BarChart3 className="h-5 w-5 text-blue-600" /></div>
                 <div>
                   <p className="text-sm text-muted-foreground">Top Performer</p>
-                  <p className="text-lg font-bold truncate">{processedData[0]?.full_name || "N/A"}</p>
+                  <p className="text-lg font-bold truncate">{scoredEmployees[0]?.full_name || "N/A"}</p>
                 </div>
               </div>
             </CardContent>
@@ -248,7 +259,7 @@ export default function PerformanceReportsPage() {
                           <TableCell className="sticky left-0 bg-background z-10 font-medium">{emp.full_name}</TableCell>
                           {emp.monthlyData.map((md) => (
                             <TableCell key={md.month} className="text-center">
-                              {md.totalScore > 0 ? (
+                              {md.scored ? (
                                 <span className={`font-medium ${getScoreColor(md.percentage)}`}>{md.percentage}%</span>
                               ) : (
                                 <span className="text-muted-foreground">-</span>
@@ -256,7 +267,7 @@ export default function PerformanceReportsPage() {
                             </TableCell>
                           ))}
                           <TableCell className="text-center">
-                            <Badge variant={getScoreBadge(emp.yearlyAvg)}>{emp.yearlyAvg}%</Badge>
+                            {emp.hasScore ? <Badge variant={getScoreBadge(emp.yearlyAvg)}>{emp.yearlyAvg}%</Badge> : <span className="text-muted-foreground">-</span>}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -290,7 +301,7 @@ export default function PerformanceReportsPage() {
                     ))}
                     <div className="pt-2 border-t flex justify-between">
                       <span className="text-sm font-medium">Yearly Average</span>
-                      <Badge variant={getScoreBadge(emp.yearlyAvg)}>{emp.yearlyAvg}%</Badge>
+                      {emp.hasScore ? <Badge variant={getScoreBadge(emp.yearlyAvg)}>{emp.yearlyAvg}%</Badge> : <span className="text-muted-foreground">-</span>}
                     </div>
                   </CardContent>
                 </Card>
@@ -328,10 +339,10 @@ export default function PerformanceReportsPage() {
                           </TableCell>
                         ))}
                         <TableCell>
-                          <Badge variant={getScoreBadge(emp.yearlyAvg)} className="text-base px-3">{emp.yearlyAvg}%</Badge>
+                          {emp.hasScore ? <Badge variant={getScoreBadge(emp.yearlyAvg)} className="text-base px-3">{emp.yearlyAvg}%</Badge> : <span className="text-muted-foreground">-</span>}
                         </TableCell>
                         <TableCell>
-                          {emp.yearlyAvg >= 90 ? "⭐ Excellent" : emp.yearlyAvg >= 70 ? "✅ Good" : emp.yearlyAvg >= 50 ? "⚠️ Average" : emp.yearlyAvg > 0 ? "❌ Needs Improvement" : "-"}
+                          {emp.yearlyAvg >= 90 ? "⭐ Excellent" : emp.yearlyAvg >= 70 ? "✅ Good" : emp.yearlyAvg >= 50 ? "⚠️ Average" : emp.hasScore ? "❌ Needs Improvement" : "-"}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -348,7 +359,7 @@ export default function PerformanceReportsPage() {
                 <CardTitle>Monthly Performance Trend - {selectedYear}</CardTitle>
               </CardHeader>
               <CardContent>
-                {processedData.length > 0 ? (
+                {scoredEmployees.length > 0 ? (
                   <ResponsiveContainer width="100%" height={400}>
                     <LineChart data={trendChartData}>
                       <CartesianGrid strokeDasharray="3 3" />
@@ -356,7 +367,7 @@ export default function PerformanceReportsPage() {
                       <YAxis domain={[0, 100]} />
                       <Tooltip />
                       <Legend />
-                      {processedData.slice(0, 5).map((emp, i) => (
+                      {scoredEmployees.slice(0, 5).map((emp, i) => (
                         <Line
                           key={emp.employee_id}
                           type="monotone"
