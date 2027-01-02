@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { todayKarachi } from "@/lib/biometricAttendance";
 import { fetchAll } from "@/lib/fetchAll";
 import { dayScore, type DayScore } from "@/lib/performanceDayScore";
+import { ScoreAckSwitches } from "@/components/performance/ScoreAckSwitches";
 import { ScoreAcknowledgementsTab } from "@/components/performance/ScoreAcknowledgementsTab";
 
 // The daily score table and function are not in the generated types yet.
@@ -265,7 +266,8 @@ export default function DailyScoresPage() {
             </Card>
           </TabsContent>
 
-          <TabsContent value="ack">
+          <TabsContent value="ack" className="space-y-4">
+            <ScoreAckSwitches />
             <ScoreAcknowledgementsTab
               monthStart={monthStart}
               monthEnd={monthEnd}
