@@ -144,17 +144,18 @@ export default function DailyKPITrackingPage() {
     enabled: !!selectedEmployee,
   });
 
-  // Auto KPIs only get a column once a day is calculated, so the empty page needs to know about them.
+  // Assigned auto KPIs are listed even before their first score.
   const { data: assignedAuto = [] } = useQuery<any[]>({
     queryKey: ["daily-tracking-auto-assigned", selectedEmployee, selectedMonth, selectedYear],
     queryFn: async () => {
       const prefix = `${year}-${String(month).padStart(2, "0")}`;
       const { data, error } = await (supabase as any)
         .from("performance_auto_assignments")
-        .select("id, performance_auto_kpis(name)")
+        .select("id, kpi_id, weight, start_date, end_date, performance_auto_kpis(code, name)")
         .eq("employee_id", selectedEmployee)
         .lte("start_date", `${prefix}-${String(daysInMonth).padStart(2, "0")}`)
-        .or(`end_date.is.null,end_date.gte.${prefix}-01`);
+        .or(`end_date.is.null,end_date.gte.${prefix}-01`)
+        .order("start_date");
       if (error) throw error;
       return data as any[];
     },
@@ -163,16 +164,21 @@ export default function DailyKPITrackingPage() {
 
   const mean = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
 
-  const autoKpis = Array.from(new Set(autoRows.map((r) => r.auto_kpi_id))).map((id) => {
+  const autoKpiIds = new Set<string>([...assignedAuto.map((a) => a.kpi_id), ...autoRows.map((r) => r.auto_kpi_id)]);
+  const autoKpis = Array.from(autoKpiIds).map((id) => {
+    const assignments = assignedAuto.filter((a) => a.kpi_id === id);
+    const assignment = assignments[assignments.length - 1];
     const rows = autoRows.filter((r) => r.auto_kpi_id === id);
     const byDay: Record<number, any> = {};
     rows.forEach((r) => { byDay[Number(r.score_date.slice(8, 10))] = r; });
     const numbers = (key: string) => rows.filter((r) => r[key] != null).map((r) => Number(r[key]));
+    const kpi = assignment?.performance_auto_kpis ?? rows[0]?.performance_auto_kpis;
     return {
-      id: id as string,
-      code: rows[0].performance_auto_kpis?.code ?? "",
-      name: rows[0].performance_auto_kpis?.name ?? "",
-      weight: Number(rows[rows.length - 1].weight),
+      id,
+      assignments,
+      code: kpi?.code ?? "",
+      name: kpi?.name ?? "",
+      weight: Number(rows.length ? rows[rows.length - 1].weight : assignment.weight),
       byDay,
       average: mean(numbers("actual")),
       monthScore: mean(numbers("achievement")),
@@ -182,6 +188,16 @@ export default function DailyKPITrackingPage() {
   const autoDayScore = (kpi: (typeof autoKpis)[number], day: number): number | null => {
     const value = kpi.byDay[day]?.achievement;
     return value == null ? null : Number(value);
+  };
+
+  // A finished, assigned day with no score shows a dash, so it is not mistaken for a hidden KPI.
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const autoScoreText = (kpi: (typeof autoKpis)[number], day: number): string => {
+    const score = autoDayScore(kpi, day);
+    if (score !== null) return String(Math.round(score));
+    const date = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    const assigned = kpi.assignments.some((a) => a.start_date <= date && (!a.end_date || a.end_date >= date));
+    return kpi.byDay[day] || (assigned && date < today) ? "-" : "";
   };
 
   // Build lookup: kpi_id-day → value
@@ -407,7 +423,7 @@ export default function DailyKPITrackingPage() {
     const autoPrint = autoKpis.map((k) =>
       printRow(k.code, `${k.name} (auto)`, "Daily", k.weight, days.map((d) => String(k.byDay[d]?.actual ?? "")), k.average?.toFixed(2) ?? "") +
       printRow("", "Target", "", "", days.map((d) => String(k.byDay[d]?.target ?? "")), "") +
-      printRow("", "Score / 100", "", "", days.map((d) => showScore(autoDayScore(k, d))), showScore(k.monthScore)),
+      printRow("", "Score / 100", "", "", days.map((d) => autoScoreText(k, d)), showScore(k.monthScore)),
     ).join("");
 
     const attendancePrint = !hasAttendance ? "" :
@@ -447,7 +463,7 @@ export default function DailyKPITrackingPage() {
       win.document.close();
       win.print();
     }
-  }, [employees, selectedEmployee, goals, calculated, attendanceWeight, month, year, daysInMonth, editedCells, entryLookup]);
+  }, [employees, selectedEmployee, goals, calculated, assignedAuto, attendanceWeight, month, year, daysInMonth, editedCells, entryLookup]);
 
   const hasEdits = Object.keys(editedCells).length > 0;
 
@@ -641,8 +657,8 @@ export default function DailyKPITrackingPage() {
                           {Array.from({ length: daysInMonth }, (_, i) => {
                             const score = autoDayScore(kpi, i + 1);
                             return (
-                              <td key={i} className={`border border-border px-1 py-1 text-center font-semibold ${scoreColor(score)}`}>
-                                {showScore(score)}
+                              <td key={i} title={kpi.byDay[i + 1]?.reason} className={`border border-border px-1 py-1 text-center font-semibold ${scoreColor(score)}`}>
+                                {autoScoreText(kpi, i + 1)}
                               </td>
                             );
                           })}
@@ -693,9 +709,7 @@ export default function DailyKPITrackingPage() {
         ) : selectedEmployee ? (
           <Card>
             <CardContent className="p-8 text-center text-muted-foreground">
-              {assignedAuto.length > 0
-                ? `No scores yet for ${MONTHS[month - 1]} ${year}. Auto KPIs assigned: ${assignedAuto.map((a) => a.performance_auto_kpis?.name).join(", ")}. Scores are calculated overnight, after each day ends.`
-                : `No KPIs assigned for this employee in ${MONTHS[month - 1]} ${year}. Assign goals first.`}
+              No KPIs assigned for this employee in {MONTHS[month - 1]} {year}. Assign goals first.
             </CardContent>
           </Card>
         ) : (
