@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { averageAchievement } from "@/lib/performanceScoring";
+import { achievement, averageAchievement } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -22,6 +22,8 @@ const MONTHS = [
 function getDaysInMonth(month: number, year: number) {
   return new Date(year, month, 0).getDate();
 }
+
+const mean = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
 
 const COLORS = ["#8b5cf6", "#06b6d4", "#f59e0b", "#ef4444", "#22c55e", "#ec4899", "#6366f1", "#14b8a6"];
 
@@ -78,9 +80,49 @@ export default function DailyProgressAnalysisPage() {
     },
   });
 
+  // Auto KPIs are calculated nightly into their own table, not typed into daily tracking.
+  const { data: autoRows = [] } = useQuery<any[]>({
+    queryKey: ["daily-progress-auto", selectedMonth, selectedYear, selectedEmployee],
+    queryFn: async () => {
+      const rows: any[] = [];
+      for (let from = 0; ; from += 1000) {
+        let q = (supabase as any)
+          .from("performance_daily_scores")
+          .select("id, employee_id, score_date, auto_kpi_id, target, actual, achievement, performance_auto_kpis(code, name), employees(id, employee_code, full_name)")
+          .not("auto_kpi_id", "is", null)
+          .gte("score_date", startDate)
+          .lte("score_date", endDate)
+          .order("score_date")
+          .order("id")
+          .range(from, from + 999);
+        if (selectedEmployee !== "all") q = q.eq("employee_id", selectedEmployee);
+        const { data, error } = await q;
+        if (error) throw error;
+        rows.push(...data);
+        if (data.length < 1000) return rows;
+      }
+    },
+  });
+
+  // Assigned auto KPIs are listed even before their first score.
+  const { data: assignedAuto = [] } = useQuery<any[]>({
+    queryKey: ["daily-progress-auto-assigned", selectedMonth, selectedYear, selectedEmployee],
+    queryFn: async () => {
+      let q = (supabase as any)
+        .from("performance_auto_assignments")
+        .select("kpi_id, performance_auto_kpis(code, name)")
+        .lte("start_date", endDate)
+        .or(`end_date.is.null,end_date.gte.${startDate}`);
+      if (selectedEmployee !== "all") q = q.eq("employee_id", selectedEmployee);
+      const { data, error } = await q;
+      if (error) throw error;
+      return data as any[];
+    },
+  });
+
   // Analytics computations
   const analytics = useMemo(() => {
-    if (!dailyEntries.length) return null;
+    if (!dailyEntries.length && !autoRows.length && !assignedAuto.length) return null;
 
     // Group by KPI
     const byKpi: Record<string, { kpiName: string; kpiCode: string; values: { day: number; value: number }[] }> = {};
@@ -92,7 +134,7 @@ export default function DailyProgressAnalysisPage() {
     });
 
     // KPI summaries
-    const kpiSummaries = Object.entries(byKpi).map(([kpiId, data]) => {
+    const manualSummaries = Object.entries(byKpi).map(([kpiId, data]) => {
       const sorted = [...data.values].sort((a, b) => a.day - b.day);
       const vals = sorted.map((v) => v.value);
       const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
@@ -112,53 +154,89 @@ export default function DailyProgressAnalysisPage() {
 
       return {
         kpiId, kpiName: data.kpiName, kpiCode: data.kpiCode,
-        avg: Math.round(avg * 100) / 100, min, max, count: vals.length,
+        avg: Math.round(avg * 100) / 100, min, max, count: new Set(sorted.map((v) => v.day)).size,
         target, achievementPct: achievementPct !== null ? Math.round(achievementPct * 10) / 10 : null,
         trendPct: Math.round(trendPct * 10) / 10,
         dailyData: sorted,
       };
     });
 
+    // A KPI that records a quantity is shown in that quantity; otherwise in its score out of 100.
+    const autoIds = new Set<string>([...assignedAuto.map((a) => a.kpi_id), ...autoRows.map((r) => r.auto_kpi_id)]);
+    const autoSummaries = Array.from(autoIds).map((kpiId) => {
+      const rows = autoRows.filter((r) => r.auto_kpi_id === kpiId);
+      const kpi = rows[0]?.performance_auto_kpis ?? assignedAuto.find((a) => a.kpi_id === kpiId)?.performance_auto_kpis;
+      const byQuantity = rows.some((r) => r.actual != null);
+      const sorted = rows
+        .map((r) => ({ day: Number(r.score_date.slice(8, 10)), value: byQuantity ? r.actual : r.achievement }))
+        .filter((v) => v.value != null)
+        .map((v) => ({ day: v.day, value: Number(v.value) }));
+      const vals = sorted.map((v) => v.value);
+      const scores = rows.filter((r) => r.achievement != null).map((r) => Number(r.achievement));
+      const targets = rows.filter((r) => r.target != null).map((r) => Number(r.target));
+      const first = mean(vals.slice(0, 3));
+      const last = mean(vals.slice(-3));
+      const avg = mean(vals);
+      const score = mean(scores);
+      return {
+        kpiId, kpiName: kpi?.name ?? "", kpiCode: kpi?.code ?? "",
+        avg: avg === null ? null : Math.round(avg * 100) / 100,
+        min: vals.length ? Math.min(...vals) : null,
+        max: vals.length ? Math.max(...vals) : null,
+        count: new Set(sorted.map((v) => v.day)).size,
+        target: byQuantity ? targets[targets.length - 1] ?? null : 100,
+        achievementPct: score === null ? null : Math.round(score * 10) / 10,
+        trendPct: first && last !== null ? Math.round(((last - first) / first) * 1000) / 10 : 0,
+        dailyData: sorted,
+      };
+    });
+    const kpiSummaries = [...manualSummaries, ...autoSummaries];
+
     // Daily trend chart data (all KPIs)
     const trendData: Record<number, any> = {};
     for (let d = 1; d <= daysInMonth; d++) trendData[d] = { day: d };
     kpiSummaries.forEach((s) => {
-      s.dailyData.forEach((v) => {
-        trendData[v.day][s.kpiCode] = v.value;
+      // Several employees can share a KPI, so each day shows their average.
+      new Set(s.dailyData.map((v) => v.day)).forEach((day) => {
+        const value = mean(s.dailyData.filter((v) => v.day === day).map((v) => v.value)) as number;
+        trendData[day][s.kpiCode] = Math.round(value * 100) / 100;
       });
     });
 
-    // Employee comparison (if viewing all)
-    const byEmployee: Record<string, { name: string; code: string; totalEntries: number; avgScore: number }> = {};
+    // Employee comparison (if viewing all): scores out of 100, so different KPIs can be compared.
+    const byEmployee: Record<string, { name: string; scores: number[] }> = {};
+    const addScore = (emp: any, score: number | null) => {
+      if (!emp || score === null) return;
+      (byEmployee[emp.id] ??= { name: emp.full_name, scores: [] }).scores.push(score);
+    };
     if (selectedEmployee === "all") {
       dailyEntries.forEach((e: any) => {
-        const emp = e.employees;
-        if (!emp || e.actual_value == null) return;
-        if (!byEmployee[emp.id]) byEmployee[emp.id] = { name: emp.full_name, code: emp.employee_code, totalEntries: 0, avgScore: 0 };
-        byEmployee[emp.id].totalEntries++;
-        byEmployee[emp.id].avgScore += Number(e.actual_value);
+        const goal = goals.find((g: any) => g.employee_id === e.employee_id && g.performance_monthly_kpis?.id === e.performance_monthly_kpis?.id);
+        const ratio = goal ? achievement(e.actual_value, goal.target_value, goal.performance_monthly_kpis?.target_direction) : null;
+        addScore(e.employees, ratio === null ? null : ratio * 100);
       });
-      Object.values(byEmployee).forEach((e) => {
-        e.avgScore = e.totalEntries > 0 ? Math.round((e.avgScore / e.totalEntries) * 100) / 100 : 0;
-      });
+      autoRows.forEach((r) => addScore(r.employees, r.achievement == null ? null : Number(r.achievement)));
     }
+    const employeeComparison = Object.values(byEmployee)
+      .map((e) => ({ name: e.name, avgScore: Math.round((mean(e.scores) as number) * 10) / 10 }))
+      .sort((a, b) => b.avgScore - a.avgScore);
 
     // Filling rate
     const uniqueKpis = Object.keys(byKpi).length;
     const uniqueEmployees = new Set(dailyEntries.map((e: any) => e.employee_id)).size;
     const today = now.getMonth() + 1 === month && now.getFullYear() === year ? now.getDate() : daysInMonth;
     const expectedEntries = uniqueKpis * uniqueEmployees * today;
-    const fillingRate = expectedEntries > 0 ? Math.round((dailyEntries.length / expectedEntries) * 100) : 0;
+    const fillingRate = expectedEntries > 0 ? Math.round((dailyEntries.length / expectedEntries) * 100) : null;
 
     return {
       kpiSummaries,
       trendData: Object.values(trendData),
-      employeeComparison: Object.values(byEmployee).sort((a, b) => b.avgScore - a.avgScore),
-      totalEntries: dailyEntries.length,
+      employeeComparison,
+      totalEntries: dailyEntries.length + autoRows.filter((r) => r.achievement != null).length,
       fillingRate,
-      uniqueEmployees,
+      uniqueEmployees: new Set([...dailyEntries.map((e: any) => e.employee_id), ...autoRows.map((r) => r.employee_id)]).size,
     };
-  }, [dailyEntries, goals, daysInMonth, selectedEmployee, month, year]);
+  }, [dailyEntries, autoRows, assignedAuto, goals, daysInMonth, selectedEmployee, month, year]);
 
   return (
     <ERPLayout>
@@ -228,8 +306,8 @@ export default function DailyProgressAnalysisPage() {
               </Card>
               <Card>
                 <CardContent className="p-4 text-center">
-                  <p className="text-xs text-muted-foreground">Filling Rate</p>
-                  <p className="text-2xl font-bold">{analytics.fillingRate}%</p>
+                  <p className="text-xs text-muted-foreground">Filling Rate (manual)</p>
+                  <p className="text-2xl font-bold">{analytics.fillingRate === null ? "-" : `${analytics.fillingRate}%`}</p>
                 </CardContent>
               </Card>
             </div>
@@ -285,9 +363,9 @@ export default function DailyProgressAnalysisPage() {
                             <span className="text-muted-foreground ml-1">— {s.kpiName}</span>
                           </td>
                           <td className="px-3 py-2 text-center">{s.target ?? "-"}</td>
-                          <td className="px-3 py-2 text-center font-semibold">{s.avg}</td>
-                          <td className="px-3 py-2 text-center">{s.min}</td>
-                          <td className="px-3 py-2 text-center">{s.max}</td>
+                          <td className="px-3 py-2 text-center font-semibold">{s.avg ?? "-"}</td>
+                          <td className="px-3 py-2 text-center">{s.min ?? "-"}</td>
+                          <td className="px-3 py-2 text-center">{s.max ?? "-"}</td>
                           <td className="px-3 py-2 text-center">{s.count}</td>
                           <td className="px-3 py-2 text-center">
                             {s.achievementPct !== null ? (
@@ -333,7 +411,7 @@ export default function DailyProgressAnalysisPage() {
         ) : (
           <Card>
             <CardContent className="p-8 text-center text-muted-foreground">
-              No daily tracking data found for {MONTHS[month - 1]} {year}. Start recording daily KPI values first.
+              No daily KPI data or assigned auto KPIs for {MONTHS[month - 1]} {year}.
             </CardContent>
           </Card>
         )}
