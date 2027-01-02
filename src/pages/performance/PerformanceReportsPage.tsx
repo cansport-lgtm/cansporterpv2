@@ -3,6 +3,7 @@ import { fetchAutoGoals } from "@/lib/performanceAuto";
 import { useQuery } from "@tanstack/react-query";
 import { goalScore, goalWeight, monthAchievement } from "@/lib/performanceScoring";
 import { supabase } from "@/integrations/supabase/client";
+import { AttendanceScoresTab } from "@/components/performance/AttendanceScoresTab";
 import { ERPLayout } from "@/components/layout/ERPLayout";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,7 +36,7 @@ import {
   ResponsiveContainer,
   Legend,
 } from "recharts";
-import { TrendingUp, Award, BarChart3, Calendar } from "lucide-react";
+import { TrendingUp, Award, BarChart3, Calendar, Clock } from "lucide-react";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -238,6 +239,7 @@ export default function PerformanceReportsPage() {
             <TabsTrigger value="quarterly"><BarChart3 className="h-4 w-4 mr-1" /> Quarterly</TabsTrigger>
             <TabsTrigger value="yearly"><TrendingUp className="h-4 w-4 mr-1" /> Yearly</TabsTrigger>
             <TabsTrigger value="trend">Trend Chart</TabsTrigger>
+            <TabsTrigger value="attendance"><Clock className="h-4 w-4 mr-1" /> Attendance</TabsTrigger>
           </TabsList>
 
           {/* Monthly View */}
@@ -385,6 +387,13 @@ export default function PerformanceReportsPage() {
                 )}
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="attendance">
+            <AttendanceScoresTab
+              year={selectedYear}
+              employees={selectedEmployee === "all" ? employees : employees.filter((e) => e.id === selectedEmployee)}
+            />
           </TabsContent>
         </Tabs>
       </div>
